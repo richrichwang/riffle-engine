@@ -148,6 +148,7 @@ function timeCurrent() {
     solve({
       ...c,
       backend: 'wasm',
+      openingPrior: 'uniform',
       iterations: frozen?.current.iterations ?? iterations,
       timeBudgetMs: budgetMs,
     }),

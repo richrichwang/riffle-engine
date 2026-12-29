@@ -44,6 +44,13 @@ function expand(
   remap: Uint16Array,
 ) {
   const street = from.board.length - 3;
+  // A public river aliases a compact sorted block. Relabel only the
+  // physical-to-compact hand index, shared by every betting history.
+  if (street === 2 && !from.kernelIndex) return;
+  if (street === 2) {
+    to.kernelOffset = from.kernelOffset;
+    to.kernelIndex = [new Uint16Array(to.hands[0].length), new Uint16Array(to.hands[1].length)];
+  }
   for (const p of seats) {
     const src = from.hands[p],
       target = to.hands[p];
@@ -51,6 +58,10 @@ function expand(
     for (let i = 0; i < src.length; i++) {
       const hand = src[i];
       remap[i] = dest[byHand(recolor(hand[0], suits), recolor(hand[1], suits))];
+    }
+    if (street === 2) {
+      for (let k = 0; k < src.length; ++k) to.kernelIndex![p][remap[k]] = from.kernelIndex![p][k];
+      continue;
     }
     for (const d of decisions[street])
       if (d.player === p) {
@@ -113,6 +124,7 @@ export function makeWideKernel(
         for (let k = 0; k < packed.length; k++) inv[packed[k] >>> 12] = k;
         return inv;
       });
+      f.kernelIndex = [inverse[0], inverse[1]];
       for (const p of seats) {
         const { packed, weakerEnd, strongerStart } = f.match.sorted[p];
         const n = packed.length,
@@ -166,7 +178,6 @@ export function makeWideKernel(
       regret = alloc(bytes),
       sum = alloc(bytes);
     sums.set(t, sum);
-    decisions[2].push(t);
     populate.push((buf) => new Uint32Array(buf, ptr, 5).set([player, a, next, regret, sum]));
     const layer = depth + 1 + 2 * a;
     scratch = Math.max(scratch, layer);
@@ -222,22 +233,10 @@ export function makeWideKernel(
       out.set(v);
     },
     finish() {
-      // Recover dense hand-major tables once, after all solving and scoring.
-      for (const [d, addr] of sums) {
-        const p = d.player,
-          a = d.children.length,
-          source = new Float32Array(buf, addr, offsets[p] * a);
-        for (const { f: turn } of turns)
-          for (const { f } of turn.groups!) {
-            const packed = f.match.sorted[p].packed,
-              n = padded(packed.length),
-              start = f.kernelOffset![p] * a;
-            for (let k = 0; k < packed.length; ++k) {
-              const dest = (f.offset[p] + (packed[k] >>> 12)) * a;
-              for (let j = 0; j < a; j++) d.sums[dest + j] = source[start + n * j + k];
-            }
-          }
-      }
+      // Copy only compact action sums, releasing the kernel's linear
+      // memory, regret vectors and scratch space when the solve ends.
+      for (const [d, addr] of sums)
+        d.sums = new Float32Array(buf, addr, offsets[d.player] * d.children.length).slice();
       const dest = new Uint16Array(52 * 52),
         remap = new Uint16Array(width);
       for (const { f: turn, extra } of turns) {

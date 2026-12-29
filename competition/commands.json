@@ -1,0 +1,4 @@
+{
+  "build": ["g++", "-std=c++17", "-O3", "-shared", "-fPIC", "equity.cpp", "-o", "equity.so"],
+  "run": ["python3", "player.py"]
+}

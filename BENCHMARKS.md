@@ -1,4 +1,44 @@
-# Riffle 1.2 benchmark report
+# Riffle 1.3 benchmark report
+
+The 2026 Pokerbots player tries to win a 1,000-hand match. The Hold’em solver measures expected value over every legal private deal in a specified game. We evaluate the two separately.
+
+## Competition matches
+
+Across 96 local matches with the pinned MIT 2026 engine, Riffle finished **88–8**. The player estimates ranges from discards and wager history, evaluates possible discards on shared future cards, and protects a lead when the remaining blinds cannot erase it. Each deal sequence was replayed from both starting seats.
+
+| Opponent | Match record | Record with Riffle lead protection off | bb/100 with protection off |
+|---|---:|---:|---:|
+| Three MIT references | 60–0 | 60–0 | +2,391 to +2,838 by opponent |
+| Public Agent-1.2 team entry | 16–4 | 16–4 | +318.1 |
+| Independent public CFR+ | 12–4 | 9–7 | +1.3 |
+
+The paired interval against CFR+ spans −30.3 to +26.9 bb/100. The majority of wins came against reference players. Only ten distinct deal seeds appear in these 96 matches. The actual champion and commercial products such as GTO Wizard were outside this evaluation. [Full match results, controls and limits](research/solver/pokerbots13.md) · [Run the matches](competition/README.md)
+
+### Follow-up on large river calls
+
+A separate test against CFR+ used eight fresh deal seeds in both seats, with lead protection off. The optional calling adjustment improved results on seven seed pairs, from +31.1 to +49.9 bb/100. Its paired improvement was +18.8 bb/100 with a descriptive 95% interval of +2.3 to +33.0. These 32 matches are separate from the 96-match record. Evidence on one opponent does not establish that tighter calls generalize to others.
+
+## Hold’em comparisons
+
+“Positive” counts boards or trials with positive expected value after swapping seats. The river tests average three timed runs for each board. Earlier streets have separate clock trials. One basis point (bp) is 0.01 chips per 100 in the starting pot.
+
+| Test against poker-flopsolve f32 | Positive | Result |
+|---|---:|---|
+| 24 rivers, 500 iterations | 14/24 | +0.003 bp, interval includes zero |
+| Same rivers, 500 ms | 21/24 | +2.006 bp, below v1.2’s +2.228 |
+| 18 additional rivers, 1,000 iterations | 16/18 | +0.142 bp, mean gap 1.901 vs v1.2’s 2.599 |
+| 12 prior large rivers, 1,000 iterations | 10/12 | +0.206 bp on reused boards |
+| Four turns, 136 iterations | 4/4 | Lower exploitability than both v1.2 and the peer on each |
+| Same turns, two 12-second runs each | 7/8 | The two draw-board trials disagreed |
+| Two flops, 40 iterations, optional balanced start | 1/2 | Retained uniform start by default after the unseen flop regressed |
+
+The NumPy implementation of GTO Lab won 23/24 river boards at 500 iterations. At 500 ms Riffle won 24/24, completing 651 iterations on average versus 16. The experiments price computation differently. A single long solve also beat the optional portfolio of two shorter solves at the same total iteration count.
+
+- [River method, failures, LP check, intervals and raw data](research/solver/river13.md)
+- [Full multi-street trees, strategy export cost and control replays](research/solver/wide13.md)
+- [Constrained exploitation and historical forecasts](research/solver/exploit13.md). Riffle gained 1.53 chips per 100-chip pot on average over its unadapted policy against status3Bot on 36 unseen seat cases. A sudden switch from folding to calling cost 0.37 chips. The 10,000 public hand histories measure action predictions only.
+
+## Archived 1.2 benchmark report
 
 **At equal work, Riffle reversed its mean river deficit against poker-flopsolve f32.** The result repeated on larger trees, but uncertainty across those 12 boards is substantial. The new schedule also lost ground to v1.1 under a one-second deadline on those trees. Two turns and three flops extend the comparison to earlier streets.
 

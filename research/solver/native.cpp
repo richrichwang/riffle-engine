@@ -154,14 +154,16 @@ struct Job {
     require(total > 0 && std::isfinite(total), "Range weights are outside numerical precision");
     F a = 0, b = 0;
     U32 t = 0, mask = 0;
-    const bool refined = cfg.accelerated == 2;
+    const bool refined = cfg.accelerated >= 2, stable = cfg.accelerated == 3;
     std::vector<F> snapshot;
     U32 saved = 0;
     F bestA = 0, bestB = 0;
     for (const auto& d : cfg.schedule) {
-      step(d.avg, d.rec, d.positive, cfg.accelerated);
+      step(d.avg, d.rec, d.positive, stable && t ? 2 : cfg.accelerated);
       ++t;
-      const bool checkpoint = refined && t >= 1024 && !(t & (t - 1));
+      const bool checkpoint =
+          stable ? t >= 64 && (!(t & (t - 1)) || (!(t % 3) && !(t / 3 & (t / 3 - 1))))
+                 : refined && t >= 1024 && !(t & (t - 1));
       const bool test = cfg.target >= 0 && t % cfg.every == 0;
       if (t != cfg.schedule.size() && !test && !checkpoint) continue;
       policy(0);
@@ -227,7 +229,7 @@ int main() try {
   const U32 threads = integer(64, 1);
   Config cfg{};
   cfg.every = integer(1000000, 1);
-  const U32 mode = integer(3);
+  const U32 mode = integer(4);
   cfg.adaptive = mode == 1;
   cfg.accelerated = mode >= 2 ? mode - 1 : 0;
   cfg.budget = number();

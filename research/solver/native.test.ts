@@ -87,6 +87,8 @@ test(
       { averaging: 'balanced' },
       { averaging: 'accelerated' },
       { averaging: 'refined' },
+      { averaging: 'stable' },
+      { averaging: 'stable', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'refined', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'accelerated', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'adaptive' },
@@ -114,6 +116,8 @@ test(
       raiseSizes: [1],
       maxRaises: 1,
     });
+    const [stable] = solveRiverBatchNative([unstable], 390, { binary, averaging: 'stable' });
+    compare(stable, solveRiverWasm(unstable, 390, { averaging: 'stable' }));
     const [guarded] = solveRiverBatchNative([unstable], 2000, { binary, averaging: 'refined' });
     compare(guarded, solveRiverWasm(unstable, 2000, { averaging: 'refined' }));
     assert.equal(guarded.policyIteration, 1024);

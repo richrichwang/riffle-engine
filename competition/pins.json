@@ -1,0 +1,58 @@
+{
+  "0": {
+    "repo": "mitpokerbots/engine-2026",
+    "commit": "69f0ff1f995046e32279660fdd5bc0aab5cbeea1",
+    "files": {
+      "config.py": "a48376394430c9aa20aa3f516f3986abf662f706e9bb3f01d8f078ee5fe340d0",
+      "engine.py": "115fea8839820d83de16ad001d29af2c29f16854d065d5f1c15a93859883b40c",
+      "python_skeleton/skeleton/actions.py": "bad0c173a7cde3589cf5738f150b5320293e332f26b67e81419a4529c6f88f04",
+      "python_skeleton/skeleton/bot.py": "b0e8b3f9ab426187dd1359473e2af87f95e5ec59e8f30c6c4c09f2f42c5bc4ee",
+      "python_skeleton/skeleton/runner.py": "fe65022723ff762ffcc4250d21fb3b4eea7541a56bd2ed737c4933d5eb3419fe",
+      "python_skeleton/skeleton/states.py": "dc3d1234bfec31ec68a333133288f96e8ed8811eb6b307f923eedd5e9f598e41"
+    }
+  },
+  "1": {
+    "repo": "mitpokerbots/reference-1-2026",
+    "commit": "4e4bcfa767a2963281226f10293b3079d286a97a",
+    "files": {
+      "python_toss_smallest/player.py": "ae60f57afcbdd4e6cc0bfd5944a80866e431ec3330c2a65a2593f6121b7eba1e"
+    }
+  },
+  "2": {
+    "repo": "mitpokerbots/reference-2-2026",
+    "commit": "3dc7d79b327c5d64afb09d7e43a4baead4a944fa",
+    "files": {
+      "python_good_cards/player.py": "4e1274a4b820adf60aea6b8da280d77ffa85a8251475f0e439291180dd7b8a73"
+    }
+  },
+  "3": {
+    "repo": "mitpokerbots/reference-3-2026",
+    "commit": "2eae4eae414482f0665f57f257eff87635172163",
+    "files": {
+      "python_monte_carlo/player.py": "a2153fcbb909fc1c13f9396d773cbc21a692fad2e735769a7ac4753f841436c2"
+    }
+  },
+  "4": {
+    "repo": "jlam901/pokerbots-1-2026",
+    "commit": "7007d7b9e9533eb8373cb69be1a82bdf6d3cf4fd",
+    "files": {
+      "python_skeleton/player.py": "50accca5ae5ec50cdbac1fd320f7ee671b4a49a81fbebab49bf136f71c616a38",
+      "python_skeleton/preflop_chart_offsuit.csv": "87cfb689771815a8433666ea27e1cd15bff97ec9b62507e192b8e36ea0c373bc",
+      "python_skeleton/preflop_chart_suited_three.csv": "5373486b719e6e0993a7534beea383975fd3d76d6f20672ae721978e92a22ef3",
+      "python_skeleton/preflop_chart_suited_two.csv": "f33689a2fcd5f48cc1cb43032f58113f1fa1c7125015fe142a19ef1c445d107d"
+    }
+  },
+  "5": {
+    "repo": "divathapa10-hash/toss-or-holdem-pokerbot",
+    "commit": "5ea8007db1c546ad9cb4205b8f2881e447df6937",
+    "files": {
+      "bot/cards.py": "a9b95ae03507f34b8558afd67f9ee1b8847f7ee9a5f275342eda4f3a4f08d816",
+      "bot/equity.py": "91713dc875ef9808d957bfe82518fdf78b0d62c16546fda76bd01962a306f7b1",
+      "bot/opponent.py": "cd86f8d64a08c518f6746f3c40dba9538a692f3160d69bc1916c6e0c66d89f35",
+      "bot/player.py": "4e845c1be21362dabf5bc284e3814c25e5be97af09a40c788982b076ed42720a",
+      "bot/preflop_table.json": "c277a63794727d8f9cdf8697725f2781d2b770c44c36ef3f30128b8b707230f7",
+      "bot/strategy.py": "6ba7ece05acb4d8d060b130cc019c9e21df862850c10cad898c0f8e101cccd39",
+      "bot/strategy_tables.json": "485642e5951dd61e5ff61e850812f440ad77fa8a6dddb7e6fe1c880cfc922baf"
+    }
+  }
+}

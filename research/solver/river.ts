@@ -344,7 +344,7 @@ export type Solution = {
   exploitability: number;
   /** Number of complete alternating updates performed, including any final partial checkpoint. */
   iterations: number;
-  /** Refined only. Source of the returned strategy, which can precede iterations. */
+  /** Refined and stable. Source of the returned strategy, which can precede iterations. */
   policyIteration?: number;
   /** Discount exponents of the returned OOP and IP average strategies, respectively. */
   averageExponents: [number, number];
@@ -364,9 +364,18 @@ export type SolveOptions = Partial<StopCriteria> & {
   /** Weight by own reach and t^2 (standard), t^3 (cubic), or t^5 (recent).
    * Accelerated uses t^4, discounts at each seat update and reuses the resulting policy.
    * Refined uses the same fused update with alpha 1.4, negative retention 0.25 and t^5.
+   * Stable adds an equity-based first strategy and earlier best-response checks.
    * Balanced uses t^5 with a 1.35 positive regret exponent.
    * Adaptive compares t^2 and t^5 against a best response separately for each seat. */
-  averaging?: 'refined' | 'accelerated' | 'balanced' | 'standard' | 'adaptive' | 'cubic' | 'recent';
+  averaging?:
+    | 'stable'
+    | 'refined'
+    | 'accelerated'
+    | 'balanced'
+    | 'standard'
+    | 'adaptive'
+    | 'cubic'
+    | 'recent';
   /** Adaptive only. Permit this many extra chips of worst-case loss per seat
    * to prefer the more recent policy at the same training checkpoint. Default 0. */
   recencyBudget?: number;
@@ -375,12 +384,20 @@ export type SolveOptions = Partial<StopCriteria> & {
 export function riverSchedule(options: SolveOptions = {}) {
   const { averaging = 'standard', recencyBudget = 0 } = options;
   if (
-    !['standard', 'adaptive', 'cubic', 'recent', 'balanced', 'accelerated', 'refined'].includes(
-      averaging,
-    )
+    ![
+      'standard',
+      'adaptive',
+      'cubic',
+      'recent',
+      'balanced',
+      'accelerated',
+      'refined',
+      'stable',
+    ].includes(averaging)
   )
     throw new RangeError('Unknown averaging mode');
-  const refined = averaging === 'refined';
+  const stable = averaging === 'stable';
+  const refined = stable || averaging === 'refined';
   const adaptive = averaging === 'adaptive';
   if (!Number.isFinite(recencyBudget) || recencyBudget < 0 || (!adaptive && recencyBudget !== 0))
     throw new RangeError('Use a finite nonnegative recencyBudget with adaptive averaging');
@@ -388,6 +405,7 @@ export function riverSchedule(options: SolveOptions = {}) {
     adaptive,
     accelerated: refined || averaging === 'accelerated',
     refined,
+    stable,
     safeguard: refined,
     recencyBudget,
     alpha: refined ? 1.4 : averaging === 'balanced' ? 1.35 : 1.5,
@@ -402,6 +420,12 @@ export function riverSchedule(options: SolveOptions = {}) {
   };
 }
 
+/** Keep the v1.2 schedule available for exact replays. */
+export function guardIteration(t: number, stable: boolean) {
+  const power = (n: number) => (n & (n - 1)) === 0;
+  return stable ? t >= 64 && (power(t) || (t % 3 === 0 && power(t / 3))) : t >= 1024 && power(t);
+}
+
 /** With a target, iterations is a ceiling. Otherwise run exactly that many iterations. */
 export function solveRiver(
   spot: RiverSpot,
@@ -410,7 +434,8 @@ export function solveRiver(
 ): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options ?? {};
-  const { adaptive, accelerated, refined, recencyBudget, exponent, alpha } = riverSchedule(options);
+  const { adaptive, accelerated, refined, stable, recencyBudget, exponent, alpha } =
+    riverSchedule(options);
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -442,6 +467,38 @@ export function solveRiver(
       strategy: new Float64Array(length),
     };
   });
+  // Blocker-corrected equity shapes just the first strategy. Never add
+  // artificial regret or reach. The opponent sees the normal alternating update.
+  let opening = stable;
+  if (stable)
+    for (const u of [0, 1] as const) {
+      const z = match.compatible(u, weights[1 - u]);
+      const payoff = match.showdown(u, weights[1 - u]);
+      for (const d of decisions)
+        if (d.player === u) {
+          const a = d.actions.length,
+            row = policies[d.id].strategy;
+          const facing = d.actions[0] === 'fold';
+          if (a === 1) {
+            row.fill(1);
+            continue;
+          }
+          for (let j = 0; j < z.length; j++) {
+            const e = z[j] > 0 ? Math.max(0, Math.min(1, 0.5 * (1 + payoff[j] / z[j]))) : 0.5;
+            const tail = Math.abs(e - 0.38) * 1.8;
+            const bet = Math.min(0.99, 0.45 * (0.25 + 1.5 * tail));
+            const raise = a === 2 ? 0 : 0.2 * (0.2 + 2 * tail * tail);
+            const fold = (1 - raise) * Math.max(0.01, 0.9 - 1.2 * e);
+            row[j * a] = facing ? fold : 1 - bet;
+            for (let k = 1; k < a; k++)
+              row[j * a + k] = facing
+                ? k === 1
+                  ? 1 - fold - raise
+                  : raise / (a - 2)
+                : bet / (a - 1);
+          }
+        }
+    }
   const width = Math.max(hands[0].length, hands[1].length);
   const layers: { next: Float64Array; children: Float64Array[] }[] = [];
   function prepare(node: TreeNode, depth: number) {
@@ -519,7 +576,8 @@ export function solveRiver(
     const { regrets, sums, recent, strategy } = policies[node.id];
     const A = node.actions.length;
     // Player 0 updates first. Player 1 has unchanged regrets for both walks.
-    if (mode === 'train' && (u === 0 || node.player === 0)) normalize(node, regrets);
+    if (mode === 'train' && !(opening && u === 0) && (u === 0 || node.player === 0))
+      normalize(node, regrets);
 
     if (node.player !== u) {
       const child = children[0];
@@ -582,6 +640,7 @@ export function solveRiver(
     positiveDiscount = power / (power + 1);
     walk(root, 0, weights[0], weights[1], values, 0, 'train');
     walk(root, 1, weights[1], weights[0], values, 0, 'train');
+    opening = false;
     // Discounted CFR (Brown and Sandholm 2019) with configurable positive, negative and averaging discounts.
     if (!accelerated)
       for (const { regrets } of policies) {
@@ -590,7 +649,7 @@ export function solveRiver(
         }
       }
 
-    const checkpoint = refined && t >= 1024 && (t & (t - 1)) === 0;
+    const checkpoint = refined && guardIteration(t, stable);
     const test = target !== undefined && t % checkEvery === 0;
     if (t === iterations || test || checkpoint) {
       // Check the same average policy we would return at this iteration.

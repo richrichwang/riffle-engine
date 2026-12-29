@@ -130,7 +130,9 @@ function decode(
     hands,
     iterations,
     ...(refined ? { policyIteration: mask } : {}),
-    averageExponents: refined ? [5, 5] : [mask & 1 ? 5 : exponent, mask & 2 ? 5 : exponent],
+    averageExponents: refined
+      ? [exponent, exponent]
+      : [mask & 1 ? 5 : exponent, mask & 2 ? 5 : exponent],
     ev: [half + value, half - value],
     floorEV: [half - b, half - a],
     exploitability: (a + b) / 2,
@@ -185,7 +187,7 @@ export function solveRiverBatchNative(
     spots.length,
     threads,
     Math.min(checkEvery, iterations),
-    refined ? 3 : accelerated ? 2 : +adaptive,
+    options.averaging === 'stable' ? 4 : refined ? 3 : accelerated ? 2 : +adaptive,
     recencyBudget,
     target ?? -1,
     iterations,

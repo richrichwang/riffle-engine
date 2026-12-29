@@ -28,6 +28,8 @@ export type WideFlopConfig = Pick<
   samples?: number;
   /** Unsigned 32-bit seed for the shuffled sampling schedule. */
   seed?: number;
+  /** First-pass policy on the initial street. Balanced by default for refined turns with split sizes or raises. */
+  openingPrior?: 'balanced' | 'uniform';
   averaging?: 'refined' | 'accelerated' | 'cubic';
   /** Fraction of each negative cumulative regret to retain per update. */
   negativeRetention?: number;
@@ -57,6 +59,7 @@ export type WidePolicy = (state: {
 export type WideFlopResult = WideDecision & {
   iterations: number;
   backend: 'wasm' | 'typescript';
+  openingPrior: 'balanced' | 'uniform';
   averaging: 'refined' | 'accelerated' | 'cubic';
   negativeRetention: number;
   representatives: number;
@@ -64,7 +67,10 @@ export type WideFlopResult = WideDecision & {
   samples: number;
   seed: number;
   hands: Pair<number>;
+  /** Dense capacity of the two training tables, before suit equivalence. */
   strategyBytes: number;
+  /** Bytes retained for raw action sums after export (excludes indices and board data). */
+  policyBytes: number;
   runoutsTrained: number;
   runoutsEvaluated: number;
   ev: Pair<number>;
@@ -93,6 +99,7 @@ export type Frame = {
   orbit?: Pair<Uint16Array>;
   groups?: { f: Frame; extra: Deal[] }[];
   kernelOffset?: Pair<number>;
+  kernelIndex?: Pair<Uint16Array>;
   board: number[];
   index: Pair<Uint16Array>;
   offset: Pair<number>;
@@ -245,6 +252,11 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     config.averaging ?? (samples < 48 ? 'cubic' : multi ? 'refined' : 'accelerated');
   if (averaging !== 'refined' && averaging !== 'accelerated' && averaging !== 'cubic')
     throw new RangeError('Unknown wide averaging mode');
+  const openingPrior =
+    config.openingPrior ??
+    (boardLength === 4 && multi && averaging === 'refined' ? 'balanced' : 'uniform');
+  if (openingPrior !== 'balanced' && openingPrior !== 'uniform')
+    throw new RangeError('Unknown wide opening prior');
   const negativeRetention =
     config.negativeRetention ??
     (averaging === 'refined' ? 0.25 : averaging === 'accelerated' ? 0.5 : 0.2);
@@ -341,6 +353,13 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     frame.discount = (t / (t + 1)) ** exponent;
   }
 
+  // On the first pass both seats see the same initial-street strategy. A uniform choice
+  // over actions otherwise assigns extra mass to aggression for each size.
+  // River kernels (including the TypeScript reference) stay unchanged.
+  function usePrior(frame: Frame) {
+    return openingPrior === 'balanced' && frame.visits === 1 && frame.board.length === boardLength;
+  }
+
   function policyAt(
     frame: Frame,
     node: Decision,
@@ -379,7 +398,45 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       }
       return;
     }
+    if (train && usePrior(frame)) {
+      const facingBet = node.actions[0] === 'fold';
+      const first = facingBet ? 0.35 : 0.5;
+      const second = facingBet ? 1 - first - (a > 2 ? 0.2 : 0) : (1 - first) / (a - 1);
+      for (let i = 0; i < n * a; i += a) {
+        dest[i] = first;
+        dest[i + 1] = second;
+        for (let j = 2; j < a; ++j) dest[i + j] = (1 - first - second) / (a - 2);
+      }
+      return;
+    }
     const source = train ? node.regrets : node.sums;
+    if (useWasm && frame.board.length === 5) {
+      // The kernel stores actions as sorted columns, with a single
+      // mapping per physical river. Expand the requested row on read.
+      const index = frame.kernelIndex?.[p];
+      if (!index) {
+        // A chance group with an empty opposing range was omitted.
+        dest.fill(1 / a, 0, a * n);
+        return;
+      }
+      const start = frame.kernelOffset![p] * a;
+      const stride = n + (n & 1);
+      for (let k = 0; k < n; ++k) {
+        const base = start + index[k],
+          row = k * a;
+        if (a === 2) {
+          const x = source[base],
+            y = source[base + stride];
+          dest[row] = x + y > 0 ? x / (x + y) : 0.5;
+          dest[row + 1] = 1 - dest[row];
+        } else {
+          let sum = 0;
+          for (let j = 0; j < a; ++j) sum += dest[row + j] = source[base + j * stride];
+          for (let j = 0; j < a; ++j) dest[row + j] = sum > 0 ? dest[row + j] / sum : 1 / a;
+        }
+      }
+      return;
+    }
     const start = frame.offset[p] * a;
     if (a === 2) {
       for (let k = 0; k < 2 * n; k += 2) {
@@ -467,7 +524,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     const { next, second, policy, values } = scratch[node.depth];
     // Binary decisions dominate one-size trees. Accumulate both child
     // reaches in one pass. Leaf children need no reach for the updating seat.
-    if (train && a === 2) {
+    if (train && a === 2 && !usePrior(frame)) {
       const { regrets, sums, children, player } = node;
       const start = frame.offset[player] * 2;
       const mine = player === p;
@@ -610,8 +667,11 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       mean = completed < 3 ? dt : 0.7 * mean + 0.3 * dt;
       last = now;
       // Reserve one average profile traversal, two best responses and
-      // the public hand-order conversion of the average policy.
-      const reserve = mean * (kernel ? 1.3 : (1.2 * 48) / samples) + (kernel ? bytes / 3.3e5 : 0);
+      // the compact policy copy. Base this soft estimate on the actual
+      // kernel footprint. Large flop exports incur extra allocation work.
+      const reserve =
+        mean * (kernel ? 1.3 : (1.2 * 48) / samples) +
+        (kernel ? kernel.bytes / (boardLength === 3 ? 6.5e5 : 4e6) : 0);
       if (now - started + reserve + 0.5 * mean >= timeBudgetMs) break;
     }
   }
@@ -621,8 +681,6 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   const floors = pair((p) => pot - score(opp(p), 'best'));
   const scored = performance.now();
   if (kernel) {
-    for (const { node, cells } of pending)
-      if (kernel.holds(node)) node.sums = new Float32Array(cells);
     kernel.finish();
     kernel = undefined;
   }
@@ -660,6 +718,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   return {
     ...inspect(),
     averaging,
+    openingPrior,
     negativeRetention,
     backend: useWasm ? 'wasm' : 'typescript',
     representatives,
@@ -675,6 +734,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     seed,
     hands: pair((p) => hands[p].length),
     strategyBytes: bytes,
+    policyBytes: pending.reduce((s, item) => s + item.node.sums.byteLength, 0),
     runoutsTrained: trained,
     runoutsEvaluated,
     ev: [ev, pot - ev],

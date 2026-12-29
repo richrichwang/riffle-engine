@@ -14,6 +14,12 @@ class OfflineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.solve_river({**spot, "board": "As As As As As"})
 
+    def test_exploit(self):
+        report = r.exploit_river(r.example("exploit"))
+        self.assertGreater(report["modelGain"], 0)
+        self.assertGreaterEqual(report["safety"]["floorEV"], report["safety"]["minimum"])
+        self.assertNotIn("history", report)
+
     def test_wide_turn(self):
         spot = r.example("wide-turn")
         result = r.run("wide-turn", dict(spot, iterations=2))

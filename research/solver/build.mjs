@@ -5,8 +5,26 @@ import { copyFile, writeFile, readFile, mkdir } from 'node:fs/promises';
 const root = new URL('../../build/river/', import.meta.url);
 const folder = 'research/solver/';
 const entry = './' + folder + 'index';
-const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track'];
+const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track', 'exploit'];
 const notes = [
+  'river13.md',
+  'river13-lp.ndjson',
+  'river13-stress.ndjson',
+  'river13-diagnose.ndjson',
+  'portfolio13.ndjson',
+  'wide13.md',
+  'wide13.ndjson',
+  'pokerbots13.md',
+  'pokerbots13.ndjson',
+  'pokerbots13-breakdown.ndjson',
+  'pokerbots13-guard.ndjson',
+  'exploit13-frontier.ndjson',
+  'river13-fixed.ndjson',
+  'river13-replay.ndjson',
+  'river13-time.ndjson',
+  'exploit13.md',
+  'exploit13-history.json',
+  'exploit13-results.ndjson',
   'refined.md',
   'refined-study.ndjson',
   'river12.md',
@@ -66,10 +84,10 @@ const notes = [
   'menu.md',
   'offTree.md',
   'symmetry.md',
-];
+].filter((f) => !f.endsWith('.ndjson') || f.includes('13'));
 const manifest = {
   name: '@riffle/engine',
-  version: '1.2.0',
+  version: '1.3.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,

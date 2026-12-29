@@ -1,5 +1,14 @@
 # Release history
 
+## 1.3.0 · 2026-12-29
+
+- Added the [2026 competition player](competition/README.md), a C++ equity evaluator and a duplicate match runner with five pinned opponents. See the [offline results](research/solver/pokerbots13.md).
+- The high-level [river solver](research/solver/river13.md) now uses `stable`. The equity-based opening reduces the largest fixed-budget errors in these tests. v1.2's `refined` remained better on average under the 500 ms clock. Rebuild the optional native binary. Low-level defaults are unchanged.
+- Added an opt-in portfolio with a separate best-response check in each seat. It trains two strategies for the requested number of iterations each.
+- Changed the opening prior for full multi-action [turns](research/solver/wide13.md). Full flops keep the prior used by v1.2. Compact export reduces the amount of retained policy data.
+- Added [constrained opponent adaptation](research/solver/exploit13.md), including a self-play loss budget, drift detection, the `--exploit` CLI and Python's `exploit_river`. Published aggregate forecasts on public hand histories separately from the simulated EV tests.
+- The package includes the new research reports. Older raw benchmark data remains in the repository and is linked from packaged documentation.
+
 ## 1.2.0 · 2026-12-29
 
 - Changed the high-level river default to `refined`. It reduces the influence of old regrets and puts more weight on later decisions. Low-level defaults and adaptive playbook sources remain unchanged.

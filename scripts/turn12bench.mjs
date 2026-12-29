@@ -86,6 +86,7 @@ function timeCurrent() {
   const solution = solveWideTurn({
     ...c,
     backend: 'wasm',
+    openingPrior: 'uniform',
     iterations: frozen?.current.iterations ?? iterations ?? 100000,
     timeBudgetMs: budgetMs,
     averaging: frozen?.current.averaging ?? (mode === 'control' ? 'accelerated' : undefined),

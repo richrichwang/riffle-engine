@@ -5,8 +5,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
-__version__ = "1.2.0"
-_MODES = {"solve", "arena", "flop", "turn", "opponent", "compress", "playbook",
+__version__ = "1.3.0"
+_MODES = {"solve", "exploit", "arena", "flop", "turn", "opponent", "compress", "playbook",
           "verify", "model", "preflop", "chart", "track", "wide", "wide-turn", "menu", "sizing", "river"}
 
 
@@ -50,6 +50,11 @@ def example(mode="solve"):
 
 def solve_river(config, **kwargs):
     return run("solve", config, **kwargs)
+
+
+def exploit_river(config, **kwargs):
+    """Fit a constrained response to local action histories."""
+    return run("exploit", config, **kwargs)
 
 
 def solve_preflop(stack_bb, method="solve", **kwargs):

@@ -39,7 +39,7 @@ static RIFFLE_LOCAL Seat seats[2];
 static RIFFLE_LOCAL Node* root;
 static RIFFLE_LOCAL F* scratch;
 static RIFFLE_LOCAL U32 width;
-static RIFFLE_LOCAL bool refresh;
+static RIFFLE_LOCAL bool refresh, opening;
 static RIFFLE_LOCAL F negativeFactor, deals, averageDiscount, recentDiscount, lastPositive = 1.0;
 
 extern "C" void seat(U32 u, U32 n, F* w, Combo* data) { seats[u] = {n, (n + 1) & ~1u, w, data}; }
@@ -98,6 +98,36 @@ static void compatible(U32 u, const F* reach, F* out, F amount) {
     const F twin = h.twin == 65535 ? 0.0 : reach[h.twin];
     out[k] = (total - blocked[h.a] - blocked[h.b] + twin) * amount;
   }
+}
+
+// Initialize only the first policy. Zero regrets and average accumulators
+// stay untouched. Split a fixed amount of aggression among legal sizes.
+static void initializePolicy(Node& d, U32 u) {
+  const U32 a = d.actions, n = seats[u].width;
+  if (!a) return;
+  if (d.actor == u) {
+    const bool facing = !d.children[0].actions && d.children[0].actor == u;
+    for (U32 j = 0; j < n; ++j) {
+      if (a == 1) {
+        d.policy[j] = 1;
+        continue;
+      }
+      F e = j < seats[u].count && scratch[j] > 0 ? 0.5 * (1 + scratch[width + j] / scratch[j])
+                                                 : 0.5;
+      e = e < 0 ? 0 : e > 1 ? 1 : e;
+      const F tail = __builtin_fabs(e - 0.38) * 1.8;
+      const F b = 0.45 * (0.25 + 1.5 * tail);
+      const F bet = b > 0.99 ? 0.99 : b;
+      const F raise = a == 2 ? 0 : 0.2 * (0.2 + 2 * tail * tail);
+      const F f = 0.9 - 1.2 * e;
+      const F fold = (1 - raise) * (f < 0.01 ? 0.01 : f);
+      d.policy[j] = facing ? fold : 1 - bet;
+      for (U32 k = 1; k < a; ++k)
+        d.policy[k * n + j] =
+            facing ? (k == 1 ? 1 - fold - raise : raise / (a - 2)) : bet / (a - 1);
+    }
+  }
+  for (U32 k = 0; k < a; ++k) initializePolicy(d.children[k], u);
 }
 
 static F weighted(U32 u, const F* values) {
@@ -189,7 +219,8 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   // With the discount fused into the actor's own update, only the
   // opponent's rows have changed since the previous half-step. Seat 0
   // also needs fresh rows on entry and after reading an average policy.
-  if (mode == Accelerated && (d.actor != u || (refresh && u == 0))) normalize<false>(d, d.regret);
+  if (mode == Accelerated && !(opening && u == 0) && (d.actor != u || (refresh && u == 0)))
+    normalize<false>(d, d.regret);
   F* next = layer;
   F* values = next + width;
   F* deeper = values + a * width;
@@ -247,8 +278,15 @@ extern "C" void step(F average, F recent, F positiveFactor, U32 accelerated) {
   averageDiscount = average;
   recentDiscount = recent;
   if (accelerated) {
-    // 1 = accelerated (v1.1), 2 = refined (v1.2). Same traversal and storage.
-    negativeFactor = accelerated == 2 ? 0.25 : 0.5;
+    // 3 requests an equity-based opening. Subsequent steps use mode 2.
+    opening = accelerated == 3;
+    if (opening)
+      for (U32 u = 0; u < 2; ++u) {
+        compatible(u, seats[1 - u].weights, scratch, 1);
+        showdown(u, seats[1 - u].weights, scratch + width, 1);
+        initializePolicy(*root, u);
+      }
+    negativeFactor = accelerated >= 2 ? 0.25 : 0.5;
     lastPositive = positiveFactor;
     for (U32 u = 0; u < 2; ++u)
       walk<Accelerated>(*root, u, seats[u].weights, seats[1 - u].weights, scratch,

@@ -1,3 +1,5 @@
+import { solveRiverPortfolio } from './portfolio.js';
+import { runSafeExploit } from './exploit13.js';
 import { solveRiverEnsemble } from './ensemble.js';
 import { cardName, rankHand } from '../../shared/analyzer.js';
 import { solveRiverAuto, riverBackend } from './backend.js';
@@ -19,21 +21,26 @@ export const modes = [
   'verify',
   'track',
   'model',
+  'exploit',
 ] as const;
 type Mode = (typeof modes)[number];
-export function solveConfig(c: CompressionConfig & SolveOptions & { ensemble?: boolean }) {
-  if (c.ensemble) {
+export function solveConfig(
+  c: CompressionConfig & SolveOptions & { ensemble?: boolean; portfolio?: boolean },
+) {
+  if (c.portfolio && c.ensemble) throw new Error('Choose either portfolio or ensemble.');
+  if (c.ensemble || c.portfolio) {
     if (
       c.averaging !== undefined ||
       c.recencyBudget !== undefined ||
       c.targetExploitability !== undefined ||
       c.checkEvery !== undefined
     )
-      throw new Error('Use an iteration budget alone with ensemble.');
+      throw new Error('Use an iteration budget alone with ensemble or portfolio.');
+    if (c.portfolio) return solveRiverPortfolio(toSpot(c), c.iterations);
     return solveRiverEnsemble(toSpot(c), c.iterations);
   }
   return solveRiverAuto(toSpot(c), c.iterations, {
-    averaging: c.averaging ?? (c.recencyBudget === undefined ? 'refined' : 'adaptive'),
+    averaging: c.averaging ?? (c.recencyBudget === undefined ? 'stable' : 'adaptive'),
     targetExploitability: c.targetExploitability,
     checkEvery: c.checkEvery,
     recencyBudget: c.recencyBudget,
@@ -55,6 +62,8 @@ export function engineRequest(mode: Mode, input: unknown) {
       const g = solveWideFlop(c);
       return { ...g, selected: g.inspect(c.line ?? []) };
     }
+    case 'exploit':
+      return runSafeExploit(input as Parameters<typeof runSafeExploit>[0]);
     case 'track':
       return runTracker(input as Parameters<typeof runTracker>[0]);
     case 'playbook':
@@ -70,7 +79,8 @@ export function engineRequest(mode: Mode, input: unknown) {
     }
     case 'model':
     case 'solve': {
-      const c = input as CompressionConfig & SolveOptions & { ensemble?: boolean };
+      const c = input as CompressionConfig &
+        SolveOptions & { ensemble?: boolean; portfolio?: boolean };
       const sol = solveConfig(mode === 'model' ? { ...c, averaging: 'adaptive' } : c);
       const { ev, floorEV, exploitability, iterations, averageExponents, spot, root, decisions } =
         sol;
@@ -87,6 +97,7 @@ export function engineRequest(mode: Mode, input: unknown) {
         })),
       );
       const data = {
+        ...('portfolio' in sol ? { portfolio: sol.portfolio } : {}),
         ...('selected' in sol && 'components' in sol
           ? { selected: sol.selected, components: sol.components }
           : {}),

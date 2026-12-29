@@ -3,6 +3,7 @@ import { rankHand } from '../../shared/analyzer.js';
 import {
   buildTree,
   riverSchedule,
+  guardIteration,
   validateSpot,
   type Hand,
   type TreeNode,
@@ -198,10 +199,10 @@ export function runRiverSchedule(
       Math.pow(ratio, exponent),
       adaptive ? Math.pow(ratio, 5) : 0,
       factor / (factor + 1),
-      refined ? 2 : +accelerated,
+      schedule.stable && t === 1 ? 3 : refined ? 2 : +accelerated,
     );
     const stop = options.stopAfterIteration?.(t);
-    const checkpoint = schedule.safeguard && t >= 1024 && (t & (t - 1)) === 0;
+    const checkpoint = schedule.safeguard && guardIteration(t, schedule.stable);
     const test = target !== undefined && t % checkEvery === 0;
     if (!stop && !test && !checkpoint && t !== iterations) continue;
     wasm.policy(0);

@@ -3,7 +3,7 @@
 Install Python 3.10 or later and Node.js 24 or later. The wheel bundles the same JavaScript and WebAssembly as the release CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.2.0/downloads/riffle_engine-1.2.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle_engine-1.3.0-py3-none-any.whl
 ```
 
 ```python
@@ -48,9 +48,18 @@ A proof refers to contiguous river hand groups in showdown order with one common
 
 From the repository root run `npm ci`, `npm run build`, `npm run python:pack`, then `npm run test:python` in a POSIX shell. The wheel is written to `build/`. Optional optimizer tests require SciPy. Each invocation starts a subprocess, so use the JavaScript API for repeated operations on a single live tree.
 
-## Version 1.2
+## Version 1.3
 
-`solve_river` now defaults to `"refined"`. The result distinguishes the work performed in `iterations` from the selected `policyIteration`. Select `"accelerated"` for v1.1 behavior or `"adaptive"` for v1.0. Playbooks keep their adaptive source.
+`solve_river` now defaults to `"stable"`. Use `"refined"` for v1.2. The result distinguishes the work performed in `iterations` from the selected `policyIteration`. Select `"accelerated"` for v1.1 behavior or `"adaptive"` for v1.0. Playbooks keep their adaptive source.
+
+For a constrained counterstrategy, use this local example. The gain is predicted against the fitted opponent. The floor is checked against a best response in the specified game.
+
+```python
+import riffle_engine as riffle
+spot = riffle.example("exploit")
+response = riffle.exploit_river(dict(spot, riskBudget=0.25, search="frontier"))
+print(response["modelGain"], response["safety"])
+```
 
 Use `wide-turn` to train from a four-card board. The example includes a raise and a specific river in `line`. The returned `selected` object gives the strategy at that decision. The wide solvers use a soft time limit.
 

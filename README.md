@@ -1,14 +1,23 @@
-# Riffle Engine 1.2
+# Riffle Engine 1.3
 
 **Turn a heads-up Hold’em strategy into a smaller playbook and measure exactly what it costs in the game you solved.** Run everything offline from JavaScript, TypeScript, Python or the command line.
 
-[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.2.0/downloads/riffle-engine-1.2.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.2.0/downloads/riffle_engine-1.2.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.2.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
+[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle-engine-1.3.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle_engine-1.3.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.3.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
 
-## What changed in 1.2
+## What changed in 1.3
 
-**The new river update reversed the mean loss at equal iterations.** On 12 fresh boards with seven opening sizes and up to three raises, Riffle finished ahead of poker-flopsolve f32 on 9 of 12 boards at 1,000 iterations and 11 of 12 at one second. The fixed-iteration edge was tiny and its uncertainty interval includes zero. See the [controlled experiment](research/solver/refined.md) and [raw river results](research/solver/river12.md).
+**Riffle won 88 of 96 local matches in the 2026 MIT Pokerbots engine.** Each match lasted 1,000 hands. It went 60–0 against the three reference players, 16–4 against the public Agent-1.2 entry and 12–4 against an independent CFR+ agent. Against that last opponent, the chip advantage was inconclusive with Riffle's lead protection disabled. The matches share ten deal seeds. [Run the competition player](competition/README.md) or [inspect the results](research/solver/pokerbots13.md). This player uses the 2026 discard rules and is separate from the heads-up Hold’em library.
 
-The new wide turn solver supports weighted ranges, different menus by street, complete river enumeration, time budgets and replay. Try the packaged example after installing the Node engine.
+The [river solver](research/solver/river13.md) starts from blocker-adjusted equity. On an additional 18 large boards at 1,000 iterations, its mean exploitability fell 27% from v1.2 and it finished ahead of poker-flopsolve f32 on 16. Shorter budgets were mixed. At 500 iterations GTO Lab beat Riffle on 23 of 24 boards. [Read all comparisons](BENCHMARKS.md).
+
+The [opponent model](research/solver/exploit13.md) can now learn from local histories while enforcing a maximum loss of worst-case EV. It can decline a read when the data is thin or an opponent changes style. The example contains synthetic observations.
+
+```sh
+npx riffle-engine --exploit --example > history.json
+npx riffle-engine --exploit history.json > response.json
+```
+
+The [wide solver](research/solver/wide13.md) now splits the first turn strategy across action types, then bet sizes. Both streets gain a more compact strategy export. Try the packaged turn example after installing the Node engine.
 
 ```js
 import { solveWideTurn } from '@riffle/engine';
@@ -19,7 +28,7 @@ console.log(game.backend, game.iterations, game.timingMs);
 console.log(game.inspect(spot.line).actions, game.ev, game.floorEV);
 ```
 
-The wide clock includes setup, scoring and restoring private-hand order. The solver finishes the current iteration, so it can exceed the budget. Compare [two multi-raise turns](research/solver/turn12.md) and [three full flops](research/solver/flop12.md). Both reports include losses.
+The wide clock includes setup, scoring and restoring private-hand order. The solver finishes the current iteration, so it can exceed the budget. See [full turn and flop comparisons](research/solver/wide13.md).
 
 ## Why compress a solution?
 
@@ -32,7 +41,7 @@ On K♠ 7♥ 7♦ 4♣ 2♠, two groups cover 85 starting hands and keep 99% of 
 Use Node.js 24 or later. The prebuilt archive needs no compiler and has no runtime package dependencies.
 
 ```sh
-npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.2.0/downloads/riffle-engine-1.2.0.tgz
+npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle-engine-1.3.0.tgz
 npx riffle-engine --compress --html rules.html
 npx riffle-engine --playbook --example > spot.json
 npx riffle-engine --playbook spot.json > strategy.json
@@ -45,7 +54,7 @@ Open `rules.html` and choose **Save playbook**. To compare policies in both seat
 The wheel includes the engine, and calls a local Node 24+ runtime. Python 3.10+ works without npm. SciPy is optional for exact compression.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.2.0/downloads/riffle_engine-1.2.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle_engine-1.3.0-py3-none-any.whl
 ```
 
 ```python
@@ -68,7 +77,7 @@ import { solveRiverAuto, toSpot, cardName } from '@riffle/engine';
 import input from '@riffle/engine/arena-example.json' with { type: 'json' };
 
 const game = solveRiverAuto(toSpot(input), 1000, {
-  averaging: 'refined',
+  averaging: 'stable',
   targetExploitability: 0.001,
 });
 console.log('EV by seat', game.ev);
@@ -105,6 +114,7 @@ npx riffle-engine --menu spot.json --html menu.html
 | What changes on different turn and river cards? | `--flop` | [Three-street solution](research/solver/flop.md) with suit symmetry |
 | Can I turn a river map into a practice drill? | `--turn` | [Runout rules and exceptions](research/solver/README.md#learn-a-river-rule) |
 | When does a change in range flip a decision? | No flag | [River sensitivity](research/solver/README.md) |
+| Can I exploit a read within a risk budget? | `--exploit` | [Constrained response and independent replay](research/solver/exploit13.md) |
 | How much should I adjust to observed play? | `--opponent` | [History model and capped counterstrategy](research/solver/opponent.md) |
 | Can I simplify the strategy without a big EV loss? | `--compress` | [Contiguous hand groups and protected mixes](research/solver/compression.md) |
 | Which bet sizes can I drop? | `--menu` | [Exhaustive subsets for one seat](research/solver/menu.md) |
@@ -115,7 +125,7 @@ Opponent examples are synthetic. A report generated from your own history includ
 
 ## Earlier measurements from 1.0 and 1.1
 
-For the latest tests under both clock and iteration limits, see the [1.2 benchmark report](BENCHMARKS.md).
+For the latest tests under both clock and iteration limits, see the [1.3 benchmark report](BENCHMARKS.md).
 
 [![Riffle completed more passes per second than the peer on five of six flops](docs/flop-timing.svg)](research/solver/flop11.md)
 
