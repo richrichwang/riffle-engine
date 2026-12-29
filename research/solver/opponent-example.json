@@ -1,0 +1,64 @@
+{
+  "board": "Ks 7h 7d 4c 2s",
+  "pot": 100,
+  "stack": 200,
+  "oop": "AA, KK, AK, KQ, KJ, QQ, JJ, TT, 99, A7s, 76s, QJs, JTs, T9s",
+  "ip": "KK, AK, KQ, KJ, KT, 77, 44, A7s, 87s, QQ, JJ, TT, 98s, 65s",
+  "betSizes": [
+    [
+      0.5,
+      1
+    ],
+    [
+      0.5,
+      1
+    ]
+  ],
+  "raiseSizes": [
+    1
+  ],
+  "maxRaises": 1,
+  "iterations": 600,
+  "targetExploitability": 0.0005,
+  "line": [],
+  "hero": "Ah Kh",
+  "opponent": "RiverFox",
+  "history": [
+    {"handId":"demo-1","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","call"]}]},
+    {"handId":"demo-2","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-3","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-4","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-5","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-6","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-7","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-8","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-9","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-10","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-11","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","call"]}]},
+    {"handId":"demo-12","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-13","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-14","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-15","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-16","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-17","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-18","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-19","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-20","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-21","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","call"]}]},
+    {"handId":"demo-22","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-23","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-24","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-25","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-26","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-27","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-28","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-29","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-30","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-31","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","call"]}]},
+    {"handId":"demo-32","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-33","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]},
+    {"handId":"demo-34","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 80","fold"]}]},
+    {"handId":"demo-35","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 100","fold"]}]},
+    {"handId":"demo-36","oop":"Hero","ip":"RiverFox","streets":[{"street":"river","pot":100,"actions":["bet 110","fold"]}]}
+  ]
+}

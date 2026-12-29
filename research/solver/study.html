@@ -1,0 +1,59 @@
+<div id="studyPage" hidden>
+  <div id="xProgress" class="row" hidden>
+    <span role="status">Solving locally…</span><button id="xStop">Cancel</button>
+  </div>
+  <p id="xError" role="alert"></p>
+  <div id="xReport" hidden>
+    <div class="setup">
+      <div>
+        <div class="caption" id="xStreet"></div>
+        <div class="hand" id="xBoard"></div>
+      </div>
+      <div class="xPot">
+        <div>
+          <span class="caption" id="xPotLabel">Starting pot</span><strong id="xPot"></strong>
+        </div>
+        <div><span class="caption">Stack at start</span><strong id="xStack"></strong></div>
+      </div>
+      <div id="xContext"></div>
+    </div>
+    <div id="xBody"></div>
+    <div class="foot"><span id="xStats"></span><span>Riffle 0.5 · Runs locally</span></div>
+  </div>
+</div>
+<dialog id="xEditor">
+  <form id="xForm">
+    <div class="row full">
+      <h2 id="xTitle">Edit spot</h2>
+      <button type="button" id="xCancel">Cancel</button>
+    </div>
+    <div id="xHistory" class="full">
+      <div class="row">
+        <label>Opponent alias<input id="xName" /></label
+        ><label>Max risk in chips<input id="xBudget" type="number" min="0" step="any" /></label>
+      </div>
+      <label
+        >Import completed hands or observations<input
+          id="xFile"
+          type="file"
+          accept=".csv,.json,text/csv,application/json"
+      /></label>
+      <label
+        >History · JSON or CSV<textarea id="xRecords" rows="5" spellcheck="false"></textarea>
+      </label>
+      <p class="sub">
+        Use the alias exactly as recorded. Files stay in this browser. The exported analysis omits
+        raw history.
+      </p>
+    </div>
+    <label class="full"
+      >Spot settings · JSON<textarea id="xJson" rows="15" spellcheck="false" required></textarea>
+    </label>
+    <p class="sub full" id="xHint"></p>
+    <div id="xProblem" class="full" role="alert"></div>
+    <div class="full row">
+      <button type="button" id="xReset">Load example</button><span id="xWait" role="status"></span
+      ><button id="xSolve" class="main">Solve</button>
+    </div>
+  </form>
+</dialog>

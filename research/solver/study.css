@@ -1,0 +1,839 @@
+#tabs button {
+  white-space: nowrap;
+}
+#xError:not(:empty),
+#xProblem:not(:empty) {
+  padding: 10px;
+  color: #a0432a;
+  background: #faebe6;
+  margin: 12px 0;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+#xProgress {
+  margin: 14px 0;
+  padding: 9px 16px;
+  background: #e7edfc;
+  color: #163d88;
+  border-radius: 10px;
+}
+#studyPage .setup {
+  justify-content: flex-start;
+  gap: 44px;
+}
+.xPot,
+#xContext,
+.xTitle,
+.xCompare,
+.xSchedule,
+.xSteps,
+.xRules,
+.xGroups,
+.xHeaders,
+.xTrail,
+.xActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.xPot {
+  gap: 28px;
+  padding-left: 30px;
+  border-left: 1px solid #ffffff4a;
+}
+.xPot strong,
+#xContext strong {
+  font-size: 21px;
+  font-weight: 660;
+  letter-spacing: -0.5px;
+}
+#xContext {
+  margin-left: auto;
+  justify-content: flex-end;
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+#xContext label {
+  display: block;
+  min-width: 0;
+}
+#xContext select {
+  background: #103a3a;
+  color: white;
+  width: 100%;
+  font-weight: 600;
+  font-size: 16px;
+  border: 0;
+  border-bottom: 1px solid #67968f;
+  padding: 2px 5px 4px 0;
+}
+#xBody {
+  margin: 24px 0;
+}
+#xBody .panel,
+.compact {
+  margin-top: 18px;
+}
+#xBody .row,
+.compact .row {
+  flex-wrap: wrap;
+}
+.compact .row {
+  margin-bottom: 8px;
+}
+.compact b,
+#xBody .caption.blue {
+  color: #174ccc;
+}
+.xTitle {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 24px 0 14px;
+}
+.xTitle h1 {
+  font-size: 28px;
+}
+.xControls {
+  border-radius: 9px;
+  padding: 4px;
+  display: flex;
+  gap: 4px;
+  background: #e5e8e7;
+}
+.xControls button {
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  padding: 7px 12px;
+}
+.xControls button[aria-pressed='true'] {
+  background: white;
+  color: #15283a;
+  box-shadow: 0 2px 3px #18324515;
+}
+.xCompare {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 14px;
+}
+.xCompare > div {
+  border: 1px solid #d6dcd9;
+  background: white;
+  border-radius: 13px;
+  padding: 19px 22px;
+  min-width: 0;
+}
+.xCompare > div.good {
+  background: #daf3e4;
+  border-color: #b8dfce;
+  color: #0a503a;
+}
+.xCompare > div.warn {
+  background: #ffefe9;
+  border-color: #f0d0bf;
+  color: #a7401d;
+}
+.xCompare .caption {
+  color: inherit;
+  opacity: 0.86;
+  display: block;
+}
+.xNumber {
+  font-size: 32px;
+  letter-spacing: -1px;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+  display: block;
+}
+.xNumber small {
+  font-size: 15px;
+  font-weight: 520;
+  letter-spacing: 0;
+}
+.xCompare p {
+  font-size: 13px;
+  line-height: 1.43;
+}
+.xCompare .xBar {
+  margin: 8px 0 10px;
+  height: 6px;
+  background: #14243316;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.xBar > div {
+  background: var(--blue);
+  height: 100%;
+  border-radius: 9px;
+}
+.good .xBar > div {
+  background: #17734e;
+}
+.warn .xBar > div {
+  background: #c04d22;
+}
+.xGroups {
+  align-items: stretch;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 17px 0 8px;
+}
+.xGroups button {
+  padding: 9px 4px;
+  flex: 1;
+  min-width: 68px;
+  color: #214466;
+  background: #edf1f5;
+  border-color: transparent;
+  font-weight: 500;
+}
+.xGroups button[aria-pressed='true'] {
+  background: #153fbb;
+  color: white;
+}
+.xGroups small {
+  display: block;
+  white-space: nowrap;
+  margin-top: 3px;
+  font-weight: 500;
+}
+.xSteps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin-top: 20px;
+  align-items: start;
+}
+.xSteps > div {
+  min-width: 0;
+}
+.xPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 16px;
+}
+.xPill {
+  padding: 6px 8px;
+  border: 1px solid #d5dcdf;
+  border-radius: 6px;
+  font-weight: 630;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.xSchedule {
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid #e1e5e5;
+  gap: 7px;
+}
+.xSchedule > span {
+  color: #455669;
+}
+#xFind {
+  margin-left: 12px;
+  border: 1px solid var(--rule);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 7px;
+  border-radius: 6px;
+  background: white;
+}
+.xPills mark {
+  display: flex;
+  background: #e2edfe;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px #174ccc;
+}
+.xPills mark .xPill {
+  border-color: transparent;
+}
+.xSchedule b {
+  text-align: right;
+}
+#xBody .xHint {
+  border-radius: 8px;
+  margin-top: 16px;
+  background: #ecf1fa;
+  color: #1a4076;
+  font-size: 14px;
+  padding: 13px 16px;
+}
+.xGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.xGrid .panel {
+  padding: 22px;
+}
+.xActions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 14px 0;
+  padding-top: 13px;
+  border-top: 1px solid #dde5e1;
+}
+.xActions .xBar {
+  width: 100%;
+  background: #e9ecee;
+  height: 8px;
+  border-radius: 6px;
+}
+.xActions button {
+  min-width: 122px;
+}
+.xActions small,
+.xSchedule small {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+}
+.xTrail {
+  flex-wrap: wrap;
+  margin-top: 15px;
+  gap: 6px;
+}
+.xTrail button {
+  border-radius: 16px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.xHeaders {
+  justify-content: space-between;
+  padding: 8px 0;
+}
+.xRunouts {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 15px;
+}
+.xRunouts button {
+  padding: 8px 1px;
+  border: 0;
+  font-size: 16px;
+}
+.xRunouts button small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: #334858;
+}
+.xRunouts button:disabled {
+  background: #f0f1ee;
+  color: #899892;
+  cursor: default;
+}
+.xRunouts button:enabled:hover {
+  box-shadow: inset 0 0 0 2px #174ccc;
+}
+#xHistory label {
+  margin-top: 8px;
+}
+#xHistory .row > label {
+  flex: 1;
+  min-width: 0;
+}
+#xForm textarea {
+  font-size: 13px;
+}
+#xForm .row {
+  flex-wrap: wrap;
+}
+#xName,
+#xRecords,
+#xFile,
+#xBudget {
+  min-width: 0;
+}
+#xHistory {
+  min-width: 0;
+}
+#xReport .foot {
+  margin-top: 20px;
+}
+@media (max-width: 1000px) {
+  #studyPage .setup {
+    gap: 22px;
+  }
+  .xPot {
+    gap: 18px;
+    padding-left: 20px;
+  }
+  #tabs {
+    margin-left: 0;
+  }
+  #tabs button {
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 880px) {
+  header {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    row-gap: 7px;
+    height: auto;
+    padding: 10px 0;
+  }
+  .brand {
+    display: contents;
+  }
+  .brand svg {
+    display: none;
+  }
+  header nav {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  #tabs {
+    grid-column: 1/-1;
+  }
+  #tabs button {
+    flex: 1;
+    font-size: 14px;
+    padding: 7px 2px;
+  }
+  .xCompare > div {
+    padding: 15px;
+  }
+  .xPot {
+    padding: 0;
+    border: 0;
+  }
+  .xPot strong,
+  #xContext strong {
+    font-size: 17px;
+  }
+  #xContext {
+    gap: 10px;
+  }
+  #studyPage .setup {
+    gap: 15px;
+  }
+}
+@media (max-width: 740px) {
+  #studyPage .setup {
+    grid-template-columns: 1fr auto;
+  }
+  #xContext {
+    margin: 0;
+    grid-column: 1/-1;
+    border-top: 1px solid #ffffff44;
+    padding-top: 12px;
+    justify-content: space-between;
+  }
+  .xPot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  #studyPage .xPot .caption {
+    margin-bottom: 0;
+    font-size: 9px;
+    letter-spacing: 0.7px;
+  }
+  .xGrid,
+  .xSteps {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .xCompare {
+    gap: 6px;
+  }
+  .xCompare > div {
+    padding: 11px 9px;
+  }
+  .xCompare .caption {
+    font-size: 9px;
+    letter-spacing: 0.6px;
+  }
+  .xNumber {
+    font-size: 22px;
+  }
+  .xNumber small {
+    font-size: 12px;
+  }
+  .xCompare p {
+    font-size: 11px;
+  }
+  .xRunouts {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .xTitle h1 {
+    font-size: 23px;
+  }
+  #xBody {
+    margin: 15px 0;
+  }
+  #tabs button {
+    font-size: clamp(10px, 3.2vw, 14px);
+    padding: 8px 1px;
+  }
+  .xTitle {
+    margin-top: 13px;
+  }
+  .xSteps .caption {
+    display: block;
+  }
+  #xBody .panel {
+    padding: 16px;
+  }
+  .xGrid .panel + .panel {
+    margin-top: 0;
+  }
+  #xForm .row {
+    gap: 7px;
+  }
+  .xCompare .xBar {
+    margin: 8px 0;
+  }
+  .xSchedule {
+    font-size: 13px;
+  }
+  .xActions {
+    gap: 9px;
+  }
+  .xActions button {
+    min-width: 91px;
+  }
+  #xBody h2 {
+    font-size: 19px;
+  }
+  #xBody .xHint {
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .xCompare {
+    grid-template-columns: 1fr;
+  }
+  .xCompare > div {
+    padding: 13px 16px;
+  }
+  .xNumber {
+    font-size: 26px;
+  }
+}
+
+/* River experiments */
+#tabs button {
+  padding: 7px 10px;
+}
+.vRows {
+  margin-top: 14px;
+}
+.vItem {
+  padding: 9px 12px;
+  margin: 3px -8px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+.vItem b {
+  font: 600 13px var(--tab);
+  color: var(--muted);
+}
+.vItem.vActive,
+.mSelected {
+  color: #174938;
+  background: #dcf3e6;
+}
+#xBody .vItem .xBar,
+#xBody .xSchedule + .xBar {
+  height: 6px;
+  background: #e9eeef;
+  margin-top: 6px;
+  border-radius: 6px;
+}
+.vItem .xBar > div {
+  background: #a4b4c7;
+}
+.vItem.vActive .xBar > div {
+  background: #12674c;
+}
+#xBody .xSchedule:has(+ .xBar) {
+  border-bottom: none;
+  padding: 14px 0 1px;
+}
+.vControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.vLink {
+  margin: 16px 0;
+  color: var(--muted);
+}
+.mLine,
+.sRow,
+.aScores {
+  display: grid;
+  align-items: center;
+  text-align: right;
+  gap: 8px;
+  padding: 12px 5px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.mLine {
+  grid-template-columns: 1.6fr 1fr 1.6fr 1fr;
+}
+.sRow {
+  grid-template-columns: 1.25fr 1fr 1fr 1fr;
+}
+.sHead,
+.aScores b {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mLine > :first-child,
+.aScores > :first-child,
+.sRow > :first-child {
+  text-align: left;
+}
+.sRow strong,
+.aEdge {
+  color: var(--blue);
+}
+.sChoice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 10px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+  border-color: #e2e4e8;
+}
+.sChoice span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.sChoice[aria-pressed='true'] {
+  background: #eff4ff;
+  color: var(--blue);
+  border-color: #a1baed;
+}
+#wagerForm {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: 100%;
+}
+#wagerForm button {
+  color: var(--ink);
+}
+#wager {
+  width: 100%;
+  max-width: 120px;
+  padding: 4px 0;
+  color: white;
+  background: none;
+  border: none;
+  border-bottom: 1px solid #ffffff70;
+  border-radius: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+#sCombo {
+  font-size: 16px;
+  min-width: 95px;
+  padding: 4px 7px;
+  border: 1px solid var(--rule);
+  background: white;
+  border-radius: 5px;
+  margin-left: 8px;
+  font-weight: 650;
+}
+.aGrid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+}
+.aGrid .panel {
+  min-width: 0;
+  padding: 22px;
+}
+.aGrid h2 small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.aEdge {
+  font: 600 16px var(--tab);
+}
+.aMatrix {
+  display: grid;
+  grid-template-columns: 1.13fr repeat(3, 1fr);
+  align-items: stretch;
+  gap: 6px;
+  margin: 18px 0 4px;
+  font-size: 13px;
+}
+.aMatrix > strong,
+.aMatrix > span {
+  align-self: center;
+  text-align: center;
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+.aMatrix > span {
+  text-align: left;
+}
+.aMatrix button {
+  font: 600 14px var(--tab);
+  border: 0;
+  padding: 14px 2px;
+  background: #f1f2ef;
+  min-width: 0;
+}
+.aMatrix button[aria-pressed='true'],
+.aMatrix button:hover {
+  box-shadow: inset 0 0 0 2px #174ccc;
+}
+.aMatrix .aPos {
+  color: #14553e;
+  background: #dbf2e0;
+}
+.aMatrix .aNeg {
+  color: #9e3a1a;
+  background: #fce8de;
+}
+.aLabel {
+  align-self: center;
+  font-weight: 640;
+}
+.aLabel small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.aScores {
+  grid-template-columns: 1fr 1.2fr 1.2fr;
+}
+.aScores:nth-child(2) {
+  margin-top: 16px;
+}
+#xBody .xNumber {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1090px) {
+  #tabs {
+    margin-left: 0;
+  }
+  #tabs button {
+    padding: 7px 6px;
+    font-size: 13px;
+  }
+  header nav button {
+    padding: 9px;
+  }
+}
+@media (max-width: 950px) {
+  header {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    height: auto;
+    row-gap: 8px;
+    padding: 10px 0;
+  }
+  .brand {
+    display: contents;
+  }
+  .brand svg {
+    display: none;
+  }
+  header nav {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  #tabs {
+    grid-column: 1/-1;
+  }
+  #tabs button {
+    flex: 1;
+    padding: 8px 3px;
+  }
+  .aGrid {
+    grid-template-columns: 1fr;
+  }
+  #xBody .aGrid .panel + .panel {
+    margin: 0;
+  }
+}
+@media (max-width: 685px) {
+  #tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #tabs button {
+    font-size: 13px;
+    padding: 7px 0;
+  }
+  .aMatrix {
+    font-size: 11px;
+    gap: 3px;
+    grid-template-columns: 1.2fr repeat(3, 1fr);
+  }
+  .aLabel small {
+    font-size: 10px;
+  }
+  .aMatrix button {
+    font-size: clamp(10px, 2.7vw, 14px);
+    padding: 12px 1px;
+  }
+  .mLine,
+  .sRow {
+    font-size: 12px;
+    column-gap: 4px;
+    padding: 10px 0;
+  }
+  .mLine {
+    grid-template-columns: 1.2fr 1fr 1.1fr 1.3fr;
+    overflow-wrap: anywhere;
+  }
+  #xBody .vLink {
+    font-size: 14px;
+  }
+  .vLink button {
+    width: 100%;
+  }
+  .sChoice {
+    padding: 9px 6px;
+  }
+}
+@media (max-width: 485px) {
+  #xBody .xCompare {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  #xBody .xCompare > div {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 3px 10px;
+    align-items: center;
+    padding: 12px 14px;
+  }
+  #xBody .xCompare p {
+    grid-row: 1/3;
+    grid-column: 2;
+    margin: 0;
+    font-size: 12px;
+  }
+  #xBody .xCompare .xBar {
+    display: none;
+  }
+  #xBody .xNumber {
+    font-size: 22px;
+  }
+}

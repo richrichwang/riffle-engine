@@ -1,0 +1,44 @@
+{
+  "name": "riffle-engine-source",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "description": "Source and benchmarks for Riffle, a heads-up Hold’em postflop solving engine",
+  "repository": "github:richrichwang/riffle-engine",
+  "scripts": {
+    "build": "npm run solver:build",
+    "test": "npm run solver:test",
+    "typecheck": "tsc --noEmit",
+    "solver": "node --import tsx research/solver/run.ts",
+    "solver:build": "tsc -p research/solver && node research/solver/build.mjs",
+    "solver:pack": "npm run solver:build && npm pack ./build/river --pack-destination build",
+    "solver:lab": "npm run solver:build --silent && node build/river/research/solver/cli.js",
+    "solver:turn": "npm run solver:build --silent && node build/river/research/solver/cli.js --turn",
+    "solver:flop": "npm run solver:build --silent && node build/river/research/solver/cli.js --flop",
+    "solver:opponent": "npm run solver:build --silent && node build/river/research/solver/cli.js --opponent",
+    "solver:arena": "npm run solver:build --silent && node build/river/research/solver/cli.js --arena",
+    "solver:menu": "npm run solver:build --silent && node build/river/research/solver/cli.js --menu",
+    "solver:sizing": "npm run solver:build --silent && node build/river/research/solver/cli.js --sizing",
+    "solver:compress": "npm run solver:build --silent && node build/river/research/solver/cli.js --compress",
+    "solver:test": "node --import tsx --test research/solver/*.test.ts",
+    "bench:river": "node --import tsx scripts/compare-river.mjs 500 8 --wasm --validation",
+    "bench:turn": "node --import tsx scripts/compare-turn.mjs 100",
+    "bench:flop": "node --import tsx scripts/compare-flop.mjs 40",
+    "bench:lp": "node --import tsx scripts/compare-lp.mjs",
+    "test:package": "node scripts/check-package.mjs",
+    "study:river": "node --import tsx scripts/river-study.mjs",
+    "study:turn": "node --import tsx scripts/compare-turn.mjs 500 --study --validation",
+    "study:report": "node scripts/river-study-report.mjs"
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "poker-flopsolve": "0.5.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}

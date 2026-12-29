@@ -1,0 +1,186 @@
+# Riffle engine
+
+Riffle solves heads-up no-limit Hold’em from the flop, turn or river with explicit bet sizes. Call the package from an analysis script, export the results as JSON, or practice in an offline report.
+
+- **[Arena](arena.md)** replays every legal private deal with seats swapped and compares the result with a perfect opponent’s best response. Plug in your own policy or compare the solved, pure and protected strategies.
+- **[Bet menu](menu.md)** solves every subset of one player’s river opening sizes. Select a chip budget to find a small menu and check whether any smaller one could meet it.
+- **[Off-tree](offTree.md)** adds an observed bet or raise only where it happened. Measure how much it costs to use the nearest preset response instead.
+- **[Compress](compression.md)** finds the fewest consecutive groups of hands with a pure plan that keeps the desired EV against the solved river opponent. It also builds a mixed plan with a separately checked best-response floor.
+- **[Opponent](opponent.md)** imports completed heads-up hand histories or action observations. Compare the original strategy with a full river counterstrategy and a guarded adjustment.
+- **[Flop](flop.md)** solves three streets jointly. Follow any betting sequence through the legal turn and river cards. The sample uses four combinations per player to keep interactive solves short.
+- **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
+- **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
+
+## Try it
+
+Use Node.js 24 or newer. The local package contains the ESM entry point, TypeScript declarations, a CLI and the offline viewer. It has no runtime dependencies. To install a downloaded tarball in a new project, run these commands from the folder containing it.
+
+```sh
+npm install ./riffle-engine-0.5.0.tgz
+npx riffle-engine --arena --html arena.html
+npx riffle-engine --menu --json > sizes-report.json
+npx riffle-engine --sizing --json > bet-report.json
+npx riffle-engine --compress --html riffle.html
+npx riffle-engine --flop --json > flop.json
+npx riffle-engine --opponent --json > opponent.json
+npx riffle-engine --turn --html turn.html
+npx riffle-engine --turn --example > turn.json
+npx riffle-engine --turn turn.json --json > rivers.json
+npx riffle-engine --html queens.html
+npx riffle-engine --example > spot.json
+npx riffle-engine spot.json --json > analysis.json
+```
+
+Open `arena.html` to test the sample strategies. Select any matchup, then **Explore groups** to see the actual strategy. In **Bet menu**, change the loss budget to reuse the completed solves instantly. Select a removed bet to load the same spot into **Off-tree**. Edit the wager and solve again. The viewer runs offline.
+
+Open `riffle.html` for the full offline viewer. Choose **Fewest groups** to compare the two-group strategy with the seven-group **Protected mix**. The first clears 99% of starting EV against the solver and performs poorly against a perfect response. The second clears 99% of both the original EV and the original best-response floor. For each tab the CLI accepts `--example`, a custom JSON input path and either `--html file.html` or `--json`. The tabs use independent examples. An opponent HTML generated from your own data embeds that history. Keep it private.
+
+Open `turn.html` to start with the map. Click a card to see the action values. Select **Quiz me** to practice without seeing them. **Turn action** changes the betting path. The first path change solves the tree locally and subsequent changes reuse that tree. Switching tabs preserves the spot in each.
+
+Open `queens.html` to start with River Lab. Choose a hero hand, drag the slider and compare policies. **Edit spot** runs a fresh solve in a browser worker. **Export JSON** saves the situation, current hand, slider setting, values and policies. The `config` field of the export is the input for another CLI run. Existing HTML files are protected from overwrite.
+
+From the Riffle repository, run `npm ci` once, then use these scripts.
+
+```sh
+npm run solver:arena
+npm run solver:menu
+npm run solver:sizing
+npm run solver:compress
+npm run solver:opponent
+npm run solver:flop
+npm run solver:turn -- --html turn.html
+npm run solver:lab -- --html queens.html
+npm run solver:pack             # creates build/riffle-engine-0.5.0.tgz
+npm run solver:test
+npm run solver -- 500           # original text report, fixed iteration budget
+```
+
+## Learn a river rule
+
+The example deals T♥ 9♥ on J♥ 8♥ 5♠ 2♣. The out-of-position player bets 50 into 100 and gets called. With 150 behind and 200 in the middle, the best single action across all reachable rivers is to check. The best rule among the tested conditions bets 100 if the river pairs the board and checks otherwise.
+
+| Plan                          | Mean chips below the best action on each card |
+| ----------------------------- | --------------------------------------------: |
+| Always check                  |                                          2.13 |
+| Use the rule                  |                                          1.30 |
+| Also bet 100 on 3♠, 3♦ and 3♣ |                                          0.79 |
+
+These shortfalls use the sample solve at its stopping point of 275 iterations. Each later decision follows its solved strategy. A different opponent response, a larger action menu or a different solve tolerance can change the result. The rule teaches a single decision. Its loss does not bound exploitability if used as a replacement strategy.
+
+```js
+import { solveTurnConfig, turnReport, cardName, createDrill } from '@riffle/engine';
+import demo from '@riffle/engine/turn-example.json' with { type: 'json' };
+
+const game = solveTurnConfig(demo);
+console.log(game.ev, game.exploitability, game.playableLines);
+console.log(game.inspect().actions);
+console.log(game.inspect([...demo.line, '3s']).actions);
+
+const map = turnReport(demo, game);
+const focus = map.hands[map.initial];
+const { rule, exceptions } = map.shortcut;
+console.log(rule.condition, map.actions[rule.yes], map.actions[rule.no], rule.loss);
+console.table(exceptions.slice(0, 3));
+
+const drill = createDrill(focus.cases);
+console.log('River', cardName(drill.next().card));
+console.log(drill.grade(0)); // the index of the chosen action in map.actions
+```
+
+- `solveTurn(spot, iterations, options)` accepts numeric hands and a four-card board. The top-level betting menu is for the turn. The `river` menu uses the pot at the start of each river. The engine solves all turn actions before any river is visible to the acting player. Each legal pair of hole-card combinations leaves exactly 44 possible rivers.
+- `game.runouts(line, seat, hand)` reports conditional probabilities and values at the start of the river. Omit seat and hand for the entire range. `game.lines` includes all-ins. `game.playableLines` lists paths with chips left for another decision. Use `inspect` with exact action labels and a card name to explore a path.
+- `runTurnLab(config)` solves and produces a map in one call. To reuse the solution, call `turnReport(config, game)` and change only `hero`, `line` and `riverLine`. The last field describes earlier actions on the river, for example `["check"]` to inspect IP after OOP checks. Choose a hero hand for the player acting at that decision, or omit it. The map conditions each probability on that hand and the entire action path, including any river actions.
+- `simplifyRivers(board, hand, cases)` searches single conditions on board pairs, hole-card pairs, made hands, suits, ranks and rank thresholds. It maximizes probability-weighted chips over the supplied actions. Each exception’s `loss` is in chips on that card and its `cost` multiplies that by the card probability. Summing all costs gives the rule loss. Action references are zero-based indices.
+- `createDrill` shuffles the cards, retries misses after intervening decisions when possible and prioritizes expensive misses by expected cost. The viewer counts answers within 0.01 chips as correct. The score describes practice and oversamples mistakes. Each session stays in memory.
+- The turn engine uses discounted CFR with a cubic strategy average. It limits the expanded tree to 40,000 decision nodes and 8 million action-by-hand entries, with an additional limit on the size of each street’s menu. Reduce bet sizes, raise depth or range width if a tree is too large. The example omits raises for a short interactive solve. Both streets support raises via the JSON menus.
+
+## Test a river policy
+
+Save the following as `check.mjs` in the consumer project and run `node check.mjs`.
+
+```js
+import { runLab, atShare, regions, robustPolicy, scorePolicy } from '@riffle/engine';
+import config from '@riffle/engine/example.json' with { type: 'json' };
+
+const result = runLab(config);
+const hand = result.probes[result.initial];
+console.log(hand.actions, regions(hand));
+console.log(atShare(hand, 0.4));
+
+// Supply your agent's probabilities in hand.actions order.
+const agent = scorePolicy(hand, [0.2, 0.8, 0], config.interval);
+const baseline = scorePolicy(hand, hand.strategy, config.interval);
+const robust = robustPolicy(hand, config.interval);
+console.table({ agent, baseline, robust });
+```
+
+For Q♠ Q♥ on K♠ 7♥ 7♦ 4♣ 2♠ facing 100 into 100, the example probes the share of 99, TT, JJ, QJs, JTs and T9s. That group makes up about 32.85% of the opponent's betting range after blockers. Calling overtakes folding near 33.33%. In the test interval of 25–45%, a mix of roughly 42% folds and 58% calls reduces worst-case regret from 35.00 to 14.58 chips. It costs about 0.85 chips against the solver's original model. Those numbers apply to this single decision and the specified ranges.
+
+## Solve your own game
+
+```js
+import { solveRiver, toSpot, probeRiver, handClass, cardName } from '@riffle/engine';
+import config from '@riffle/engine/example.json' with { type: 'json' };
+
+const result = solveRiver(toSpot(config), 2000, {
+  averaging: 'adaptive',
+  targetExploitability: 0.001, // chips per deal
+  checkEvery: 25,
+});
+const pairs = new Set(['99', 'TT', 'JJ']);
+const analysis = probeRiver(result, ['bet 100'], (h) => pairs.has(handClass(h.map(cardName))));
+console.log(result.iterations, result.exploitability, analysis.probes.length);
+```
+
+- Set `oop` and `ip` to comma-separated ranges. OOP acts first. Use `AK` for suited and offsuit, `AQs+` for AQs and AKs, or `99+` for pairs. All three streets accept spans like `QQ-99`, exact combinations like `AsKh`, and weights like `A5s-A2s:25%` or `AKo:0.5`. Entries overwrite earlier weights for their combinations. A weight of zero removes a combination. `random` adds every legal hand. Board blockers always take precedence. Use unweighted entries for the River Lab group.
+- The starting pot excludes river bets. Stack is the equal amount behind per player. Use whole chips. The two `betSizes` lists are pot fractions for OOP and IP. The editor uses the same opening sizes for both. A raise adds the chosen fraction of the pot after calling, rounded to chips, subject to the minimum legal raise and the effective stack. `maxRaises` excludes the opening bet.
+- The action path uses exact labels such as `["check", "bet 100", "raise to 200"]`. Use `[]` to probe the root. Enter a hand that reaches the node or omit `hero` to select the first eligible hand.
+- `group` selects opponent hand classes. The slider varies their **conditional share** after earlier actions and card removal. Within each group, relative combo weights and all later policies stay fixed. The share is a bluff frequency only if the group describes the bluffs. This analysis describes a single decision, with a separate conditional model per hero hand.
+- `share` is the original conditional share. `lineProbability` is the probability of the prior actions given that hero hand. Unsupported combos are listed in `excluded`. Treat very rare lines with caution. The overall exploitability bound does not give an error bar for a particular hand.
+- `atShare` returns EV in chips from the decision, with prior contributions sunk. `regions` finds leading action changes from line intersections. Near ties can depend on numerical precision. `scorePolicy` computes expected loss against the best action at the original share and the worst loss over your interval.
+
+## How the engine works
+
+The river tree uses discounted counterfactual regret minimization (DCFR). The standard mode retains the original squared averaging schedule. Adaptive mode tracks a second average that emphasizes recent iterations more strongly. At each checkpoint, it keeps the entire strategy for each seat that allows the other player the smaller best-response payoff. Each opponent's best response depends only on the policy it faces. This makes the selected combination at least as good on measured exploitability as either average from the same training path, up to floating-point error.
+
+A requested target turns the iteration count into a ceiling. Always inspect the returned exploitability to see if the solve reached it. The value is the mean gain from unilateral best responses in the specified tree. More actions or earlier streets change the game.
+
+The default River Lab and the compression and opponent reports choose [C++ compiled to SIMD WebAssembly](wasm.md) when supported. The headless `solveRiverAuto` function does the same. Use `solveRiver` for the TypeScript reference path or `solveRiverWasm` to require the native-source kernel. Flop and turn solves use separate TypeScript implementations. All runs stay local.
+
+For the read test, each action's EV is linear in the share because the two conditional distributions stay fixed. Regret is the largest difference between a competing action's EV and your policy's EV, so its maximum over an interval occurs at an endpoint. The attainable pairs of endpoint losses form a convex polygon. Checking pure actions and two-action mixes that equalize endpoint losses gives an exact minimax solution for this model.
+
+The full repository includes a reproducible comparison in `scripts/compare-river.mjs`, test fixtures and an independent best-response calculation. See [the river benchmark](river-v2.md) and [turn results](benchmark.md#joint-turn-and-river-benchmarks) for measurements and scope.
+
+## What other solvers do well
+
+The [comparison and measurement notes](competition.md) cover public LinkedIn projects, MIT Pokerbots winners, established study tools and open-source engines. They include a new eight-board validation panel at fixed iterations and a common accuracy threshold. The [flop symmetry benchmark](symmetry.md) measures where sharing equivalent suit branches helps.
+
+[GTO Wizard’s aggregate reports](https://help.gtowizard.com/aggregate-reports-guide/) make it easy to filter and compare probability-weighted patterns across boards. [PioSOLVER’s tools](https://site.piosolver.com/docs/feature_overview/) let players move between runouts and explore different actions. Those workflows informed Riffle’s card map. Riffle adds a chip estimate for replacing 46 individual decisions with a single rule and shows which exceptions to practice first.
+
+The performance comparison uses the open package `poker-flopsolve@0.5.0`. On the eight river fixtures at 500 iterations, the embedded WebAssembly solver ran faster than both peer modes, with a median 1.45× speedup over f32 and 3.74× over f64. This sample reuses boards from earlier testing. See [measurements and scope](wasm.md) and [the two small three-street audits](flop.md#independent-comparison). Its f64 turn solver had a lower mean exploitability at 100 iterations. Riffle led on mean turn exploitability at 500 iterations on the same eight boards. The next useful checks are equal-time tests on new boards, wider ranges and awkward raise trees. No comparison against commercial solver speed or accuracy was run.
+
+Scope is two seats, postflop play, no rake and discrete bet sizes. Preflop, multiway games and continuous sizing are outside this engine. Flop and turn solves have explicit memory limits. Opponent adaptation and full-range compression currently apply to river trees.
+
+## Research files in the repository
+
+| File        | What it solves       | The one idea it adds                                                                                  |
+| ----------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `regret.ts` | nothing yet          | **Regret matching**: play each action in proportion to how much you wish you had played it            |
+| `rps.ts`    | Rock-paper-scissors  | **Self-play**: two regret matchers against each other. Track the average strategy over repeated plays |
+| `kuhn.ts`   | Kuhn poker (3 cards) | **CFR**: regret matching at every decision point of a game with hidden cards                          |
+| `river.ts`  | A hold'em river spot | **Ranges as arrays**: the same CFR, with one entry per two-card hand                                  |
+
+## How we know it is right
+
+A solver that is wrong still prints tidy-looking numbers, so each step is checked against an
+answer worked out independently.
+
+| Check                 | Result required                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Rock-paper-scissors   | average strategies within 0.02 of one third each                                                           |
+| Kuhn poker game value | within 0.002 of the published -1/18                                                                        |
+| Kuhn poker structure  | K bets 3 times as often as J bluffs, Q calls 1/3, J bluffs 1/3 when checked to                             |
+| Kuhn exploitability   | below 0.01 and falling. Computed by trying all 64 pure strategies                                          |
+| Fast showdown         | identical to the slow pair-by-pair version on random ranges over all 1,081 hands                           |
+| River toy game        | call frequency P/(P+B), bluff frequency vB/((1-v)(P+B)), value vP(P+2B)/(P+B), for three pot and bet sizes |
+| River real spot       | exploitability below 0.3% of the pot, and the two EVs sum to the pot                                       |

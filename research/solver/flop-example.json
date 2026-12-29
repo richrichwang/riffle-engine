@@ -1,0 +1,21 @@
+{
+  "board": "Jh 8h 5s",
+  "pot": 100,
+  "stack": 250,
+  "oop": "Th9h, AsAd, 8s8c, AcQc",
+  "ip": "KsKd, AhKh, JsQs, 7s6s",
+  "betSizes": [[0.5], [0.5]],
+  "raiseSizes": [],
+  "maxRaises": 0,
+  "turn": {
+    "betSizes": [[0.5], [0.5]],
+    "raiseSizes": [],
+    "maxRaises": 0
+  },
+  "river": {
+    "betSizes": [[1], [1]],
+    "raiseSizes": [],
+    "maxRaises": 0
+  },
+  "iterations": 40
+}

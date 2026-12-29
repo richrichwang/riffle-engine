@@ -1,0 +1,20 @@
+{
+  "board": "Jh 8h 5s 2c",
+  "hero": "Th 9h",
+  "pot": 100,
+  "stack": 200,
+  "oop": "JJ, 88, AA, QQ, AJ, AQs, A9s, T9s, 76s",
+  "ip": "KK, 88, 55, TT, KJs, QJs, 98s, AKo, KQs, 76s",
+  "betSizes": [[0.5], [0.5]],
+  "raiseSizes": [],
+  "maxRaises": 0,
+  "river": {
+    "betSizes": [[0.5, 1], [0.75]],
+    "raiseSizes": [],
+    "maxRaises": 0
+  },
+  "line": ["bet 50", "call"],
+  "riverLine": [],
+  "iterations": 300,
+  "targetExploitability": 0.015
+}

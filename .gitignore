@@ -1,0 +1,10 @@
+node_modules/
+build/
+/riffle-*.html
+.DS_Store
+*.log
+*.tsbuildinfo
+__pycache__/
+.venv/
+.env
+.env.*

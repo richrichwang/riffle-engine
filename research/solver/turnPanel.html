@@ -1,0 +1,156 @@
+<div id="turnPage" hidden>
+  <div class="setup">
+    <div>
+      <label class="caption" for="tPick">Your hand ▾</label>
+      <div class="hole">
+        <div id="tCards" class="hand"></div>
+        <select id="tPick" aria-label="Choose your hand"></select>
+      </div>
+    </div>
+    <div>
+      <span class="caption">Turn board</span>
+      <div id="tBoard" class="hand"></div>
+    </div>
+    <div class="details">
+      <div><span class="caption">River pot</span><strong id="tPot"></strong></div>
+      <div><span class="caption">Stack left</span><strong id="tStack"></strong></div>
+      <div class="lead">
+        <label for="tLine" class="caption">Turn action</label>
+        <select id="tLine"></select>
+      </div>
+    </div>
+  </div>
+  <div id="tState" role="status"></div>
+  <div id="tOverview">
+    <div id="tNote" class="row"><span id="tRoot"></span><span id="tReach"></span></div>
+    <main>
+      <section class="panel">
+        <div class="row mapHead">
+          <h1>What changes on the river?</h1>
+          <button id="tDrill">Quiz me</button>
+        </div>
+        <p class="sub" id="tLineInfo"></p>
+        <div id="tExplore">
+          <div id="tLegend"></div>
+          <div id="tGrid" aria-label="Best action on each river"></div>
+          <div class="row legendNote">
+            <span>× Blocked or unreachable</span><span>● Rule loses ≥0.01 chips</span>
+          </div>
+        </div>
+        <div id="tExercise" hidden>
+          <div class="row">
+            <span class="caption" id="tDrillLabel">River drill</span><span id="tRecord"></span>
+          </div>
+          <div id="tTrialCard" class="hand"></div>
+          <div id="tOptions"></div>
+          <p id="tResult" aria-live="polite"></p>
+          <button id="tNext" class="main">Next card →</button>
+        </div>
+      </section>
+      <section class="panel" id="tDecision">
+        <div class="row">
+          <h2 id="tCard"></h2>
+          <span id="tProb"></span>
+        </div>
+        <p class="sub" id="tMade"></p>
+        <div id="tValues"></div>
+        <p id="tComment" aria-live="polite"></p>
+      </section>
+    </main>
+    <section class="panel rulePanel" id="tRuleArea">
+      <div>
+        <div class="caption">One rule to remember</div>
+        <h2 id="tRule"></h2>
+        <p class="sub" id="tBaseline"></p>
+        <div class="savings">
+          <div><span id="tFixedLabel"></span><b id="tFixed"></b></div>
+          <div><span>One rule</span><b id="tLoss"></b></div>
+          <div><span id="tPlusLabel"></span><b id="tPlus"></b></div>
+        </div>
+      </div>
+      <div>
+        <div class="row">
+          <h2>Exceptions worth learning</h2>
+          <span class="caption">Loss</span>
+        </div>
+        <div id="tMisses"></div>
+        <p class="sub">
+          Ranked by probability × chips lost on that card. Select one to inspect it.
+        </p>
+      </div>
+    </section>
+    <section class="panel compact" id="tCompactPanel">
+      <div class="row">
+        <div class="caption">99% of solver EV</div>
+        <b id="tRetention"></b>
+      </div>
+      <h2 id="tCompact"></h2>
+      <p class="sub">
+        Use the first matching clause. This is the shortest list with one optional condition and
+        card exceptions. The solver’s later decisions stay fixed.
+      </p>
+    </section>
+    <details>
+      <summary>What do the numbers mean?</summary>
+      <p>
+        The turn and all legal rivers are solved together. Colors show the highest expected value
+        (EV) in chips against the solved continuation. The bars show the solver’s actual action
+        frequencies. A mixed strategy can use several actions with nearly identical value.
+      </p>
+      <p>
+        The rule picks the best single split by board pairing, hole cards, made hand, rank or suit.
+        Loss is the probability-weighted shortfall versus picking the highest EV on each river. Each
+        exception switches one card to its best action. The estimate holds later strategies fixed.
+        An opponent who adapts may change the cost.
+      </p>
+      <p>
+        Card probabilities account for your hand, opponent blockers and the selected actions. The
+        quiz shuffles reachable cards and brings back missed cards, prioritizing the biggest
+        probability-weighted losses. Your practice score resets when you start a new quiz. Its score
+        counts decisions within 0.01 chips of the best EV.
+      </p>
+      <p>
+        Exploitability measures the average gain available to a best response across the two seats
+        in this betting tree. Rare hands and lines can still have substantial error.
+      </p>
+      <p id="tInfo"></p>
+    </details>
+    <div class="foot"><span id="tStats"></span><span>Heads-up Hold’em · Runs locally</span></div>
+  </div>
+</div>
+<dialog id="tEditor">
+  <form id="tForm">
+    <div class="full row">
+      <h2>Edit turn spot</h2>
+      <button id="tCancel" type="button">Cancel</button>
+    </div>
+    <label>Turn board<input id="tb" required /></label>
+    <label>Hand (optional)<input id="th" placeholder="Th 9h" /></label>
+    <label>Starting pot<input id="tp" type="number" min="1" required /></label>
+    <label>Effective stack<input id="ts" type="number" min="1" required /></label>
+    <label class="full"
+      >Out of position · acts first<textarea id="to" rows="2" required></textarea>
+    </label>
+    <label class="full">In position<textarea id="ti" rows="2" required></textarea></label>
+    <label>Turn bets · OOP<input id="tbo" /></label><label>Turn bets · IP<input id="tbi" /></label>
+    <label>River bets · OOP<input id="tro" /></label
+    ><label>River bets · IP<input id="tri" /></label>
+    <div class="full sub">
+      Bets are comma-separated pot fractions, e.g. 0.5, 1. Use weighted ranges like 88+,
+      A2s-A5s:50%, AsKd. Raise menus are preserved from the input.
+    </div>
+    <label>Turn actions in chips<input id="tl" required placeholder="check, check" /></label>
+    <label>River actions so far<input id="ta" placeholder="check, bet 100" /></label>
+    <label>Iteration limit<input id="tn" type="number" min="1" max="20000" required /></label>
+    <label>Target gap in chips (optional)<input id="tg" type="number" min="0" step="any" /></label>
+    <div class="full sub">
+      Separate actions with commas. If you change bet sizes, try check, check on the turn and an
+      empty river line.
+    </div>
+    <p id="tError" class="full" role="alert"></p>
+    <div class="row full">
+      <button id="tReset" type="button">Load example</button><span id="tWait" role="status"></span
+      ><button class="main" id="tSolve">Solve</button>
+    </div>
+  </form>
+</dialog>

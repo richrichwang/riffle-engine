@@ -1,0 +1,16 @@
+{
+  "board": "Ks 7h 7d 4c 2s",
+  "pot": 100,
+  "stack": 200,
+  "oop": "AA, KK, AK, KQ, KJ, QQ, JJ, TT, 99, A7s, 76s, QJs, JTs, T9s",
+  "ip": "KK, AK, KQ, KJ, KT, 77, 44, A7s, 87s, QQ, JJ, TT, 98s, 65s",
+  "betSizes": [
+    [0.5, 1],
+    [0.5, 1]
+  ],
+  "raiseSizes": [1],
+  "maxRaises": 1,
+  "iterations": 2000,
+  "targetExploitability": 0.0005,
+  "retain": 0.99
+}

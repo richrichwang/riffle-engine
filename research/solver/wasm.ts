@@ -1,0 +1,232 @@
+// Offline C++/WebAssembly backend for the same two-seat river API as river.ts.
+import { rankHand } from '../../shared/analyzer.js';
+import {
+  buildTree,
+  riverSchedule,
+  validateSpot,
+  type Hand,
+  type TreeNode,
+  type RiverSpot,
+  type Solution,
+  type RiverResult,
+  type SolveOptions,
+} from './river.js';
+import { wasmBase64 } from './wasmBytes.js';
+
+interface Kernel {
+  memory: WebAssembly.Memory;
+  base(): number;
+  seat(u: number, count: number, weights: number, combos: number): void;
+  begin(root: number, scratch: number): number;
+  step(average: number, recent: number, positive: number): void;
+  policy(recentSeatMask: number): void;
+  evaluate(player: number, best: number): number;
+}
+
+let compiled: WebAssembly.Module | null | undefined;
+function moduleForRiver() {
+  if (compiled !== undefined) return compiled;
+  try {
+    compiled = new WebAssembly.Module(Uint8Array.from(atob(wasmBase64), (s) => s.charCodeAt(0)));
+  } catch {
+    // Missing SIMD support or a policy that disallows compilation.
+    compiled = null;
+  }
+  return compiled;
+}
+
+/** True when this runtime can compile the embedded SIMD kernel. */
+export function hasRiverWasm(): boolean {
+  return !!moduleForRiver();
+}
+
+const sizeOfNode = 40,
+  sizeOfCombo = 12,
+  pageSize = 65536;
+const aligned = (n: number) => Math.ceil(n / 16) * 16;
+const key = ([a, b]: Hand) => (a < b ? a * 52 + b : b * 52 + a);
+
+/** Train using a new, isolated WebAssembly memory and the shared JS card evaluator.
+ * The only retained data are the normal JS result and final strategies. */
+export function solveRiverWasm(
+  spot: RiverSpot,
+  iterations: number,
+  options: SolveOptions = {},
+): RiverResult {
+  validateSpot(spot, iterations);
+  const { checkEvery = 25, targetExploitability: target } = options;
+  const { adaptive, recencyBudget, exponent } = riverSchedule(options);
+  if (target !== undefined && (!Number.isFinite(target) || target < 0))
+    throw new RangeError('targetExploitability must be finite and nonnegative');
+  if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
+    throw new RangeError('checkEvery must be a positive integer');
+  const module = moduleForRiver();
+  if (!module) throw new Error('WebAssembly SIMD unavailable. Use solveRiver instead.');
+  const wasm = new WebAssembly.Instance(module).exports as unknown as Kernel;
+
+  const { root, decisions } = buildTree(spot);
+  const hands: [Hand[], Hand[]] = [
+    spot.ranges[0].map((x) => x.hand),
+    spot.ranges[1].map((x) => x.hand),
+  ];
+  // Each column starts at a 16-byte boundary, including odd-size ranges.
+  const widths = hands.map((list) => list.length + (list.length & 1));
+  const vectorBytes = Math.max(...widths) * 8;
+  let nodeCount = 0,
+    strategyBytes = 0;
+  function measure(node: TreeNode): number {
+    nodeCount++;
+    if (node.kind !== 'decision') return 0;
+    const count = node.children.length;
+    strategyBytes += widths[node.player] * count * 8;
+    let below = 0;
+    for (const child of node.children) below = Math.max(below, measure(child));
+    return (count + 1) * vectorBytes + below;
+  }
+  const scratchBytes = vectorBytes + measure(root);
+  const handBytes = hands.reduce(
+    (s, list, i) => s + aligned(list.length * sizeOfCombo) + widths[i] * 8,
+    0,
+  );
+  const nodeStart = wasm.base() + handBytes;
+  const policyStart = nodeStart + aligned(sizeOfNode * nodeCount);
+  const scratch = policyStart + strategyBytes * (adaptive ? 4 : 3);
+  const bytes = scratch + scratchBytes;
+  if (!Number.isSafeInteger(bytes) || bytes > 512 * 1024 * 1024)
+    throw new RangeError(
+      'River tree exceeds the 512 MiB WASM arena limit. Reduce the sizes or raise depth.',
+    );
+  const grow = Math.ceil((bytes - wasm.memory.buffer.byteLength) / pageSize);
+  if (grow > 0) wasm.memory.grow(grow);
+  const memory = wasm.memory.buffer;
+  const view = new DataView(memory);
+  const u32 = (at: number, val: number) => view.setUint32(at, val, true);
+  const u16 = (at: number, val: number) => view.setUint16(at, val, true);
+  const f64 = (at: number, val: number) => view.setFloat64(at, val, true);
+
+  // Showdowns scan contiguous ranges. Other reductions and the public strategy
+  // rows use the original input order, even for ties and reversed hole cards.
+  const rank = hands.map((list) => list.map((h) => rankHand([...spot.board, ...h])));
+  const sorted = rank.map((values) =>
+    values.map((_, i) => i).sort((a, b) => values[a] - values[b]),
+  );
+  const position = sorted.map((order) => {
+    const indices = new Uint16Array(order.length);
+    order.forEach((i, k) => (indices[i] = k));
+    return indices;
+  });
+  const byHand = hands.map((list, p) => new Map(list.map((h, i) => [key(h), position[p][i]])));
+  let offset = wasm.base();
+  for (const p of [0, 1] as const) {
+    const q = 1 - p,
+      own = sorted[p],
+      opp = sorted[q];
+    const weights = offset,
+      combos = weights + widths[p] * 8;
+    let low = 0,
+      high = 0;
+    for (let k = 0; k < own.length; k++) {
+      const i = own[k],
+        h = hands[p][i],
+        strength = rank[p][i];
+      while (low < opp.length && rank[q][opp[low]] < strength) low++;
+      while (high < opp.length && rank[q][opp[high]] <= strength) high++;
+      const row = combos + k * sizeOfCombo;
+      f64(weights + 8 * k, spot.ranges[p][i].weight);
+      u16(row, h[0]);
+      u16(row + 2, h[1]);
+      u16(row + 4, byHand[q].get(key(h)) ?? 65535);
+      u16(row + 6, position[p][k]);
+      u16(row + 8, low);
+      u16(row + 10, high);
+    }
+    wasm.seat(p, own.length, weights, combos);
+    offset = combos + aligned(own.length * sizeOfCombo);
+  }
+  let nextNode = nodeStart + sizeOfNode,
+    nextPolicy = policyStart;
+  const columns: number[] = [];
+  function encode(node: TreeNode, at: number) {
+    if (node.kind !== 'decision') {
+      u32(at, node.kind === 'fold' ? node.folder : 2);
+      f64(at + 32, node.kind === 'fold' ? node.loss : node.amount);
+      return;
+    }
+    const first = nextNode,
+      count = node.children.length;
+    nextNode += count * sizeOfNode;
+    columns[node.id] = (nextPolicy - policyStart) / 8;
+    u32(at, node.player);
+    u32(at + 4, count);
+    u32(at + 8, first);
+    for (let i = 0; i < (adaptive ? 4 : 3); i++)
+      u32(at + 12 + 4 * i, nextPolicy + i * strategyBytes);
+    nextPolicy += widths[node.player] * count * 8;
+    node.children.forEach((child, i) => encode(child, first + i * sizeOfNode));
+  }
+  encode(root, nodeStart);
+  const deals = wasm.begin(nodeStart, scratch);
+  if (!(deals > 0 && Number.isFinite(deals)))
+    throw new RangeError('Range weights are outside numerical precision');
+
+  const floorEV: [number, number] = [0, 0];
+  let completed = 0,
+    exploitability = Infinity;
+  const averageExponents: [number, number] = [exponent, exponent];
+  for (let t = 1; t <= iterations; t++) {
+    const ratio = t / (t + 1),
+      factor = Math.pow(t, 1.5);
+    wasm.step(Math.pow(ratio, exponent), adaptive ? Math.pow(ratio, 5) : 0, factor / (factor + 1));
+    if (t !== iterations && (target === undefined || t % checkEvery !== 0)) continue;
+    wasm.policy(0);
+    let a = wasm.evaluate(0, 1),
+      b = wasm.evaluate(1, 1);
+    if (adaptive) {
+      wasm.policy(3);
+      const ra = wasm.evaluate(0, 1),
+        rb = wasm.evaluate(1, 1);
+      // Seat 0 protects against BR1 and vice versa. Keep each seat intact.
+      const mask = (rb - b < recencyBudget ? 1 : 0) | (ra - a < recencyBudget ? 2 : 0);
+      averageExponents[0] = rb - b < recencyBudget ? 5 : 2;
+      averageExponents[1] = ra - a < recencyBudget ? 5 : 2;
+      if (mask !== 3) wasm.policy(mask);
+      if (mask & 2) a = ra;
+      if (mask & 1) b = rb;
+    }
+    floorEV[0] = spot.pot / 2 - b;
+    floorEV[1] = spot.pot / 2 - a;
+    exploitability = (a + b) / 2;
+    completed = t;
+    if (target !== undefined && exploitability <= target) break;
+  }
+  const value = wasm.evaluate(0, 0);
+  const policies = new Float64Array(memory, policyStart, strategyBytes / 8).slice();
+  return {
+    spot,
+    root,
+    decisions,
+    hands,
+    strategy: readPolicies(policies, columns, widths, position),
+    ev: [spot.pot / 2 + value, spot.pot / 2 - value],
+    exploitability,
+    floorEV,
+    iterations: completed,
+    averageExponents,
+  };
+}
+
+// Keep this closure outside solveRiverWasm so retaining a Solution cannot
+// retain the large linear memory or training arrays through captured locals.
+function readPolicies(
+  policies: Float64Array,
+  columns: number[],
+  widths: number[],
+  position: Uint16Array[],
+): Solution['strategy'] {
+  return (node) =>
+    Array.from(position[node.player], (_, i) =>
+      node.actions.map(
+        (_, a) => policies[columns[node.id] + a * widths[node.player] + position[node.player][i]],
+      ),
+    );
+}

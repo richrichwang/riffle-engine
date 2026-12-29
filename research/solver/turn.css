@@ -1,0 +1,383 @@
+[hidden] {
+  display: none !important;
+}
+#tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  margin-left: 14px;
+  background: #e5e8e7;
+  border-radius: 9px;
+}
+#tabs button {
+  padding: 7px 13px;
+  background: none;
+  border: 0;
+  color: #4c5b69;
+}
+#tabs button[aria-pressed='true'] {
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 1px 4px #1522331c;
+}
+#turnPage .details {
+  flex: 1;
+  max-width: 480px;
+  grid-template-columns: 1fr 1fr;
+}
+.hole {
+  position: relative;
+}
+#tPick {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+.hole:focus-within {
+  outline: 2px solid var(--mint);
+  outline-offset: 4px;
+}
+#tLine {
+  max-width: 100%;
+  color: white;
+  font-weight: 630;
+  background: var(--felt);
+  border: none;
+  border-bottom: 1px solid #63928d;
+  border-radius: 0;
+  padding: 1px 4px 2px 0;
+}
+#tState:not(:empty),
+#tNote {
+  margin-top: 13px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#tNote {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#tReach.rare,
+#tError {
+  color: #b7311c;
+}
+#turnPage main {
+  margin: 16px 0 20px;
+  gap: 20px;
+}
+#turnPage .mapHead button {
+  white-space: nowrap;
+  color: var(--blue);
+}
+#tLegend,
+.legendNote,
+#tOptions {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#tLegend {
+  margin: 19px 0 11px;
+  font-size: 13px;
+  font-weight: 640;
+  gap: 6px 17px;
+}
+#tLegend i {
+  display: inline-block;
+  vertical-align: middle;
+  margin: -2px 6px 0 0;
+  border-radius: 3px;
+  width: 12px;
+  height: 12px;
+}
+.legendNote {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 13px;
+  gap: 6px;
+}
+#tGrid {
+  display: grid;
+  grid-template-columns: 23px repeat(13, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+}
+#tGrid .suit {
+  font: 23px/1 Georgia;
+}
+#tGrid button {
+  position: relative;
+  font: 700 15px/1 var(--tab);
+  background: var(--cell);
+  color: white;
+  border: none;
+  padding: 0;
+  border-radius: 6px;
+  aspect-ratio: 1.1;
+  min-height: 32px;
+}
+#tGrid button:hover {
+  filter: brightness(1.17);
+}
+#tGrid button:disabled {
+  cursor: default;
+  color: #77848c;
+  background: #eef0ed;
+  font-weight: 500;
+}
+#tGrid button[aria-pressed='true'] {
+  outline: 2px solid #142433;
+  outline-offset: 1px;
+  z-index: 1;
+}
+#tGrid button.miss:after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  right: 3px;
+  top: 3px;
+}
+#tCard {
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -1px;
+}
+#tProb,
+#tRecord {
+  font: 13px/1.2 var(--tab);
+  color: var(--muted);
+}
+#tValues {
+  margin-top: 18px;
+}
+#tValues .row {
+  font-size: 14px;
+  gap: 5px;
+}
+#tValues .row b {
+  font-family: var(--tab);
+}
+#tValues small {
+  font-size: 12px;
+  color: var(--muted);
+}
+#tValues .track {
+  height: 7px;
+  background: #eef1f0;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 7px 0 16px;
+}
+.track div {
+  height: 100%;
+  border-radius: 6px;
+}
+#tComment {
+  padding: 14px 15px;
+  background: #edf3fc;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.52;
+  color: #153f7e;
+}
+.rulePanel {
+  display: grid;
+  grid-template-columns: 1.28fr 1fr;
+  gap: 36px;
+  align-items: start;
+}
+#tRuleArea .caption {
+  color: #196957;
+}
+#tRule {
+  font-size: 23px;
+  line-height: 1.28;
+  margin: 8px 0;
+  letter-spacing: -0.6px;
+}
+.savings {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-gap: 8px;
+  margin-top: 15px;
+}
+.savings div {
+  padding: 12px 13px;
+  background: #f2f3f2;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.savings b {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.7px;
+  margin-top: 3px;
+}
+.savings div:last-child {
+  color: #0c573c;
+  background: #dcf3e6;
+}
+#tMisses {
+  margin-top: 6px;
+}
+#tMisses button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: none;
+  border-top: 1px solid #e1e5e1;
+  border-radius: 0;
+  padding: 9px 0;
+  gap: 9px;
+}
+#tMisses button span {
+  font-weight: 500;
+  font-size: 13px;
+}
+#tMisses button b:last-child {
+  margin-left: auto;
+  font-family: var(--tab);
+}
+#tExercise {
+  text-align: center;
+  padding-top: 21px;
+}
+#tTrialCard {
+  justify-content: center;
+  margin: 10px auto 16px;
+}
+#tTrialCard .card {
+  border: 1px solid #dadeda;
+  width: 64px;
+  height: 84px;
+}
+#tOptions {
+  justify-content: center;
+  gap: 6px;
+}
+#tResult {
+  font-size: 14px;
+  margin: 12px auto;
+}
+#tWait {
+  font-size: 13px;
+}
+@media (max-width: 910px) {
+  #tGrid {
+    gap: 4px;
+    grid-template-columns: 17px repeat(13, minmax(0, 1fr));
+  }
+  #turnPage main {
+    gap: 12px;
+  }
+  .rulePanel {
+    gap: 16px;
+  }
+}
+@media (max-width: 740px) {
+  header {
+    height: auto;
+    padding: 12px 0 9px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    row-gap: 8px;
+  }
+  .brand {
+    display: contents;
+  }
+  .brand svg {
+    display: none;
+  }
+  header nav {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  #tabs {
+    margin: 0;
+    grid-column: 1/-1;
+  }
+  #tabs button {
+    flex: 1;
+  }
+  #turnPage .details {
+    display: grid;
+    gap: 10px;
+    max-width: none;
+    min-width: 0;
+  }
+  #turnPage .lead {
+    text-align: left;
+    max-width: 100%;
+    min-width: 0;
+  }
+  #turnPage .lead .caption {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  #tLine {
+    font-size: 14px;
+  }
+  .rulePanel {
+    grid-template-columns: 1fr;
+  }
+  #tRule {
+    font-size: 20px;
+  }
+  #tRuleArea h2 {
+    font-size: 18px;
+  }
+  #tGrid {
+    gap: 3px;
+    grid-template-columns: 14px repeat(13, minmax(0, 1fr));
+  }
+  #tGrid button {
+    font-size: 13px;
+    aspect-ratio: auto;
+    height: 35px;
+    border-radius: 4px;
+  }
+  #tGrid button.miss:after {
+    width: 4px;
+    height: 4px;
+    right: 2px;
+    top: 3px;
+  }
+  #tGrid .suit {
+    font-size: 17px;
+  }
+  #tLegend {
+    gap: 5px 10px;
+    font-size: 12px;
+  }
+  .legendNote {
+    font-size: 10px;
+  }
+  #turnPage .savings div {
+    padding: 9px;
+    font-size: 12px;
+  }
+  .savings b {
+    font-size: 20px;
+  }
+  #tNote {
+    font-size: 12px;
+  }
+  #turnPage main {
+    margin: 11px 0;
+  }
+  #turnPage .panel {
+    padding: 16px;
+  }
+  #tForm .row {
+    flex-wrap: wrap;
+  }
+}

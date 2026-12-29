@@ -1,0 +1,663 @@
+// A heads-up no-limit hold'em river solver.
+// Same algorithm as kuhn.ts. What changes: a "card" becomes a list of two-card hands, each
+// reach probability becomes an array with one entry per hand, and showdowns need a real hand
+// evaluator with card removal.
+//
+// Payoffs are zero-sum and measured from the start of the river: each player is treated as
+// owning half of the starting pot, so the winner gains pot/2 plus what the loser put in.
+import { rankHand } from '../../shared/analyzer.js';
+
+export type Hand = [number, number];
+export type WeightedHand = { hand: Hand; weight: number };
+export type RiverWager = { line: string[]; total: number };
+
+export type RiverSpot = {
+  /** Five card ids, 0 to 51, as produced by cardId in shared/analyzer. */
+  board: number[];
+  /** ranges[0] acts first (out of position). ranges[1] acts second. */
+  ranges: [WeightedHand[], WeightedHand[]];
+  pot: number;
+  /** Chips each player has left behind. */
+  stack: number;
+  /** Bet sizes as fractions of the pot, for each player, when no bet has been made. */
+  betSizes: [number[], number[]];
+  /** Raise sizes as fractions of the pot after calling. */
+  raiseSizes: number[];
+  maxRaises: number;
+  /** Additional chip totals at specific decision paths, in insertion order. River only. */
+  addWagers?: RiverWager[];
+};
+
+export type TreeNode =
+  | { kind: 'fold'; folder: 0 | 1; loss: number }
+  | { kind: 'showdown'; amount: number }
+  | { kind: 'decision'; id: number; player: 0 | 1; actions: string[]; children: TreeNode[] };
+export type DecisionNode = Extract<TreeNode, { kind: 'decision' }>;
+
+const handKey = ([a, b]: Hand) => (a < b ? a * 52 + b : b * 52 + a);
+const validCard = (id: number) => Number.isInteger(id) && id >= 0 && id < 52;
+const positive = (n: number) => Number.isFinite(n) && n > 0;
+
+export function validateSpot(spot: RiverSpot, iterations: number, boardLength: 3 | 4 | 5 = 5) {
+  const { board, ranges, pot, stack, betSizes, raiseSizes, maxRaises } = spot;
+  if (!Number.isSafeInteger(iterations) || iterations < 1)
+    throw new RangeError('Iterations must be a positive integer');
+  if (!positive(pot) || !positive(stack) || !Number.isFinite(pot + 2 * stack))
+    throw new RangeError('Pot and stack must be positive finite amounts');
+  if (!Number.isSafeInteger(maxRaises) || maxRaises < 0)
+    throw new RangeError('maxRaises must be a nonnegative integer');
+  if (betSizes.length !== 2 || ![...betSizes, raiseSizes].every((sizes) => sizes.every(positive)))
+    throw new RangeError('Bet and raise sizes must be positive finite fractions of the pot');
+  const dead = new Set(board);
+  if (board.length !== boardLength || dead.size !== boardLength || !board.every(validCard))
+    throw new RangeError(
+      `The board must contain ${boardLength === 5 ? 'five' : boardLength === 4 ? 'four' : 'three'} distinct cards with IDs 0–51`,
+    );
+  if (ranges.length !== 2) throw new RangeError('Two ranges are required');
+  for (const range of ranges) {
+    const seen = new Set<number>();
+    let mass = 0;
+    for (const { hand, weight } of range) {
+      if (
+        hand.length !== 2 ||
+        hand[0] === hand[1] ||
+        !hand.every((card) => validCard(card) && !dead.has(card))
+      )
+        throw new RangeError('Each hand needs two distinct cards outside the board');
+      if (seen.has(handKey(hand))) throw new RangeError('Duplicate hand in range');
+      seen.add(handKey(hand));
+      if (!Number.isFinite(weight) || weight < 0)
+        throw new RangeError('Weights must be finite and nonnegative');
+      mass += weight;
+    }
+    if (!positive(mass)) throw new RangeError('Each range needs positive finite total weight');
+  }
+  // Do this in card space. Inclusion-exclusion on floating-point weights can leave a tiny
+  // residual even when every possible deal is blocked.
+  if (
+    !ranges[0].some(
+      ({ hand, weight }) =>
+        weight > 0 &&
+        ranges[1].some(
+          (opp) => opp.weight > 0 && !hand.includes(opp.hand[0]) && !hand.includes(opp.hand[1]),
+        ),
+    )
+  )
+    throw new RangeError('No compatible pair of positive-weight hands');
+}
+
+export { rangeFromText } from './ranges.js';
+
+/** The betting tree for the chosen bet sizes. This menu is the abstraction: change it and the answer changes. */
+export function buildTree(spot: RiverSpot): { root: DecisionNode; decisions: DecisionNode[] } {
+  const decisions: DecisionNode[] = [];
+  const half = spot.pot / 2;
+  const decision = (player: 0 | 1): DecisionNode => {
+    const node: DecisionNode = {
+      kind: 'decision',
+      id: decisions.length,
+      player,
+      actions: [],
+      children: [],
+    };
+    decisions.push(node);
+    return node;
+  };
+  // `player` faces a bet: the opponent has put in `owed`, the player has put in `paid`.
+  const facingBet = (player: 0 | 1, paid: number, owed: number, raises: number): DecisionNode => {
+    const node = decision(player);
+    node.actions.push('fold');
+    node.children.push({ kind: 'fold', folder: player, loss: half + paid });
+    node.actions.push('call');
+    node.children.push({ kind: 'showdown', amount: half + owed });
+    if (raises < spot.maxRaises && owed < spot.stack) {
+      const made = new Set<number>();
+      for (const size of spot.raiseSizes) {
+        // A full raise must repeat at least the previous increment.
+        // A short raise is legal only when it puts the player all in.
+        const requested = Math.round(owed + size * (spot.pot + 2 * owed));
+        const total = Math.min(Math.max(requested, owed + (owed - paid)), spot.stack);
+        if (total <= owed || made.has(total)) continue;
+        made.add(total);
+        node.actions.push(`raise to ${total}`);
+        node.children.push(facingBet((1 - player) as 0 | 1, owed, total, raises + 1));
+      }
+    }
+    return node;
+  };
+  const open = (player: 0 | 1): DecisionNode => {
+    const node = decision(player);
+    node.actions.push('check');
+    node.children.push(player === 0 ? open(1) : { kind: 'showdown', amount: half });
+    const made = new Set<number>();
+    for (const size of spot.betSizes[player]) {
+      const bet = Math.min(Math.round(size * spot.pot), spot.stack);
+      if (bet <= 0 || made.has(bet)) continue;
+      made.add(bet);
+      node.actions.push(`bet ${bet}`);
+      node.children.push(facingBet((1 - player) as 0 | 1, 0, bet, 0));
+    }
+    return node;
+  };
+  const root = open(0);
+  if (spot.addWagers !== undefined) {
+    if (spot.board.length !== 5 || !Array.isArray(spot.addWagers))
+      throw new RangeError('addWagers requires a river board and an array of wagers');
+    // Append to one public decision. Existing node ids and sibling menus stay unchanged.
+    for (const { line, total } of spot.addWagers) {
+      if (!Number.isSafeInteger(total) || total <= 0 || total > spot.stack)
+        throw new RangeError('Wager total must be a positive integer within the effective stack');
+      if (!Array.isArray(line)) throw new RangeError('Use an array of action names for line');
+      let node = root,
+        paid = 0,
+        owed = 0,
+        raises = 0;
+      for (const action of line) {
+        const child: TreeNode | undefined = node.children[node.actions.indexOf(action)];
+        if (!child || child.kind !== 'decision')
+          throw new RangeError('Invalid wager line at ' + action + '. Choose a nonterminal action');
+        if (action !== 'check') {
+          if (owed > 0) raises++;
+          paid = owed;
+          owed = Number(action.split(' ').at(-1));
+        }
+        node = child;
+      }
+      if (owed > 0) {
+        if (raises >= spot.maxRaises) throw new RangeError('Raise cap reached');
+        if (total <= owed || (total < owed + (owed - paid) && total !== spot.stack))
+          throw new RangeError('Raise must be a full raise or a short all-in above the last bet');
+        raises++;
+      }
+      const label = (owed > 0 ? 'raise to ' : 'bet ') + total;
+      if (node.actions.includes(label)) continue;
+      node.actions.push(label);
+      node.children.push(facingBet(node.player === 0 ? 1 : 0, owed, total, raises));
+    }
+  }
+  return { root, decisions };
+}
+
+type SortedHands = {
+  // One load per combo. Bits 12+ hold the original row, 6–11 and 0–5 the card ids.
+  packed: Uint32Array;
+  weakerEnd: Uint16Array;
+  strongerStart: Uint16Array;
+};
+
+/**
+ * Showdown and fold arithmetic for one player against the other's reach array.
+ * "Compatible" means the two hands share no card, so they can both be dealt.
+ */
+export class Matchups {
+  readonly hands: [Hand[], Hand[]];
+  readonly strength: [Float64Array, Float64Array];
+  // Card columns and cut points in hand-strength order. Each showdown uses
+  // identical orderings. Only the reach vector changes between iterations.
+  private readonly sorted: [SortedHands, SortedHands];
+  private readonly cards: [Uint8Array, Uint8Array];
+  private readonly same: [Int32Array, Int32Array];
+  private readonly byCard = new Float64Array(52);
+
+  constructor(board: number[], hands: [Hand[], Hand[]]) {
+    this.hands = hands;
+    this.cards = [Uint8Array.from(hands[0].flat()), Uint8Array.from(hands[1].flat())];
+    // rankHand is called once per hand here and never inside the solver loop.
+    const score = (list: Hand[]) =>
+      Float64Array.from(list, (h) => rankHand([...board, h[0], h[1]]));
+    this.strength = [score(hands[0]), score(hands[1])];
+    const order = (p: 0 | 1) =>
+      Uint16Array.from(hands[p], (_, i) => i).sort(
+        (a, b) => this.strength[p][a] - this.strength[p][b],
+      );
+    const indices = [order(0), order(1)];
+    const sorted = (p: 0 | 1): SortedHands => {
+      const own = indices[p],
+        opp = indices[1 - p],
+        other = this.strength[1 - p];
+      const packed = new Uint32Array(own.length);
+      const weakerEnd = new Uint16Array(own.length),
+        strongerStart = new Uint16Array(own.length);
+      let lo = 0,
+        hi = 0;
+      for (let k = 0; k < own.length; k++) {
+        const i = own[k],
+          rank = this.strength[p][i];
+        const [a, b] = hands[p][i];
+        packed[k] = (i << 12) | (a << 6) | b;
+        while (lo < opp.length && other[opp[lo]] < rank) lo++;
+        while (hi < opp.length && other[opp[hi]] <= rank) hi++;
+        weakerEnd[k] = lo;
+        strongerStart[k] = hi;
+      }
+      return { packed, weakerEnd, strongerStart };
+    };
+    this.sorted = [sorted(0), sorted(1)];
+    const index = (list: Hand[]) => new Map(list.map((h, i) => [handKey(h), i]));
+    const maps = [index(hands[0]), index(hands[1])];
+    const twin = (p: 0 | 1) => Int32Array.from(hands[p], (h) => maps[1 - p].get(handKey(h)) ?? -1);
+    this.same = [twin(0), twin(1)];
+  }
+
+  /** For each of player u's hands: the opponent's total reach over hands that can be dealt with it. */
+  compatible(
+    u: 0 | 1,
+    reachOpp: Float64Array,
+    out: Float64Array = new Float64Array(this.hands[u].length),
+  ): Float64Array {
+    const opp = this.cards[1 - u];
+    const byCard = this.byCard.fill(0);
+    let total = 0;
+    for (let j = 0; j < opp.length; j += 2) {
+      const w = reachOpp[j >> 1];
+      total += w;
+      byCard[opp[j]] += w;
+      byCard[opp[j + 1]] += w;
+    }
+    const mine = this.cards[u],
+      same = this.same[u];
+    for (let k = 0; k < same.length; k++) {
+      // The identical hand was removed twice, so add it back.
+      const twin = same[k];
+      out[k] =
+        total - byCard[mine[2 * k]] - byCard[mine[2 * k + 1]] + (twin >= 0 ? reachOpp[twin] : 0);
+    }
+    return out;
+  }
+
+  /**
+   * For each of player u's hands: reach of compatible opposing hands it beats, minus reach of those
+   * it loses to. Two linear sweeps replace comparing every pair of hands.
+   */
+  showdown(
+    u: 0 | 1,
+    reachOpp: Float64Array,
+    out: Float64Array = new Float64Array(this.hands[u].length),
+  ): Float64Array {
+    const { packed: own, weakerEnd, strongerStart } = this.sorted[u];
+    const opp = this.sorted[1 - u].packed;
+    const byCard = this.byCard.fill(0);
+    // Accumulate strictly weaker opponent hands in ascending rank order.
+    let total = 0,
+      j = 0;
+    for (let k = 0; k < own.length; k++) {
+      const end = weakerEnd[k];
+      for (; j < end; j++) {
+        const hand = opp[j],
+          w = reachOpp[hand >>> 12];
+        total += w;
+        byCard[(hand >>> 6) & 63] += w;
+        byCard[hand & 63] += w;
+      }
+      const hand = own[k];
+      out[hand >>> 12] = total - byCard[(hand >>> 6) & 63] - byCard[hand & 63];
+    }
+    // Subtract strictly stronger hands. Equal strengths cancel on a split pot.
+    byCard.fill(0);
+    total = 0;
+    j = opp.length - 1;
+    for (let k = own.length - 1; k >= 0; k--) {
+      const start = strongerStart[k];
+      for (; j >= start; j--) {
+        const hand = opp[j],
+          w = reachOpp[hand >>> 12];
+        total += w;
+        byCard[(hand >>> 6) & 63] += w;
+        byCard[hand & 63] += w;
+      }
+      const hand = own[k];
+      out[hand >>> 12] -= total - byCard[(hand >>> 6) & 63] - byCard[hand & 63];
+    }
+    return out;
+  }
+
+  /** The same result by comparing every pair. Slow and obviously correct: the reference for tests. */
+  showdownSlow(u: 0 | 1, reachOpp: Float64Array): Float64Array {
+    const o = 1 - u;
+    const mine = this.hands[u];
+    const theirs = this.hands[o];
+    const out = new Float64Array(mine.length);
+    for (let k = 0; k < mine.length; k++) {
+      for (let j = 0; j < theirs.length; j++) {
+        const [a, b] = mine[k];
+        const [c, d] = theirs[j];
+        if (a === c || a === d || b === c || b === d) continue;
+        const diff = this.strength[u][k] - this.strength[o][j];
+        if (diff > 0) out[k] += reachOpp[j];
+        else if (diff < 0) out[k] -= reachOpp[j];
+      }
+    }
+    return out;
+  }
+}
+
+export type Solution = {
+  spot: RiverSpot;
+  root: DecisionNode;
+  decisions: DecisionNode[];
+  hands: [Hand[], Hand[]];
+  /** Average strategy at a decision node: row k holds the action probabilities for hand k of the acting player. */
+  strategy: (node: DecisionNode) => number[][];
+  /** Each player's expected value in chips, measured as a share of the starting pot. They sum to the pot. */
+  ev: [number, number];
+  /** Chips per hand that a perfect opponent gains, averaged over the two players. */
+  exploitability: number;
+  /** Number of complete alternating updates performed, including any final partial checkpoint. */
+  iterations: number;
+  /** Discount exponents of the returned OOP and IP average strategies, respectively. */
+  averageExponents: [number, number];
+};
+
+/** Value guaranteed to each seat against an exact best response in its tree. */
+export type RiverResult = Solution & { floorEV: [number, number] };
+
+export type StopCriteria = {
+  /** Absolute chips per deal in this tree, averaged over the two best responses. */
+  targetExploitability: number;
+  /** Check after this many complete iterations and at the budget limit. Defaults to 25. */
+  checkEvery?: number;
+};
+
+export type SolveOptions = Partial<StopCriteria> & {
+  /** Weight by own reach and t^2 (standard), t^3 (cubic), or t^5 (recent).
+   * Adaptive compares t^2 and t^5 against a best response separately for each seat. */
+  averaging?: 'standard' | 'adaptive' | 'cubic' | 'recent';
+  /** Adaptive only. Permit this many extra chips of worst-case loss per seat
+   * to prefer the more recent policy at the same training checkpoint. Default 0. */
+  recencyBudget?: number;
+};
+
+export function riverSchedule(options: SolveOptions = {}) {
+  const { averaging = 'standard', recencyBudget = 0 } = options;
+  if (!['standard', 'adaptive', 'cubic', 'recent'].includes(averaging))
+    throw new RangeError('Unknown averaging mode');
+  const adaptive = averaging === 'adaptive';
+  if (!Number.isFinite(recencyBudget) || recencyBudget < 0 || (!adaptive && recencyBudget !== 0))
+    throw new RangeError('Use a finite nonnegative recencyBudget with adaptive averaging');
+  return {
+    adaptive,
+    recencyBudget,
+    exponent: averaging === 'recent' ? 5 : averaging === 'cubic' ? 3 : 2,
+  };
+}
+
+/** With a target, iterations is a ceiling. Otherwise run exactly that many iterations. */
+export function solveRiver(
+  spot: RiverSpot,
+  iterations: number,
+  options?: SolveOptions,
+): RiverResult {
+  validateSpot(spot, iterations);
+  const { checkEvery = 25, targetExploitability: target } = options ?? {};
+  const { adaptive, recencyBudget, exponent } = riverSchedule(options);
+  if (target !== undefined && (!Number.isFinite(target) || target < 0))
+    throw new RangeError('targetExploitability must be finite and nonnegative');
+  if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
+    throw new RangeError('checkEvery must be a positive integer');
+  const { root, decisions } = buildTree(spot);
+  const hands: [Hand[], Hand[]] = [
+    spot.ranges[0].map((w) => w.hand),
+    spot.ranges[1].map((w) => w.hand),
+  ];
+  const weights = [
+    Float64Array.from(spot.ranges[0], (w) => w.weight),
+    Float64Array.from(spot.ranges[1], (w) => w.weight),
+  ];
+  const match = new Matchups(spot.board, hands);
+  const deals = match
+    .compatible(0, weights[1])
+    .reduce((sum, mass, k) => sum + mass * weights[0][k], 0);
+  if (!positive(deals)) throw new RangeError('Range weights are outside numerical precision');
+
+  // The betting tree never changes. Allocate the vectors once for the entire solve.
+  // Every node needs its own policies. Intermediate values only need to live until
+  // their parent has finished walking its children, so siblings reuse the same layer.
+  const policies = decisions.map((node) => {
+    const length = hands[node.player].length * node.actions.length;
+    return {
+      regrets: new Float64Array(length),
+      sums: new Float64Array(length),
+      recent: adaptive ? new Float64Array(length) : undefined,
+      strategy: new Float64Array(length),
+    };
+  });
+  const width = Math.max(hands[0].length, hands[1].length);
+  const layers: { next: Float64Array; children: Float64Array[] }[] = [];
+  function prepare(node: TreeNode, depth: number) {
+    if (node.kind !== 'decision') return;
+    const layer = (layers[depth] ??= { next: new Float64Array(width), children: [] });
+    while (layer.children.length < node.actions.length)
+      layer.children.push(new Float64Array(width));
+    for (const child of node.children) prepare(child, depth + 1);
+  }
+  prepare(root, 0);
+
+  /** Normalize regrets for the current strategy, or cumulative frequencies for the final one. */
+  const normalize = (node: DecisionNode, source: Float64Array) => {
+    const out = policies[node.id].strategy;
+    const A = node.actions.length;
+    // Fold/call and fold/call/raise account for nearly all rows. Unroll these
+    // to keep each positive regret in a register through normalization.
+    if (A === 2) {
+      for (let i = 0; i < out.length; i += 2) {
+        const a = Math.max(source[i], 0),
+          b = Math.max(source[i + 1], 0),
+          sum = a + b;
+        out[i] = sum > 0 ? a / sum : 0.5;
+        out[i + 1] = sum > 0 ? b / sum : 0.5;
+      }
+      return;
+    }
+    if (A === 3) {
+      for (let i = 0; i < out.length; i += 3) {
+        const a = Math.max(source[i], 0),
+          b = Math.max(source[i + 1], 0),
+          c = Math.max(source[i + 2], 0),
+          sum = a + b + c;
+        out[i] = sum > 0 ? a / sum : 1 / 3;
+        out[i + 1] = sum > 0 ? b / sum : 1 / 3;
+        out[i + 2] = sum > 0 ? c / sum : 1 / 3;
+      }
+      return;
+    }
+    for (let base = 0; base < out.length; base += A) {
+      let total = 0;
+      for (let i = base; i < base + A; i++) total += Math.max(source[i], 0);
+      for (let i = base; i < base + A; i++)
+        out[i] = total > 0 ? Math.max(source[i], 0) / total : 1 / A;
+    }
+  };
+
+  let averageDiscount = 1,
+    recentDiscount = 1;
+  /**
+   * Write player u's counterfactual payoffs, weighted by opposing reach, into out.
+   * Only the first hands[u].length cells are live. The same traversal evaluates
+   * both the average strategy and a best response, without modifying regrets.
+   */
+  const walk = (
+    node: TreeNode,
+    u: 0 | 1,
+    reachOwn: Float64Array,
+    reachOpp: Float64Array,
+    out: Float64Array,
+    depth: number,
+    mode: 'train' | 'average' | 'best',
+  ): void => {
+    const n = hands[u].length;
+    if (node.kind !== 'decision') {
+      if (node.kind === 'fold') match.compatible(u, reachOpp, out);
+      else match.showdown(u, reachOpp, out);
+      const amount =
+        node.kind === 'showdown' ? node.amount : node.folder === u ? -node.loss : node.loss;
+      for (let k = 0; k < n; k++) out[k] *= amount;
+      return;
+    }
+    const { next, children } = layers[depth];
+    const { regrets, sums, recent, strategy } = policies[node.id];
+    const A = node.actions.length;
+    // Player 0 updates first. Player 1 has unchanged regrets for both walks.
+    if (mode === 'train' && (u === 0 || node.player === 0)) normalize(node, regrets);
+
+    if (node.player !== u) {
+      const child = children[0];
+      const m = hands[node.player].length;
+      for (let a = 0; a < A; a++) {
+        for (let j = 0; j < m; j++) next[j] = reachOpp[j] * strategy[j * A + a];
+        // The first child initializes the sum in place.
+        walk(node.children[a], u, reachOwn, next, a === 0 ? out : child, depth + 1, mode);
+        if (a !== 0) for (let k = 0; k < n; k++) out[k] += child[k];
+      }
+      return;
+    }
+    out.fill(mode === 'best' ? -Infinity : 0, 0, n);
+    for (let a = 0; a < A; a++) {
+      const child = children[a];
+      const branch = node.children[a];
+      // Own reach only matters for averaging at our next decision.
+      if (mode === 'train' && branch.kind === 'decision') {
+        for (let k = 0; k < n; k++) next[k] = reachOwn[k] * strategy[k * A + a];
+      }
+      walk(branch, u, next, reachOpp, child, depth + 1, mode);
+      if (mode === 'best') {
+        for (let k = 0; k < n; k++) out[k] = Math.max(out[k], child[k]);
+      } else {
+        for (let k = 0; k < n; k++) out[k] += strategy[k * A + a] * child[k];
+      }
+    }
+    if (mode === 'train') {
+      for (let a = 0; a < A; a++) {
+        const child = children[a];
+        for (let k = 0; k < n; k++) {
+          const i = k * A + a;
+          // Opponent reach is already included in child payoffs. Own reach weights the average.
+          regrets[i] += child[k] - out[k];
+          const mass = reachOwn[k] * strategy[i];
+          sums[i] = (sums[i] + mass) * averageDiscount;
+          if (recent) recent[i] = (recent[i] + mass) * recentDiscount;
+        }
+      }
+    }
+  };
+
+  const values = new Float64Array(width);
+  const total = (u: 0 | 1, best: boolean) => {
+    walk(root, u, weights[u], weights[1 - u], values, 0, best ? 'best' : 'average');
+    return weights[u].reduce((sum, w, k) => sum + values[k] * w, 0) / deals;
+  };
+
+  let completed = 0;
+  let exploitability = Infinity;
+  const floorEV: [number, number] = [0, 0];
+  const averageExponents: [number, number] = [exponent, exponent];
+  for (let t = 1; t <= iterations; t++) {
+    // Average discounts can be fused into the single update of each row.
+    averageDiscount = Math.pow(t / (t + 1), exponent);
+    recentDiscount = adaptive ? Math.pow(t / (t + 1), 5) : 0;
+    walk(root, 0, weights[0], weights[1], values, 0, 'train');
+    walk(root, 1, weights[1], weights[0], values, 0, 'train');
+    // Discounted CFR (Brown and Sandholm 2019) with alpha 1.5, beta 0, configurable gamma.
+    const power = Math.pow(t, 1.5);
+    const positiveDiscount = power / (power + 1);
+    for (const { regrets } of policies) {
+      for (let i = 0; i < regrets.length; i++) {
+        regrets[i] *= regrets[i] > 0 ? positiveDiscount : 0.5;
+      }
+    }
+
+    if (t === iterations || (target !== undefined && t % checkEvery === 0)) {
+      // Check the same average policy we would return at this iteration.
+      // The next training walk refreshes every policy from regrets before use.
+      for (const node of decisions) normalize(node, policies[node.id].sums);
+      let br0 = total(0, true);
+      let br1 = total(1, true);
+      if (adaptive) {
+        for (const node of decisions) normalize(node, policies[node.id].recent!);
+        const recentBr0 = total(0, true);
+        const recentBr1 = total(1, true);
+        // BR0 only faces player 1's policy, and BR1 only faces player 0's.
+        // Select an entire policy per seat. Mixing individual nodes would invalidate the bound.
+        averageExponents[0] = recentBr1 - br1 < recencyBudget ? 5 : 2;
+        averageExponents[1] = recentBr0 - br0 < recencyBudget ? 5 : 2;
+        for (const node of decisions) {
+          if (averageExponents[node.player] === 2) normalize(node, policies[node.id].sums);
+        }
+        if (averageExponents[1] === 5) br0 = recentBr0;
+        if (averageExponents[0] === 5) br1 = recentBr1;
+      }
+      exploitability = (br0 + br1) / 2;
+      floorEV[0] = spot.pot / 2 - br1;
+      floorEV[1] = spot.pot / 2 - br0;
+      completed = t;
+      if (target !== undefined && exploitability <= target) break;
+    }
+  }
+
+  const value0 = total(0, false);
+  const averages = policies.map((policy) => policy.strategy);
+  return {
+    spot,
+    root,
+    decisions,
+    hands,
+    strategy: (node) => {
+      const A = node.actions.length;
+      return hands[node.player].map((_, k) =>
+        Array.from(averages[node.id].subarray(k * A, k * A + A)),
+      );
+    },
+    ev: [value0 + spot.pot / 2, spot.pot / 2 - value0],
+    exploitability,
+    floorEV,
+    iterations: completed,
+    averageExponents,
+  };
+}
+
+/**
+ * Unnormalized deal mass for each acting hand. Condition on both players'
+ * earlier choices, then remove conflicting private cards for each combo.
+ */
+export function handMasses(solution: Solution, target: DecisionNode): Float64Array {
+  const path: [DecisionNode, number][] = [];
+  function find(node: TreeNode): boolean {
+    if (node.kind !== 'decision') return false;
+    if (node === target) return true;
+    for (const [a, child] of node.children.entries()) {
+      path.push([node, a]);
+      if (find(child)) return true;
+      path.pop();
+    }
+    return false;
+  }
+  if (!find(solution.root)) throw new Error('Unknown decision node');
+  const mass = solution.spot.ranges.map((range) => Float64Array.from(range, (h) => h.weight));
+  for (const [node, a] of path) {
+    const strategy = solution.strategy(node);
+    const own = mass[node.player];
+    for (let k = 0; k < own.length; k++) own[k] *= strategy[k][a];
+  }
+  const player = target.player;
+  const match = new Matchups(solution.spot.board, solution.hands);
+  const opp = match.compatible(player, mass[1 - player]);
+  return mass[player].map((w, i) => w * Math.max(0, opp[i]));
+}
+
+/** Frequencies conditional on reaching this node and the optional hand selection. */
+export function actionFrequencies(
+  solution: Solution,
+  node: DecisionNode,
+  include: (hand: Hand) => boolean = () => true,
+) {
+  const rows = solution.strategy(node);
+  const range = solution.spot.ranges[node.player];
+  const mass = handMasses(solution, node);
+  const out = node.actions.map(() => 0);
+  let total = 0;
+  rows.forEach((row, k) => {
+    if (!include(range[k].hand)) return;
+    total += mass[k];
+    row.forEach((p, a) => (out[a] += mass[k] * p));
+  });
+  return Object.fromEntries(node.actions.map((name, a) => [name, total > 0 ? out[a] / total : 0]));
+}
