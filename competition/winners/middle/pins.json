@@ -1,0 +1,24 @@
+{
+  "0": {
+    "repo": "mitpokerbots/engine-2023",
+    "commit": "a19e315c58b80d97becae113ac9b0cc70afa9627",
+    "files": {
+      "config.py": "97aafc992b513e0d825d27d258bdc7c8bf0cfdd1c6d8e7f42454dadd27a8e871",
+      "engine.py": "324e1e97ab4f2258db5a44366aac48f7672f5a82bcb24694b66a5cf102c6eda0",
+      "python_skeleton/skeleton/actions.py": "0e31095e2cb857d05dfdb457acf700004cdf5c75e0340cca1fa267b6d1839271",
+      "python_skeleton/skeleton/bot.py": "31a702e0aa41c4c17f1c109ae017ff2af9c2df2baad698b775a3fd97fe947d4e",
+      "python_skeleton/skeleton/runner.py": "c5de22b18579b7a2ee77b6c773235d837a29eb48c37427a9f1729bdf496fbb19",
+      "python_skeleton/skeleton/states.py": "ec30bf7377d3a37472fa3f4c59ae619aed52f55fd3948385c6b0c73b1da009db"
+    }
+  },
+  "1": {
+    "repo": "reeceshuttle/poker-bot",
+    "commit": "9d4c8b53c50b6fe9864dc833b608177467103b34",
+    "files": {
+      "final_bot/helpers.py": "2a1383d83c2df10bb0b9a0d3e4afbc9e5aabcdbc184cd60ed116a9d50f4b56a9",
+      "final_bot/player.py": "cfb1c3bb34dca98d5ac0403746828b8b5dec417c52beb247a5de85d230ce0fe9",
+      "final_bot/postflop_strategy.py": "ebe0bb943ccf4e6f33fda5133cefc4ed0bb6af135ed23b708e690a65aebe38d2",
+      "final_bot/preflop_strategy.py": "cf8dfa67f1f737b45e414824c83492e88816fa9eb048c9669894ff6dc246074f"
+    }
+  }
+}

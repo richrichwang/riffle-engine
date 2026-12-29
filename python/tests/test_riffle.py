@@ -28,6 +28,9 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(len(result["selected"]["board"]), 5)
         river = r.solve_river(dict(r.example(), iterations=30))
         self.assertEqual(river["policyIteration"], 30)
+        self.assertEqual(river["averageExponents"], [7, 7])
+        legacy = r.solve_river(dict(r.example(), iterations=30, averaging="stable"))
+        self.assertEqual(legacy["averageExponents"], [5, 5])
 
     def test_resume(self):
         config = r.example("track")

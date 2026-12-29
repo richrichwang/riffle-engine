@@ -19,7 +19,14 @@ interface Kernel {
   base(): number;
   seat(u: number, count: number, weights: number, combos: number): void;
   begin(root: number, scratch: number): number;
-  step(average: number, recent: number, positive: number, accelerated: number): void;
+  step(
+    average: number,
+    recent: number,
+    positive: number,
+    accelerated: number,
+    prediction: number,
+    negativeRetention: number,
+  ): void;
   policy(recentSeatMask: number): void;
   evaluate(player: number, best: number): number;
 }
@@ -67,10 +74,13 @@ export function runRiverSchedule(
   iterations: number,
   options: NonNullable<Parameters<typeof solveRiverWasm>[2]>,
   schedule: ReturnType<typeof riverSchedule>,
+  // Diagnostic hook for replaying alternative averaging schedules only.
+  discountAt?: (iteration: number) => number,
 ): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options;
-  const { adaptive, accelerated, refined, recencyBudget, exponent, alpha } = schedule;
+  const { adaptive, accelerated, refined, predictive, recencyBudget, exponent, alpha } = schedule;
+  const vectors = adaptive || predictive ? 4 : 3;
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -105,7 +115,7 @@ export function runRiverSchedule(
   );
   const nodeStart = wasm.base() + handBytes;
   const policyStart = nodeStart + aligned(sizeOfNode * nodeCount);
-  const scratch = policyStart + strategyBytes * (adaptive ? 4 : 3);
+  const scratch = policyStart + strategyBytes * vectors;
   const bytes = scratch + scratchBytes;
   if (!Number.isSafeInteger(bytes) || bytes > 512 * 1024 * 1024)
     throw new RangeError(
@@ -174,8 +184,7 @@ export function runRiverSchedule(
     u32(at, node.player);
     u32(at + 4, count);
     u32(at + 8, first);
-    for (let i = 0; i < (adaptive ? 4 : 3); i++)
-      u32(at + 12 + 4 * i, nextPolicy + i * strategyBytes);
+    for (let i = 0; i < vectors; i++) u32(at + 12 + 4 * i, nextPolicy + i * strategyBytes);
     nextPolicy += widths[node.player] * count * 8;
     node.children.forEach((child, i) => encode(child, first + i * sizeOfNode));
   }
@@ -196,13 +205,15 @@ export function runRiverSchedule(
     const ratio = t / (t + 1),
       factor = Math.pow(t, alpha);
     wasm.step(
-      Math.pow(ratio, exponent),
+      discountAt ? discountAt(t) : Math.pow(ratio, exponent),
       adaptive ? Math.pow(ratio, 5) : 0,
       factor / (factor + 1),
-      schedule.stable && t === 1 ? 3 : refined ? 2 : +accelerated,
+      predictive ? 4 : schedule.stable && t === 1 ? 3 : refined ? 2 : +accelerated,
+      schedule.prediction,
+      schedule.negativeRetention,
     );
     const stop = options.stopAfterIteration?.(t);
-    const checkpoint = schedule.safeguard && guardIteration(t, schedule.stable);
+    const checkpoint = schedule.safeguard && guardIteration(t, schedule.stable || predictive);
     const test = target !== undefined && t % checkEvery === 0;
     if (!stop && !test && !checkpoint && t !== iterations) continue;
     wasm.policy(0);
@@ -256,7 +267,7 @@ export function runRiverSchedule(
     exploitability,
     floorEV,
     iterations: completed,
-    ...(refined ? { policyIteration } : {}),
+    ...(refined || predictive ? { policyIteration } : {}),
     averageExponents,
   };
 }

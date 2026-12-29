@@ -1,5 +1,12 @@
 # Release history
 
+## 1.4.0 · 2026-12-29
+
+- Changed the high-level [river default](research/solver/river14.md) to `predictive`. The TypeScript, WebAssembly and native kernels use a separate one-step forecast, longer memory for negative regrets and a seventh-power strategy average. Rebuild optional native binaries. Low-level defaults, adaptive playbooks and earlier streets are unchanged.
+- Added a replay of the 23 original losses to GTO Lab, 24 unseen boards at fixed iterations and fixed clocks, a 12-configuration study, nine boards at ten budgets and eight sequence-form checks.
+- Added [historical Pokerbots match runners](competition/winners/README.md) for Discard, River of Blood and Auction Hold’em. Opponent source files, policy tables and historical engines are fetched separately by pinned references.
+- Bundled 1.4 river measurements in the Node archive. Older measurements and historical competition files remain in the source repository.
+
 ## 1.3.0 · 2026-12-29
 
 - Added the [2026 competition player](competition/README.md), a C++ equity evaluator and a duplicate match runner with five pinned opponents. See the [offline results](research/solver/pokerbots13.md).

@@ -10,6 +10,7 @@ import { solveRiverWasm, runRiverSchedule } from '../research/solver/wasm.ts';
 import { evaluateArena } from '../research/solver/arena.ts';
 import { riffle, equivalent } from './compare-river.mjs';
 import { panel, templates as originals } from './panel.mjs';
+import { holdout14, seed14 } from './river14-panel.mjs';
 import { fresh, seed13 } from './river13-panel.mjs';
 import { explainChange } from './river12delta.mjs';
 import { contributions } from './river-study-averages.mjs';
@@ -19,7 +20,11 @@ import { contributions } from './river-study-averages.mjs';
 // To parallelize independent fixed solves, --cache DIR reads outputs of
 // river12lab.py keyed on the board, verifying the full case and budget.
 // --stable runs the v1.3 comparison. Add --large to replay the 1.2 large boards.
-const stable = process.argv.includes('--stable');
+// --predictive replays the v1.3 panel. Add --fresh14 for unseen boards.
+const predictive = process.argv.includes('--predictive');
+const unseen = process.argv.includes('--fresh14');
+const stable = predictive || process.argv.includes('--stable');
+assert.ok(!unseen || (predictive && !process.argv.includes('--large')));
 const unguarded = process.argv.includes('--unguarded');
 const smoke = process.argv.includes('--smoke');
 const large = process.argv.includes('--large');
@@ -31,7 +36,7 @@ const output = process.env.RIFFLE_LAB_CACHE_OUT;
 if (output) mkdirSync(output, { recursive: true });
 if (cache || output) assert.ok(fixed, 'Only fixed iteration policies may be cached');
 const holdout = stable && !large && !smoke;
-const seed = smoke ? 973411 : large ? 2183421 : holdout ? seed13 : 9011267;
+const seed = smoke ? 973411 : large ? 2183421 : holdout ? (unseen ? seed14 : seed13) : 9011267;
 const templates = holdout
   ? fresh.slice(0, 3).map(({ board, ...c }) => c)
   : originals.map((c, i) =>
@@ -46,7 +51,9 @@ const templates = holdout
         : c,
     );
 const games = holdout
-  ? fresh
+  ? unseen
+    ? holdout14
+    : fresh
   : panel(seed, smoke ? 1 : large ? 4 : 8).map((g, i) => ({
       ...g,
       ...templates[i % templates.length],
@@ -54,9 +61,11 @@ const games = holdout
 const budgetMs = fixed ? null : smoke ? 100 : large ? 1000 : holdout ? 500 : 160;
 const rounds = smoke || fixed ? 1 : 3;
 const iterations = fixed ? (smoke ? 10 : holdout ? 500 : 1000) : 1_000_000;
-const names = stable
-  ? ['refined', 'stable', 'f32', 'f64', 'numpy']
-  : ['accelerated', 'refined', 'f32', 'f64', 'numpy'];
+const names = predictive
+  ? ['stable', 'predictive', 'f32', 'numpy']
+  : stable
+    ? ['refined', 'stable', 'f32', 'f64', 'numpy']
+    : ['accelerated', 'refined', 'f32', 'f64', 'numpy'];
 
 function lab(c, useCache = true) {
   if (useCache && cache) {
@@ -136,7 +145,7 @@ function run(c, name) {
 }
 function play(c, b, r) {
   const results = {},
-    order = names.map((_, i) => names[(i + b + r * 2) % names.length]);
+    order = names.map((_, i) => names[(i + b + r * (predictive ? 1 : 2)) % names.length]);
   for (const key of order) results[key] = run(c, key);
   const g = results[names[0]].sol;
   const tables = names.map((name) => {
@@ -233,7 +242,11 @@ console.log(
     large,
     smoke,
     cachedNumPy: Boolean(cache),
-    ...(stable ? { version: '1.3', holdout } : {}),
+    ...(predictive
+      ? { version: '1.4', holdout: unseen }
+      : stable
+        ? { version: '1.3', holdout }
+        : {}),
     safeguard: !unguarded,
     seed,
     templates,

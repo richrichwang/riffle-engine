@@ -53,7 +53,7 @@ test('Accelerated kernel preserves full-recompute probabilities across average-p
 
 test('A timed stop completes both seats, evaluates that policy and reports actual iterations', () => {
   const spot = fixture();
-  for (const averaging of ['adaptive', 'accelerated', 'refined', 'stable'] as const) {
+  for (const averaging of ['adaptive', 'accelerated', 'refined', 'stable', 'predictive'] as const) {
     const ticks: number[] = [];
     const s = solveRiverWasm(spot, 100, {
       averaging,
@@ -91,7 +91,7 @@ test('Quartic average includes the uniform start and the second regret-matched d
   assert.ok(Math.abs(bet - 16.5 / (1 + 16)) < 1e-12);
 });
 
-test('Headless solve defaults to stable and respects the adaptive recency budget', () => {
+test('Headless solve defaults to predictive and respects the adaptive recency budget', () => {
   const config: Parameters<typeof solveConfig>[0] = {
     board: '7d 2h Qd 3c 3d',
     oop: 'AA,KK,8d7h,AhTh:0.5',
@@ -104,8 +104,8 @@ test('Headless solve defaults to stable and respects the adaptive recency budget
     iterations: 40,
   };
   const current = solveConfig(config);
-  assert.deepEqual(current.averageExponents, [5, 5]);
-  equalPolicies(current, solveConfig({ ...config, averaging: 'stable' }));
+  assert.deepEqual(current.averageExponents, [7, 7]);
+  equalPolicies(current, solveConfig({ ...config, averaging: 'predictive' }));
   equalPolicies(
     solveConfig({ ...config, recencyBudget: 0.001 }),
     solveConfig({ ...config, recencyBudget: 0.001, averaging: 'adaptive' }),

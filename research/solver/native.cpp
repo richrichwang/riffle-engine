@@ -135,7 +135,9 @@ struct Job {
   }
 
   void run(const Config& cfg) {
-    std::vector<F> storage(cells * (cfg.adaptive ? 4 : 3) + temporary);
+    const bool predictive = cfg.accelerated == 4;
+    const U32 vectors = cfg.adaptive || predictive ? 4 : 3;
+    std::vector<F> storage(cells * vectors + temporary);
     for (U32 u = 0; u < 2; ++u) {
       auto& r = ranges[u];
       seat(u, r.hands.size(), r.weights.data(), r.combos.data());
@@ -146,8 +148,8 @@ struct Job {
       d->policy = p;
       d->regret = p + n;
       d->sums = p + 2 * n;
-      d->recent = cfg.adaptive ? p + 3 * n : nullptr;
-      p += n * (cfg.adaptive ? 4 : 3);
+      d->recent = vectors == 4 ? p + 3 * n : nullptr;
+      p += n * vectors;
     }
     lastPositive = 1;
     const F total = ::begin(&first, p);
@@ -159,11 +161,15 @@ struct Job {
     U32 saved = 0;
     F bestA = 0, bestB = 0;
     for (const auto& d : cfg.schedule) {
-      step(d.avg, d.rec, d.positive, stable && t ? 2 : cfg.accelerated);
+      step(d.avg, d.rec, d.positive, stable && t ? 2 : cfg.accelerated, predictive ? 0.3 : 0,
+           predictive ? 0.95
+           : refined  ? 0.25
+                      : 0.5);
       ++t;
       const bool checkpoint =
-          stable ? t >= 64 && (!(t & (t - 1)) || (!(t % 3) && !(t / 3 & (t / 3 - 1))))
-                 : refined && t >= 1024 && !(t & (t - 1));
+          (stable || predictive)
+              ? t >= 64 && (!(t & (t - 1)) || (!(t % 3) && !(t / 3 & (t / 3 - 1))))
+              : refined && t >= 1024 && !(t & (t - 1));
       const bool test = cfg.target >= 0 && t % cfg.every == 0;
       if (t != cfg.schedule.size() && !test && !checkpoint) continue;
       policy(0);
@@ -229,7 +235,7 @@ int main() try {
   const U32 threads = integer(64, 1);
   Config cfg{};
   cfg.every = integer(1000000, 1);
-  const U32 mode = integer(4);
+  const U32 mode = integer(5);
   cfg.adaptive = mode == 1;
   cfg.accelerated = mode >= 2 ? mode - 1 : 0;
   cfg.budget = number();

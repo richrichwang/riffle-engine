@@ -1,0 +1,60 @@
+{
+  "engine": {
+    "repository": "mitpokerbots/engine-2024",
+    "commit": "3473fac68064f85a1c8ca1a4a4c2ffaf25470c69",
+    "files": {
+      "config.py": "97aafc992b513e0d825d27d258bdc7c8bf0cfdd1c6d8e7f42454dadd27a8e871",
+      "engine.py": "dedf031bb7176badda960d10b7fcc5fc5db1f7e5cdc66f01fdf8a86c9f04bc5c",
+      "python_skeleton/skeleton/actions.py": "f0411eeb754dc0682aab49cf8203025785466f2d32d00599a614854ce9c49b30",
+      "python_skeleton/skeleton/bot.py": "833cd86c16f51603ac75500b0dc4775991598fddef52f6a144abb611acda9cce",
+      "python_skeleton/skeleton/runner.py": "9214c196a0d58a7e72395172ee26ffd90e15be252e4858483d8f775bcb1186cc",
+      "python_skeleton/skeleton/states.py": "bc8bc4b2bb57524eb2bdf33ffd28e250cb1bd65c04c80d4faec621a43a2e2f06"
+    }
+  },
+  "gtowiz": {
+    "repository": "gtowizard-ai/mitpoker-2024",
+    "commit": "9b7a1dd5440a662da0135a937da4a9c07f7dee57",
+    "files": {
+      "csrc/data/equity_third_card.bin": "0bbf49d6010fef185f77e5e5f434f2ec92fb5dca7f290ceef4092efa95a8a421",
+      "csrc/libs/fmt/include/fmt/base.h": "4ac74d16bd41e0c11b6b0bc11ad68469d0c73ab6610407097dd4bd262c292861",
+      "csrc/libs/fmt/include/fmt/core.h": "b2b6692145b11c7c2774db106078c97575a47d18e80c7783c68566475325ebb4",
+      "csrc/libs/fmt/include/fmt/format-inl.h": "dcf8f18ea42725134e828197f693b555dd88c54665023053269af577489451bc",
+      "csrc/libs/fmt/include/fmt/format.h": "93e029ee3030d7339f2a3d9eb27e3c481e2a472afbedcc6307121b7364561e31",
+      "csrc/libs/fmt/src/format.cc": "b57f3cba7860115d82218d1539eba8126ccbda16be83f0231dc1fd996f1a22b2",
+      "csrc/libs/pdqsort/pdqsort.h": "1916aff237fc7ecc638dec6397662334552a1b6f823fa65011a8dfe831237fc0",
+      "csrc/src/actions.cpp": "3a06d2dc0653b3db0ca6b5555f0007f097debca5723c49fc82f73a037ed5ff1a",
+      "csrc/src/actions.h": "086990ca8e6006726391d1aaab20f724ea91026b04acd6b6535170a482d9cf0b",
+      "csrc/src/auction.cpp": "50386c7dd827ee50895e48146205078024c5fce5db69ae086a4a17f4eb89bf39",
+      "csrc/src/auction.h": "b5caf01e481d3d4be0e2b9ee24d7328c8356d803e6ec32ef182276d7fa191186",
+      "csrc/src/card.cpp": "ccf9a195a5b7b71d38a6eef069e6b4e82d32fbe726d66798d97559ef60a87a7b",
+      "csrc/src/card.h": "4a1f06717896bfbb803cb7bdca530c2902eedfa26d9edf6a8ab5bc3bdfb567d9",
+      "csrc/src/cfr.cpp": "687d0b6595398c7242231738a5c9ebb0c015ca862775cf51d5a1361ae5332bda",
+      "csrc/src/cfr.h": "ea7b9c2c34b2af4f0e797a449d99127362b23dbca4e7d7e635bd660499dddfd4",
+      "csrc/src/definitions.h": "e1d684a0c07b1561155db122a9e6d17ba187b6060a75ad1e9bb1bffe16b6bc42",
+      "csrc/src/equity.cpp": "4bcd1d14a8f928471e91d4a2801ebae51b1e21d552369e65fc69788139aee00e",
+      "csrc/src/equity.h": "8a7582caa798d7521fab2e5123e927b1d0b86e04d64fd722da36a87afbd4d069",
+      "csrc/src/equity_third_card.h": "08f70d8edacdad3eb745f68a6400005ff98486011cfa00214b97fc54bf2fb385",
+      "csrc/src/game.h": "422fe6ddd8d8225578147697d95b1c8aac3bf9f868f89a5909e140b4a3138901",
+      "csrc/src/hand.h": "acf511ca1720690730403df39293b91b4bc35a8235e913548f05c6e218395885",
+      "csrc/src/hand_strength.h": "fabe9e2517022ffc9c478513e92879f4def5bd835d140d682b0832714176c66c",
+      "csrc/src/isomorphic_flop_encoder.h": "c77456f5cd1fd5ae344bc620a5abfdf9a8f7de835ea8ebe59c1c9965a7f0b123",
+      "csrc/src/main.cpp": "5632e943571fcc44824185a3e786e8f41769a1864d7a872bde7a95e2d96b1f17",
+      "csrc/src/main_bot.cpp": "da88e3d979a0015842550a9c12204c32373b70cd2ec97774165c52d11d82751d",
+      "csrc/src/main_bot.h": "baa86824d0a1e4d375aeb1e7bdfe4d0ca9fbe8565eedc4c893e7918f38944dca",
+      "csrc/src/n_choose_k.h": "9741ec318b1efb0393719688fc9c09ce408a237cbd3b94548e9b0d79694b3b28",
+      "csrc/src/poker_hand.h": "b3e104af08c877929246aedb57513c8bb6b96d8bbb68bbc6cfad578e8880a755",
+      "csrc/src/poker_hand_tables.h": "a9bbddeb92a9ed9d4d957e8589c1fa5400223c92d4b521a1e6b8d03d94ce767f",
+      "csrc/src/preflop_equity.cpp": "3430d9ad9c1895c76ffb5ffff4f41e4bff0b191bda7a4c8624b19ba703ff8ef1",
+      "csrc/src/preflop_equity.h": "276566835c1865906c80b7c552dd22c301bd07dd30bc79d80ab1f0aafef81944",
+      "csrc/src/range.cpp": "8d6076ebb0b473f4590cf65681b8e8366c152bea0d4932145a21ab89a366f3d8",
+      "csrc/src/range.h": "057d3bf9eaef969cd2e9ac2a39b8f26cfbcf13e42c7f8e02d1c66bc22abc9ce4",
+      "csrc/src/ranges_utils.h": "b3e0893ad3116c47081f4fe56657e08964f8383dc15020052b9f22be22175bd9",
+      "csrc/src/round.cpp": "8c71d646184c291a02530317dc00ab4bbc89aeb5afe5d205f710551076d277f9",
+      "csrc/src/round.h": "c6fee181f5039ad812c64f19f28500dcf14cdae7ee81b8a04b9b3c22ad5b3853",
+      "csrc/src/runner.h": "2bfbddf31645afbcd42217148a8dae8de67514d041f272f999b4b6851be98735",
+      "csrc/src/states.cpp": "0e771153b3a6f3a43eeb45f211a03be426cd6faf0bcc0f01d8c11a919d51a3a8",
+      "csrc/src/states.h": "c2340d1000e6e91a325737c3a337c7bcfd020ab390391c6bc93bbcc7c5f86a67",
+      "csrc/src/time_manager.h": "4246ace9d27be447bdde67342206b8acd2cb72a91d4d056a12041ebea6f821bc"
+    }
+  }
+}

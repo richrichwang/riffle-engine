@@ -344,7 +344,7 @@ export type Solution = {
   exploitability: number;
   /** Number of complete alternating updates performed, including any final partial checkpoint. */
   iterations: number;
-  /** Refined and stable. Source of the returned strategy, which can precede iterations. */
+  /** Refined, stable and predictive. Source of the returned strategy, which can precede iterations. */
   policyIteration?: number;
   /** Discount exponents of the returned OOP and IP average strategies, respectively. */
   averageExponents: [number, number];
@@ -364,10 +364,12 @@ export type SolveOptions = Partial<StopCriteria> & {
   /** Weight by own reach and t^2 (standard), t^3 (cubic), or t^5 (recent).
    * Accelerated uses t^4, discounts at each seat update and reuses the resulting policy.
    * Refined uses the same fused update with alpha 1.4, negative retention 0.25 and t^5.
+   * Predictive keeps a separate one-step regret forecast and weights by t^7.
    * Stable adds an equity-based first strategy and earlier best-response checks.
    * Balanced uses t^5 with a 1.35 positive regret exponent.
    * Adaptive compares t^2 and t^5 against a best response separately for each seat. */
   averaging?:
+    | 'predictive'
     | 'stable'
     | 'refined'
     | 'accelerated'
@@ -393,9 +395,11 @@ export function riverSchedule(options: SolveOptions = {}) {
       'accelerated',
       'refined',
       'stable',
+      'predictive',
     ].includes(averaging)
   )
     throw new RangeError('Unknown averaging mode');
+  const predictive = averaging === 'predictive';
   const stable = averaging === 'stable';
   const refined = stable || averaging === 'refined';
   const adaptive = averaging === 'adaptive';
@@ -403,14 +407,18 @@ export function riverSchedule(options: SolveOptions = {}) {
     throw new RangeError('Use a finite nonnegative recencyBudget with adaptive averaging');
   return {
     adaptive,
-    accelerated: refined || averaging === 'accelerated',
+    predictive,
+    prediction: predictive ? 0.3 : 0,
+    negativeRetention: predictive ? 0.95 : refined ? 0.25 : 0.5,
+    accelerated: predictive || refined || averaging === 'accelerated',
     refined,
     stable,
-    safeguard: refined,
+    safeguard: predictive || refined,
     recencyBudget,
     alpha: refined ? 1.4 : averaging === 'balanced' ? 1.35 : 1.5,
-    exponent:
-      averaging === 'accelerated'
+    exponent: predictive
+      ? 7
+      : averaging === 'accelerated'
         ? 4
         : refined || averaging === 'balanced' || averaging === 'recent'
           ? 5
@@ -434,8 +442,18 @@ export function solveRiver(
 ): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options ?? {};
-  const { adaptive, accelerated, refined, stable, recencyBudget, exponent, alpha } =
-    riverSchedule(options);
+  const {
+    adaptive,
+    accelerated,
+    safeguard,
+    stable,
+    predictive,
+    prediction,
+    negativeRetention,
+    recencyBudget,
+    exponent,
+    alpha,
+  } = riverSchedule(options);
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -463,6 +481,7 @@ export function solveRiver(
     return {
       regrets: new Float64Array(length),
       sums: new Float64Array(length),
+      forecast: predictive ? new Float64Array(length) : undefined,
       recent: adaptive ? new Float64Array(length) : undefined,
       strategy: new Float64Array(length),
     };
@@ -573,11 +592,11 @@ export function solveRiver(
       return;
     }
     const { next, children } = layers[depth];
-    const { regrets, sums, recent, strategy } = policies[node.id];
+    const { regrets, sums, recent, strategy, forecast } = policies[node.id];
     const A = node.actions.length;
     // Player 0 updates first. Player 1 has unchanged regrets for both walks.
     if (mode === 'train' && !(opening && u === 0) && (u === 0 || node.player === 0))
-      normalize(node, regrets);
+      normalize(node, forecast ?? regrets);
 
     if (node.player !== u) {
       const child = children[0];
@@ -611,8 +630,12 @@ export function solveRiver(
         for (let k = 0; k < n; k++) {
           const i = k * A + a;
           // Opponent reach is already included in child payoffs. Own reach weights the average.
-          regrets[i] += child[k] - out[k];
-          if (accelerated) regrets[i] *= regrets[i] > 0 ? positiveDiscount : refined ? 0.25 : 0.5;
+          const delta = child[k] - out[k];
+          regrets[i] += delta;
+          if (accelerated) regrets[i] *= regrets[i] > 0 ? positiveDiscount : negativeRetention;
+          // Predict the next regret using the latest observation. This extra
+          // term only proposes play. Never feed the prediction into cumulative regret.
+          if (forecast) forecast[i] = regrets[i] + prediction * delta;
           const mass = reachOwn[k] * strategy[i];
           sums[i] = (sums[i] + mass) * averageDiscount;
           if (recent) recent[i] = (recent[i] + mass) * recentDiscount;
@@ -649,7 +672,7 @@ export function solveRiver(
         }
       }
 
-    const checkpoint = refined && guardIteration(t, stable);
+    const checkpoint = safeguard && guardIteration(t, stable || predictive);
     const test = target !== undefined && t % checkEvery === 0;
     if (t === iterations || test || checkpoint) {
       // Check the same average policy we would return at this iteration.
@@ -711,7 +734,7 @@ export function solveRiver(
     exploitability,
     floorEV,
     iterations: completed,
-    ...(refined ? { policyIteration } : {}),
+    ...(safeguard ? { policyIteration } : {}),
     averageExponents,
   };
 }

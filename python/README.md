@@ -3,7 +3,7 @@
 Install Python 3.10 or later and Node.js 24 or later. The wheel bundles the same JavaScript and WebAssembly as the release CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle_engine-1.3.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle_engine-1.4.0-py3-none-any.whl
 ```
 
 ```python
@@ -48,9 +48,9 @@ A proof refers to contiguous river hand groups in showdown order with one common
 
 From the repository root run `npm ci`, `npm run build`, `npm run python:pack`, then `npm run test:python` in a POSIX shell. The wheel is written to `build/`. Optional optimizer tests require SciPy. Each invocation starts a subprocess, so use the JavaScript API for repeated operations on a single live tree.
 
-## Version 1.3
+## Version 1.4
 
-`solve_river` now defaults to `"stable"`. Use `"refined"` for v1.2. The result distinguishes the work performed in `iterations` from the selected `policyIteration`. Select `"accelerated"` for v1.1 behavior or `"adaptive"` for v1.0. Playbooks keep their adaptive source.
+`solve_river` now defaults to `"predictive"`. Use `"stable"` for v1.3 or `"refined"` for v1.2. The result distinguishes the work performed in `iterations` from the selected `policyIteration`. Select `"accelerated"` for v1.1 behavior or `"adaptive"` for v1.0. Playbooks keep their adaptive source.
 
 For a constrained counterstrategy, use this local example. The gain is predicted against the fitted opponent. The floor is checked against a best response in the specified game.
 

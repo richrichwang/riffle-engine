@@ -8,6 +8,7 @@ type Game = Pick<Solution, 'spot' | 'root' | 'decisions' | 'hands'>;
 export type ArenaConfig = Omit<LabConfig, 'group' | 'interval' | 'line' | 'hero'> & {
   retain?: number;
   averaging?:
+    | 'predictive'
     | 'stable'
     | 'refined'
     | 'accelerated'

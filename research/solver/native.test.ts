@@ -88,6 +88,8 @@ test(
       { averaging: 'accelerated' },
       { averaging: 'refined' },
       { averaging: 'stable' },
+      { averaging: 'predictive' },
+      { averaging: 'predictive', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'stable', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'refined', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'accelerated', targetExploitability: 0, checkEvery: 3 },
@@ -116,6 +118,8 @@ test(
       raiseSizes: [1],
       maxRaises: 1,
     });
+    const [predicted] = solveRiverBatchNative([unstable], 390, { binary, averaging: 'predictive' });
+    compare(predicted, solveRiverWasm(unstable, 390, { averaging: 'predictive' }));
     const [stable] = solveRiverBatchNative([unstable], 390, { binary, averaging: 'stable' });
     compare(stable, solveRiverWasm(unstable, 390, { averaging: 'stable' }));
     const [guarded] = solveRiverBatchNative([unstable], 2000, { binary, averaging: 'refined' });

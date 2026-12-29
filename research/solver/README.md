@@ -11,7 +11,12 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
-## New in 1.3
+## New in 1.4
+
+- [Predictive river updates](river14.md) run on TypeScript, WebAssembly and optional native C++. Rebuild the native binary for the new mode. The extra forecast vector adds one 64-bit number per hand and action, before padding.
+- [Historical Pokerbots matches](../../competition/winners/README.md) use the published policies of three opponents. The replay tools live in the source repository.
+
+## Introduced in 1.3
 
 - [River strategy](river13.md) starts from blocker-adjusted equity and tests the full average policy from 64 iterations onward. Choose `averaging: 'stable'` in all three backends. Rebuild the native binary before using this mode.
 - [Full turns](wide13.md) split opening probability across sizes on the first street. For a v1.2 replay set `openingPrior: 'uniform'`. The balanced opening remains optional on flops.
@@ -54,7 +59,7 @@ npx riffle-engine --wide-turn --example > turn-spot.json
 npx riffle-engine --wide-turn turn-spot.json
 ```
 
-`--solve` and `solveConfig` use stable averaging by default. Pass `averaging: 'refined'` for v1.2 or `averaging: 'accelerated'` for the v1.1 update. Supplying a recency budget without a mode selects adaptive. The command accepts explicit `averaging` settings and returns all action rows indexed by seat range. The low-level `solveRiver` and `solveRiverAuto` keep their standard averaging default. An experimental `averaging: 'balanced'` sets the positive regret exponent to 1.35 and uses fifth-power averaging. It can converge poorly on some boards. Another experiment, `solveRiverEnsemble(spot, totalIterations)`, splits a fixed budget in half and takes the better floor per seat. It performed worse than one uninterrupted solve at the same total update count. To try it with `--solve`, set `ensemble` to true and omit all stopping and averaging settings except iterations. See the [measurements](https://github.com/richrichwang/riffle-engine/blob/v1.0.0/BENCHMARKS.md). Neither experiment changes the default.
+`--solve` and `solveConfig` use predictive averaging by default. Pass `averaging: 'stable'` for v1.3, `averaging: 'refined'` for v1.2 or `averaging: 'accelerated'` for the v1.1 update. Supplying a recency budget without a mode selects adaptive. The command accepts explicit `averaging` settings and returns all action rows indexed by seat range. The low-level `solveRiver` and `solveRiverAuto` keep their standard averaging default. An experimental `averaging: 'balanced'` sets the positive regret exponent to 1.35 and uses fifth-power averaging. It can converge poorly on some boards. Another experiment, `solveRiverEnsemble(spot, totalIterations)`, splits a fixed budget in half and takes the better floor per seat. It performed worse than one uninterrupted solve at the same total update count. To try it with `--solve`, set `ensemble` to true and omit all stopping and averaging settings except iterations. See the [measurements](https://github.com/richrichwang/riffle-engine/blob/v1.0.0/BENCHMARKS.md). Neither experiment changes the default.
 
 For a separate offline comparison set `portfolio: true` on a river solve and supply only the iteration budget. This spends the specified iterations **twice**, once on each of the v1.2 and v1.3 strategies. The output reports total iterations and the seat weights that protected the most EV on a five-point grid. A single longer solve worked better at the same total work on the [18-board test](river13.md).
 
@@ -63,7 +68,7 @@ For a separate offline comparison set `portfolio: true` on a river solve and sup
 Use Node.js 24 or newer. The local package contains the ESM entry point, TypeScript declarations, a CLI and the offline viewer. It has no runtime dependencies. To install a downloaded tarball in a new project, run these commands from the folder containing it.
 
 ```sh
-npm install ./riffle-engine-1.3.0.tgz
+npm install ./riffle-engine-1.4.0.tgz
 npx riffle-engine --arena --html arena.html
 npx riffle-engine --menu --json > sizes-report.json
 npx riffle-engine --sizing --json > bet-report.json
@@ -97,7 +102,7 @@ npm run solver:opponent
 npm run solver:flop
 npm run solver:turn -- --html turn.html
 npm run solver:lab -- --html queens.html
-npm run solver:pack             # creates build/riffle-engine-1.3.0.tgz
+npm run solver:pack             # creates build/riffle-engine-1.4.0.tgz
 npm run solver:test
 npm run solver -- 500           # original text report, fixed iteration budget
 ```

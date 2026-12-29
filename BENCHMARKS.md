@@ -1,4 +1,24 @@
-# Riffle 1.3 benchmark report
+# Riffle 1.4 benchmark report
+
+**Riffle reversed the 23 losses against GTO Lab at equal iterations.** We reproduced the exact original EVs, then tested the new solver on fresh boards. The main improvement came on opening bets and first responses. Keeping negative regrets longer worked when combined with a forecast of the next update. Either change alone lost ground on the controlled comparison.
+
+| Riffle against GTO Lab NumPy | 1.3 positive | 1.4 positive | 1.4 mean edge | 1.4 mean exploitability |
+|---|---:|---:|---:|---:|
+| Original boards, 500 iterations | 1/24 | 24/24 | +0.536 bp | 3.220 bp |
+| Fresh boards, 500 iterations | 3/24 | 24/24 | +0.680 bp | 3.394 bp |
+| Fresh boards, 500 ms | 24/24 | 24/24 | +248.056 bp | 4.678 bp |
+
+One basis point (bp) is 0.01 chips of a 100-chip pot. At 500 iterations, the fresh median edge was +0.374 bp. The largest board contributed +6.084 bp. Excluding it leaves a +0.445 bp mean across the other 23 boards. At 500 ms, Riffle completed an average of 679 iterations and GTO Lab completed 17. Timed results depend heavily on the implementation and hardware.
+
+![Riffle 1.3 and 1.4 edge against GTO Lab on each of 24 fresh river boards](research/solver/river14.svg)
+
+Riffle 1.4 also finished ahead on all 24 fresh boards against poker-flopsolve f32 at both budgets. On eight smaller sequence-form games, average exploitability got slightly worse than in 1.3. See [the controlled experiments, alternate budgets, clocks, limitations and raw records](research/solver/river14.md). Rebuild the chart with `python3 scripts/river14chart.py > research/solver/river14.svg`.
+
+## Pokerbots
+
+In the [historical competition tests](competition/winners/README.md), the 2017 adaptation went 95–85 against the author-identified winner after an initial 11–13 loss. It earned +1.90 bb/100 on the independent panel, with a paired interval of −4.46 to +8.30. The 2023 player went 39–1 against a prize entrant. The 2024 player went 19–1 against GTO Wizard AI’s sponsor bot. Different tournament rules, lead protection and opponent availability limit these comparisons. The 2025 and 2026 champion strategies were unavailable for play.
+
+## Archived 1.3 benchmark report
 
 The 2026 Pokerbots player tries to win a 1,000-hand match. The Hold’em solver measures expected value over every legal private deal in a specified game. We evaluate the two separately.
 

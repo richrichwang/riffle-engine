@@ -7,6 +7,13 @@ const folder = 'research/solver/';
 const entry = './' + folder + 'index';
 const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track', 'exploit'];
 const notes = [
+  'river14.md',
+  'river14-replay.ndjson',
+  'river14-fixed.ndjson',
+  'river14-time.ndjson',
+  'river14-lp.ndjson',
+  'river14-ablation.ndjson',
+  'river14-curve.ndjson',
   'river13.md',
   'river13-lp.ndjson',
   'river13-stress.ndjson',
@@ -84,10 +91,10 @@ const notes = [
   'menu.md',
   'offTree.md',
   'symmetry.md',
-].filter((f) => !f.endsWith('.ndjson') || f.includes('13'));
+].filter((f) => !f.endsWith('.ndjson') || f.includes('14'));
 const manifest = {
   name: '@riffle/engine',
-  version: '1.3.0',
+  version: '1.4.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,

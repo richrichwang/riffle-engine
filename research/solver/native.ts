@@ -187,7 +187,15 @@ export function solveRiverBatchNative(
     spots.length,
     threads,
     Math.min(checkEvery, iterations),
-    options.averaging === 'stable' ? 4 : refined ? 3 : accelerated ? 2 : +adaptive,
+    options.averaging === 'predictive'
+      ? 5
+      : options.averaging === 'stable'
+        ? 4
+        : refined
+          ? 3
+          : accelerated
+            ? 2
+            : +adaptive,
     recencyBudget,
     target ?? -1,
     iterations,
@@ -214,6 +222,6 @@ export function solveRiverBatchNative(
   return jobs.map((job) => {
     const start = cursor;
     cursor += 5 + job.rows;
-    return decode(job, data, start, exponent, refined);
+    return decode(job, data, start, exponent, refined || options.averaging === 'predictive');
   });
 }

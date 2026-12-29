@@ -41,6 +41,7 @@ for (const c of cases) {
   const audited = audit(sol, lp);
   assert.ok(Math.abs(audited.ev - ref.ev) < 1e-7 && Math.abs(audited.gap) < 1e-7);
   const modes = [
+    ['predictive', { averaging: 'predictive' }],
     ['stable', { averaging: 'stable' }],
     ['refined', { averaging: 'refined' }],
     ['cubic', { averaging: 'cubic' }],

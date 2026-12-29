@@ -1,23 +1,27 @@
-# Riffle Engine 1.3
+# Riffle Engine 1.4
 
 **Turn a heads-up Hold’em strategy into a smaller playbook and measure exactly what it costs in the game you solved.** Run everything offline from JavaScript, TypeScript, Python or the command line.
 
-[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle-engine-1.3.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle_engine-1.3.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.3.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
+[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle-engine-1.4.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle_engine-1.4.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.4.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
 
-## What changed in 1.3
+## What changed in 1.4
 
-**Riffle won 88 of 96 local matches in the 2026 MIT Pokerbots engine.** Each match lasted 1,000 hands. It went 60–0 against the three reference players, 16–4 against the public Agent-1.2 entry and 12–4 against an independent CFR+ agent. Against that last opponent, the chip advantage was inconclusive with Riffle's lead protection disabled. The matches share ten deal seeds. [Run the competition player](competition/README.md) or [inspect the results](research/solver/pokerbots13.md). This player uses the 2026 discard rules and is separate from the heads-up Hold’em library.
+At 500 iterations, Riffle went from **1/24 to 24/24 positive river boards against GTO Lab NumPy**. On 24 new boards it also finished ahead on every board, averaging **+0.680 basis points of the pot** after swapping seats. Mean exploitability fell 42% versus 1.3. The advantage is small and specific to these games. The [river report](research/solver/river14.md) includes the original losses, controlled experiments, fresh boards, clocks and a small-game regression.
 
-The [river solver](research/solver/river13.md) starts from blocker-adjusted equity. On an additional 18 large boards at 1,000 iterations, its mean exploitability fell 27% from v1.2 and it finished ahead of poker-flopsolve f32 on 16. Shorter budgets were mixed. At 500 iterations GTO Lab beat Riffle on 23 of 24 boards. [Read all comparisons](BENCHMARKS.md).
+The new `predictive` mode remembers losing actions longer and uses the latest counterfactual values to anticipate the next update. It is the default for `solveConfig`, `--solve` and Python's `solve_river`. Use `averaging: 'stable'` for 1.3 behavior. If you use native C++, rebuild your binary.
 
-The [opponent model](research/solver/exploit13.md) can now learn from local histories while enforcing a maximum loss of worst-case EV. It can decline a read when the data is thin or an opponent changes style. The example contains synthetic observations.
+Three [historical Pokerbots match suites](competition/winners/README.md) run published opponents under their own variants. They cover the author-identified 2017 winner, a 2023 prize entrant and GTO Wizard AI’s 2024 sponsor bot. Each report separates match records from chips, documents the source evidence and includes instructions for replay. The [2026 competition player](competition/README.md) and these adapters are separate from the Hold’em solver.
+
+## Other tools
+
+The [opponent model](research/solver/exploit13.md) can learn from local histories while enforcing a maximum loss of worst-case EV. It can decline a read when the data is thin or an opponent changes style. The example contains synthetic observations.
 
 ```sh
 npx riffle-engine --exploit --example > history.json
 npx riffle-engine --exploit history.json > response.json
 ```
 
-The [wide solver](research/solver/wide13.md) now splits the first turn strategy across action types, then bet sizes. Both streets gain a more compact strategy export. Try the packaged turn example after installing the Node engine.
+The [wide solver](research/solver/wide13.md) splits the first turn strategy across action types, then bet sizes. Both streets gain a more compact strategy export. Try the packaged turn example after installing the Node engine.
 
 ```js
 import { solveWideTurn } from '@riffle/engine';
@@ -41,7 +45,7 @@ On K♠ 7♥ 7♦ 4♣ 2♠, two groups cover 85 starting hands and keep 99% of 
 Use Node.js 24 or later. The prebuilt archive needs no compiler and has no runtime package dependencies.
 
 ```sh
-npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle-engine-1.3.0.tgz
+npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle-engine-1.4.0.tgz
 npx riffle-engine --compress --html rules.html
 npx riffle-engine --playbook --example > spot.json
 npx riffle-engine --playbook spot.json > strategy.json
@@ -54,7 +58,7 @@ Open `rules.html` and choose **Save playbook**. To compare policies in both seat
 The wheel includes the engine, and calls a local Node 24+ runtime. Python 3.10+ works without npm. SciPy is optional for exact compression.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.3.0/downloads/riffle_engine-1.3.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle_engine-1.4.0-py3-none-any.whl
 ```
 
 ```python
@@ -77,7 +81,7 @@ import { solveRiverAuto, toSpot, cardName } from '@riffle/engine';
 import input from '@riffle/engine/arena-example.json' with { type: 'json' };
 
 const game = solveRiverAuto(toSpot(input), 1000, {
-  averaging: 'stable',
+  averaging: 'predictive',
   targetExploitability: 0.001,
 });
 console.log('EV by seat', game.ev);
@@ -125,7 +129,7 @@ Opponent examples are synthetic. A report generated from your own history includ
 
 ## Earlier measurements from 1.0 and 1.1
 
-For the latest tests under both clock and iteration limits, see the [1.3 benchmark report](BENCHMARKS.md).
+For the latest tests under both clock and iteration limits, see the [1.4 benchmark report](BENCHMARKS.md).
 
 [![Riffle completed more passes per second than the peer on five of six flops](docs/flop-timing.svg)](research/solver/flop11.md)
 

@@ -26,6 +26,7 @@ struct Seat {
 struct Node {
   U32 actor, actions;
   Node* children;
+  // The fourth vector holds an adaptive average or a one-step forecast, never both.
   F *policy, *regret, *sums, *recent;
   U32 reserved;
   F amount;
@@ -40,6 +41,7 @@ static RIFFLE_LOCAL Node* root;
 static RIFFLE_LOCAL F* scratch;
 static RIFFLE_LOCAL U32 width;
 static RIFFLE_LOCAL bool refresh, opening;
+static RIFFLE_LOCAL F prediction;
 static RIFFLE_LOCAL F negativeFactor, deals, averageDiscount, recentDiscount, lastPositive = 1.0;
 
 extern "C" void seat(U32 u, U32 n, F* w, Combo* data) { seats[u] = {n, (n + 1) & ~1u, w, data}; }
@@ -197,7 +199,7 @@ static void normalize(Node& d, F* source) {
   }
 }
 
-enum Mode { Train, Accelerated, Best, Average };
+enum Mode { Train, Accelerated, Predictive, Best, Average };
 template <Mode mode>
 static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   const U32 n = seats[u].width;
@@ -219,8 +221,9 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   // With the discount fused into the actor's own update, only the
   // opponent's rows have changed since the previous half-step. Seat 0
   // also needs fresh rows on entry and after reading an average policy.
-  if (mode == Accelerated && !(opening && u == 0) && (d.actor != u || (refresh && u == 0)))
-    normalize<false>(d, d.regret);
+  if ((mode == Accelerated || mode == Predictive) && !(opening && u == 0) &&
+      (d.actor != u || (refresh && u == 0)))
+    normalize<false>(d, mode == Predictive ? d.recent : d.regret);
   F* next = layer;
   F* values = next + width;
   F* deeper = values + a * width;
@@ -238,7 +241,7 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   for (U32 j = 0; j < a; ++j) {
     Node& child = d.children[j];
     const F* p = d.policy + j * n;
-    if ((mode == Train || mode == Accelerated) && child.actions)
+    if ((mode == Train || mode == Accelerated || mode == Predictive) && child.actions)
       for (U32 k = 0; k < n; k += 2) store(next + k, mul(load(own + k), load(p + k)));
     walk<mode>(child, u, next, opp, values + j * width, deeper);
   }
@@ -253,16 +256,17 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
     }
     store(out + k, result);
   }
-  if (mode == Train || mode == Accelerated) {
+  if (mode == Train || mode == Accelerated || mode == Predictive) {
     for (U32 j = 0; j < a; ++j) {
       for (U32 k = 0; k < n; k += 2) {
         U32 i = j * n + k;
         V change = wasm_f64x2_sub(load(values + j * width + k), load(out + k));
         V updated = add(load(d.regret + i), change);
-        if (mode == Accelerated)
+        if (mode == Accelerated || mode == Predictive)
           updated = mul(updated, wasm_v128_bitselect(splat(lastPositive), splat(negativeFactor),
                                                      wasm_f64x2_gt(updated, splat(0))));
         store(d.regret + i, updated);
+        if (mode == Predictive) store(d.recent + i, add(updated, mul(splat(prediction), change)));
         V mass = mul(load(own + k), load(d.policy + i));
         store(d.sums + i, mul(add(load(d.sums + i), mass), splat(averageDiscount)));
         if (mode == Train && d.recent)
@@ -274,7 +278,7 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
 
 // Discount factors come from Math.pow in the caller to preserve exact
 // checkpoints across host implementations of the power function.
-extern "C" void step(F average, F recent, F positiveFactor, U32 accelerated) {
+extern "C" void step(F average, F recent, F positiveFactor, U32 accelerated, F hint, F negative) {
   averageDiscount = average;
   recentDiscount = recent;
   if (accelerated) {
@@ -286,11 +290,17 @@ extern "C" void step(F average, F recent, F positiveFactor, U32 accelerated) {
         showdown(u, seats[1 - u].weights, scratch + width, 1);
         initializePolicy(*root, u);
       }
-    negativeFactor = accelerated >= 2 ? 0.25 : 0.5;
+    prediction = hint;
+    negativeFactor = negative;
     lastPositive = positiveFactor;
-    for (U32 u = 0; u < 2; ++u)
-      walk<Accelerated>(*root, u, seats[u].weights, seats[1 - u].weights, scratch,
-                        scratch + width);
+    for (U32 u = 0; u < 2; ++u) {
+      if (accelerated == 4)
+        walk<Predictive>(*root, u, seats[u].weights, seats[1 - u].weights, scratch,
+                         scratch + width);
+      else
+        walk<Accelerated>(*root, u, seats[u].weights, seats[1 - u].weights, scratch,
+                          scratch + width);
+    }
     refresh = false;
     return;
   }

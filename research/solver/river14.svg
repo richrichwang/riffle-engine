@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 990 840" role="img" aria-labelledby="title desc" font-family="system-ui, sans-serif">
+<title id="title">Riffle against GTO Lab at 500 iterations</title>
+<desc id="desc">Each row is a fresh board. All 24 green circles are above zero. Three orange squares are above zero. Values are basis points of the pot.</desc>
+<rect width="990" height="840" rx="16" fill="#101c31"/>
+<text x="26" y="43" font-size="27" fill="#e9f0ff" font-weight="700" text-anchor="start">River edge against GTO Lab</text>
+<text x="26" y="71" font-size="16" fill="#b3c2db" font-weight="400" text-anchor="start">24 fresh boards   /   500 iterations per solver   /   both seats</text>
+<text x="259" y="108" font-size="14" fill="#b3c2db" font-weight="400" text-anchor="start">Expected gain in basis points of the pot</text>
+<text x="848" y="108" font-size="16" fill="#ffaf75" font-weight="700" text-anchor="end">■  1.3</text>
+<text x="953" y="108" font-size="16" fill="#53e5c0" font-weight="700" text-anchor="end">●  1.4</text>
+<path d="M260 146 V768" stroke="#293a54"/>
+<text x="260" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">-4</text>
+<path d="M309 146 V768" stroke="#293a54"/>
+<text x="309" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">-3</text>
+<path d="M358 146 V768" stroke="#293a54"/>
+<text x="358" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">-2</text>
+<path d="M407 146 V768" stroke="#293a54"/>
+<text x="407" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">-1</text>
+<path d="M456 146 V768" stroke="#8499bb"/>
+<text x="456" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">0</text>
+<path d="M505 146 V768" stroke="#293a54"/>
+<text x="505" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">+1</text>
+<path d="M554 146 V768" stroke="#293a54"/>
+<text x="554" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">+2</text>
+<path d="M603 146 V768" stroke="#293a54"/>
+<text x="603" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">+3</text>
+<path d="M652 146 V768" stroke="#293a54"/>
+<text x="652" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">+4</text>
+<path d="M701 146 V768" stroke="#293a54"/>
+<text x="701" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">+5</text>
+<path d="M750 146 V768" stroke="#293a54"/>
+<text x="750" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">+6</text>
+<path d="M799 146 V768" stroke="#293a54"/>
+<text x="799" y="136" font-size="13" fill="#b3c2db" font-weight="500" text-anchor="middle">+7</text>
+<text x="24" y="168" font-size="14" fill="#b3c2db" font-weight="700" text-anchor="start">BB vs BTN</text>
+<text x="125" y="168" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Td Ad 3s Kh Qh</text>
+<path d="M431.66 163 H472.74" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="427.66" y="159" width="8" height="8" fill="#ffaf75"/>
+<circle cx="472.74" cy="163" r="4.5" fill="#53e5c0"/>
+<text x="848" y="168" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.50</text>
+<text x="953" y="168" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.34</text>
+<text x="125" y="193" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">As Jd 9h Kd Jc</text>
+<path d="M441.29 188 H474.87" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="437.29" y="184" width="8" height="8" fill="#ffaf75"/>
+<circle cx="474.87" cy="188" r="4.5" fill="#53e5c0"/>
+<text x="848" y="193" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.30</text>
+<text x="953" y="193" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.39</text>
+<text x="125" y="218" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Jh 9c Ac Ks 3h</text>
+<path d="M443.96 213 H477.26" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="439.96" y="209" width="8" height="8" fill="#ffaf75"/>
+<circle cx="477.26" cy="213" r="4.5" fill="#53e5c0"/>
+<text x="848" y="218" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.25</text>
+<text x="953" y="218" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.43</text>
+<text x="125" y="243" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Qs 3s 5c As Kh</text>
+<path d="M452.5 238 H478.41" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="448.50" y="234" width="8" height="8" fill="#ffaf75"/>
+<circle cx="478.41" cy="238" r="4.5" fill="#53e5c0"/>
+<text x="848" y="243" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.07</text>
+<text x="953" y="243" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.46</text>
+<text x="125" y="268" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">2h 9d 2d 4s Ts</text>
+<path d="M413.78 263 H481.84" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="409.78" y="259" width="8" height="8" fill="#ffaf75"/>
+<circle cx="481.84" cy="263" r="4.5" fill="#53e5c0"/>
+<text x="848" y="268" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.86</text>
+<text x="953" y="268" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.53</text>
+<text x="125" y="293" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Qd 9s 7s 8s Ah</text>
+<path d="M402.15 288 H482.17" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="398.15" y="284" width="8" height="8" fill="#ffaf75"/>
+<circle cx="482.17" cy="288" r="4.5" fill="#53e5c0"/>
+<text x="848" y="293" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-1.10</text>
+<text x="953" y="293" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.53</text>
+<text x="125" y="318" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Kc 2s Ts 8c 5h</text>
+<path d="M456.95 313 H491.55" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="452.95" y="309" width="8" height="8" fill="#ffaf75"/>
+<circle cx="491.55" cy="313" r="4.5" fill="#53e5c0"/>
+<text x="848" y="318" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">+0.02</text>
+<text x="953" y="318" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.73</text>
+<text x="125" y="343" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">9h 2c 9s Ad 6c</text>
+<path d="M410.99 338 H501.95" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="406.99" y="334" width="8" height="8" fill="#ffaf75"/>
+<circle cx="501.95" cy="338" r="4.5" fill="#53e5c0"/>
+<text x="848" y="343" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.92</text>
+<text x="953" y="343" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.94</text>
+<path d="M24 355 H959" stroke="#30405a"/>
+<text x="24" y="378" font-size="14" fill="#b3c2db" font-weight="700" text-anchor="start">3-bet</text>
+<text x="125" y="378" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Kc Ah Ac 8s 8h</text>
+<path d="M441.21 373 H460.77" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="437.21" y="369" width="8" height="8" fill="#ffaf75"/>
+<circle cx="460.77" cy="373" r="4.5" fill="#53e5c0"/>
+<text x="848" y="378" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.30</text>
+<text x="953" y="378" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.10</text>
+<text x="125" y="403" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Jd 6d 3h Ad Ac</text>
+<path d="M428.98 398 H462.53" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="424.98" y="394" width="8" height="8" fill="#ffaf75"/>
+<circle cx="462.53" cy="398" r="4.5" fill="#53e5c0"/>
+<text x="848" y="403" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.55</text>
+<text x="953" y="403" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.13</text>
+<text x="125" y="428" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">4c Js 7d Kd 9c</text>
+<path d="M451.44 423 H463.28" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="447.44" y="419" width="8" height="8" fill="#ffaf75"/>
+<circle cx="463.28" cy="423" r="4.5" fill="#53e5c0"/>
+<text x="848" y="428" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.09</text>
+<text x="953" y="428" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.15</text>
+<text x="125" y="453" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">5d Jc 7h 8c Jh</text>
+<path d="M424.57 448 H466.02" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="420.57" y="444" width="8" height="8" fill="#ffaf75"/>
+<circle cx="466.02" cy="448" r="4.5" fill="#53e5c0"/>
+<text x="848" y="453" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.64</text>
+<text x="953" y="453" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.20</text>
+<text x="125" y="478" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">2h 9s 5h 2d Kh</text>
+<path d="M435.67 473 H466.88" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="431.67" y="469" width="8" height="8" fill="#ffaf75"/>
+<circle cx="466.88" cy="473" r="4.5" fill="#53e5c0"/>
+<text x="848" y="478" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.41</text>
+<text x="953" y="478" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.22</text>
+<text x="125" y="503" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">8d 3d 6s 4h 7s</text>
+<path d="M439.23 498 H471.81" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="435.23" y="494" width="8" height="8" fill="#ffaf75"/>
+<circle cx="471.81" cy="498" r="4.5" fill="#53e5c0"/>
+<text x="848" y="503" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.34</text>
+<text x="953" y="503" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.32</text>
+<text x="125" y="528" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Kh Qc 2d 4s 5c</text>
+<path d="M447.29 523 H472.76" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="443.29" y="519" width="8" height="8" fill="#ffaf75"/>
+<circle cx="472.76" cy="523" r="4.5" fill="#53e5c0"/>
+<text x="848" y="528" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.18</text>
+<text x="953" y="528" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.34</text>
+<text x="125" y="553" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">5c 2d Qs 7c 5h</text>
+<path d="M387.33 548 H473.1" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="383.33" y="544" width="8" height="8" fill="#ffaf75"/>
+<circle cx="473.1" cy="548" r="4.5" fill="#53e5c0"/>
+<text x="848" y="553" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-1.40</text>
+<text x="953" y="553" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.35</text>
+<path d="M24 565 H959" stroke="#30405a"/>
+<text x="24" y="588" font-size="14" fill="#b3c2db" font-weight="700" text-anchor="start">BB vs CO</text>
+<text x="125" y="588" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">8c 9s Kh 9d 7s</text>
+<path d="M376.13 583 H470.86" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="372.13" y="579" width="8" height="8" fill="#ffaf75"/>
+<circle cx="470.86" cy="583" r="4.5" fill="#53e5c0"/>
+<text x="848" y="588" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-1.63</text>
+<text x="953" y="588" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.30</text>
+<text x="125" y="613" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">Jc 5s Ac 6h 2d</text>
+<path d="M425.88 608 H471.31" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="421.88" y="604" width="8" height="8" fill="#ffaf75"/>
+<circle cx="471.31" cy="608" r="4.5" fill="#53e5c0"/>
+<text x="848" y="613" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.61</text>
+<text x="953" y="613" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.31</text>
+<text x="125" y="638" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">7c Kh 2d Ts 6h</text>
+<path d="M447.34 633 H473.76" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="443.34" y="629" width="8" height="8" fill="#ffaf75"/>
+<circle cx="473.76" cy="633" r="4.5" fill="#53e5c0"/>
+<text x="848" y="638" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.18</text>
+<text x="953" y="638" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.36</text>
+<text x="125" y="663" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">6d 4d 9c Ts 3h</text>
+<path d="M451.29 658 H481.65" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="447.29" y="654" width="8" height="8" fill="#ffaf75"/>
+<circle cx="481.65" cy="658" r="4.5" fill="#53e5c0"/>
+<text x="848" y="663" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.10</text>
+<text x="953" y="663" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.52</text>
+<text x="125" y="688" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">6h 2h 3h 8c 8d</text>
+<path d="M426.64 683 H482.81" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="422.64" y="679" width="8" height="8" fill="#ffaf75"/>
+<circle cx="482.81" cy="683" r="4.5" fill="#53e5c0"/>
+<text x="848" y="688" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-0.60</text>
+<text x="953" y="688" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.55</text>
+<text x="125" y="713" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">4c 7h 3s 4h 2d</text>
+<path d="M276.76 708 H487.14" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="272.76" y="704" width="8" height="8" fill="#ffaf75"/>
+<circle cx="487.14" cy="708" r="4.5" fill="#53e5c0"/>
+<text x="848" y="713" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">-3.66</text>
+<text x="953" y="713" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+0.64</text>
+<text x="125" y="738" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">9h 4d 5h Kd Kc</text>
+<path d="M477.36 733 H524.18" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="473.36" y="729" width="8" height="8" fill="#ffaf75"/>
+<circle cx="524.18" cy="733" r="4.5" fill="#53e5c0"/>
+<text x="848" y="738" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">+0.44</text>
+<text x="953" y="738" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+1.39</text>
+<text x="125" y="763" font-size="14" fill="#e9f0ff" font-weight="400" text-anchor="start">6h 6c 8h 6d As</text>
+<path d="M713.48 758 H754.1" stroke="#8b9dbb" stroke-width="2"/>
+<rect x="709.48" y="754" width="8" height="8" fill="#ffaf75"/>
+<circle cx="754.1" cy="758" r="4.5" fill="#53e5c0"/>
+<text x="848" y="763" font-size="14" fill="#ffaf75" font-weight="500" text-anchor="end">+5.25</text>
+<text x="953" y="763" font-size="14" fill="#53e5c0" font-weight="500" text-anchor="end">+6.08</text>
+<path d="M24 775 H959" stroke="#30405a"/>
+<text x="25" y="811" font-size="16" fill="#e9f0ff" font-weight="600" text-anchor="start">Median across boards</text>
+<text x="848" y="811" font-size="16" fill="#ffaf75" font-weight="700" text-anchor="end">-0.38</text>
+<text x="953" y="811" font-size="16" fill="#53e5c0" font-weight="700" text-anchor="end">+0.37</text>
+</svg>

@@ -14,7 +14,7 @@ const demo = JSON.parse(readFileSync(new URL('compress-example.json', import.met
 
 test('RFP1 binds the action tree and hand order, decodes on fresh data and meets each seat target', () => {
   const sol = solveConfig({ ...demo, iterations: 300 });
-  assert.deepEqual(sol.averageExponents, [5, 5]);
+  assert.deepEqual(sol.averageExponents, [7, 7]);
   const packed = packRiverPolicy(sol);
   assert.ok(packed.bytes.length < packed.sourceTableBytes);
   assert.deepEqual(packed.passed, [true, true]);

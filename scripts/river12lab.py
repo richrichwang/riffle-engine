@@ -45,20 +45,6 @@ tree = BetTree({"river": StreetSizes(tuple(case["bets"]), raises, False, False)}
 solver = PostflopSolver(parse_board(case["board"]),
                         (parse_range(case["oop"]), parse_range(case["ip"])),
                         case["pot"], case["stack"], tree)
-if case.get("budgetMs"):
-    deadline = start + case["budgetMs"] / 1000
-    while True:
-        solver.run(1)
-        if perf_counter() >= deadline:
-            break
-else:
-    solver.run(case["iterations"])
-clockMs = 1000 * (perf_counter() - start)
-ev = solver.ev()[0] + solver.pot / 2
-gap = solver.exploitability()["bb"]
-ms = 1000 * (perf_counter() - start)
-hands = [{''.join(sorted([card_str(a), card_str(b)])): [i, float(h.weight[i])]
-          for i, (a, b) in enumerate(zip(h.c1, h.c2))} for h in solver.hands]
 
 
 def unpack(node):
@@ -79,6 +65,37 @@ def unpack(node):
                 children=[unpack(child) for child in node.children])
 
 
-print(json.dumps(dict(case=case, ev=ev, gap=gap, hands=hands, tree=unpack(solver.root),
-                      ms=ms, clockMs=clockMs, iterations=solver.iterations,
-                      python=sys.version.split()[0], numpy=np.__version__), allow_nan=False))
+def export_result(output):
+    clockMs = 1000 * (perf_counter() - start)
+    ev = solver.ev()[0] + solver.pot / 2
+    gap = solver.exploitability()["bb"]
+    ms = 1000 * (perf_counter() - start)
+    hands = [{''.join(sorted([card_str(a), card_str(b)])): [i, float(h.weight[i])]
+              for i, (a, b) in enumerate(zip(h.c1, h.c2))} for h in solver.hands]
+
+
+    print(json.dumps(dict(case=case, ev=ev, gap=gap, hands=hands, tree=unpack(solver.root),
+                          ms=ms, clockMs=clockMs, iterations=solver.iterations,
+                          python=sys.version.split()[0], numpy=np.__version__), allow_nan=False), file=output)
+
+# Export a curve from the same upstream trajectory. Reading a strategy never
+# updates its accumulators. These snapshots are used only in fixed-pass comparisons.
+if len(sys.argv) > 1:
+    assert not case.get("budgetMs")
+    root = Path(sys.argv[1])
+    for step in map(int, sys.argv[2:]):
+        assert step > solver.iterations
+        solver.run(step - solver.iterations)
+        case["iterations"] = step
+        with (root / (case["board"].replace(" ", "") + "-" + str(step) + ".json")).open("w") as out:
+            export_result(out)
+else:
+    if case.get("budgetMs"):
+        deadline = start + case["budgetMs"] / 1000
+        while True:
+            solver.run(1)
+            if perf_counter() >= deadline:
+                break
+    else:
+        solver.run(case["iterations"])
+    export_result(sys.stdout)
