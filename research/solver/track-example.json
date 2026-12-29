@@ -1,0 +1,433 @@
+{
+  "board": "Ks 7h 7d 4c 2s",
+  "pot": 100,
+  "stack": 200,
+  "oop": "AA, KK, AK, KQ, KJ, QQ, JJ, TT, 99, A7s, 76s, QJs, JTs, T9s",
+  "ip": "KK, AK, KQ, KJ, KT, 77, 44, A7s, 87s, QQ, JJ, TT, 98s, 65s",
+  "betSizes": [
+    [
+      0.5,
+      1
+    ],
+    [
+      0.5,
+      1
+    ]
+  ],
+  "raiseSizes": [
+    1
+  ],
+  "maxRaises": 1,
+  "iterations": 600,
+  "targetExploitability": 0.0005,
+  "line": [],
+  "hero": "Ah Kh",
+  "opponent": "RiverFox",
+  "windowHands": 20,
+  "batches": [
+    [
+      {
+        "handId": "hand-0",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-1",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-2",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-3",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-4",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-5",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-6",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-7",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-8",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-9",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-10",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-11",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-12",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-13",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-14",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-15",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-16",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-17",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-18",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-19",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      }
+    ],
+    [
+      {
+        "handId": "hand-20",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "fold",
+        "size": 0
+      },
+      {
+        "handId": "hand-21",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-22",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-23",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-24",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-25",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-26",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-27",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-28",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-29",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-30",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-31",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-32",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-33",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-34",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-35",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-36",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-37",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-38",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      },
+      {
+        "handId": "hand-39",
+        "player": "RiverFox",
+        "position": "ip",
+        "street": "river",
+        "facing": "bet",
+        "facingSize": 1,
+        "action": "call",
+        "size": 0
+      }
+    ]
+  ]
+}

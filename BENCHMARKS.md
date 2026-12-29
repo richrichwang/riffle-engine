@@ -1,4 +1,89 @@
-# What the head-to-head matches found
+# Riffle 1.0 benchmark report
+
+**Riffle's clearest advantage is its ability to measure how much a simpler strategy costs.** The default river solver reached a smaller average best-response gap than two external solvers on a 24-board comparison. Its direct EV against both was slightly negative. On the flop, Riffle still took substantially longer per iteration. The compression tests also show a limit of the 99% target. It protects a share of the pot, which may be much larger than a player's profit margin.
+
+## Can the small strategy defend itself?
+
+| Test | Result | What the result covers |
+| --- | --- | --- |
+| [12 weighted rivers](research/solver/playbook.md) | 7,622 hand instances → 359 shared plans. JSON shrank 23.8×. | Both seats on every board passed both 99% checks after serialization. Mean exploitability rose from 0.01135 to 0.49605 chips. |
+| [Exact river optimization](research/solver/minimum.json) | Five groups required for 85 hands on K♠ 7♥ 7♦ 4♣ 2♠ | Consecutive showdown-strength intervals with one mixed action plan per interval. HiGHS ruled out four under both EV constraints. The portable heuristic used six groups here. |
+| [18 held-out preflop depths](research/solver/preflop.md) | 36/36 charts within 0.005 BB per seat | Separate integer optimization confirmed minimal pure interval counts. At 10 BB there are 14 jam ranges and 8 call ranges. Neural inference averaged a 0.000022 BB gap in this jam/fold game. |
+| [JsPoker status3Bot](research/solver/native-bot.md) | +7.0771 chips full, +6.9861 compressed | The unmodified published decision routine played 16 river subgames with both seats swapped. Compression kept 99.84% of gross EV and 98.71% of the incremental edge. |
+
+For each seat the EV test uses the fixed solved opponent. A second test recomputes an unrestricted best response within that exact tree, then compares the resulting floor to the original floor. Neither one certifies profit against an arbitrary new opponent, every individual hand or a real tournament. The status3Bot study includes a check-call control from the MIT starter. MIT champions, GTO Wizard and PioSOLVER were not benchmark opponents. The [earlier design comparison](research/solver/competition.md) covers those projects and public bot write-ups.
+
+## Realistic range sizes on the river
+
+The [three weighted range templates](scripts/panel.mjs) model big blind versus button, big blind versus cutoff and a three-bet pot. They include partial frequencies, card removal, three opening sizes and at most one raise to all-in. Initial stacks behind are 200, 300 and 125 respectively. These are deliberately broad synthetic inputs. No actual player logs or commercial hand charts were used. They are not posterior ranges inferred from the specific line on a prior street.
+
+The comparison spans **54 distinct boards** drawn in three stages. The final 24 have **154–505 hands per seat** and 2,439,961 compatible hand pairs. Hand pairs are weighted within each board. Each board gets equal weight. Edge is Riffle's mean earnings over both seat assignments minus half the starting pot. Gap is mean best-response gain over both seats. Smaller is safer. All postflop values below are chips per 100-chip starting pot. “Positive” counts boards with a strictly positive paired edge, however small.
+
+### Final 24 boards, 1,000 updates per engine
+
+| Reference | Reference mean gap | Riffle adaptive mean gap | Riffle lower gap | Mean edge vs reference | Positive |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| poker-flopsolve 0.5.0 f32 | 0.004822 | 0.003389 | 16/24 | −0.000334 | 1/24 |
+| poker-flopsolve 0.5.0 f64 | 0.005164 | 0.003389 | 16/24 | −0.000304 | 1/24 |
+| [GTO Lab, NumPy reference](https://github.com/alfredzimmer/gto-lab/tree/1a5b8bc75efbc004779bc3af0e44186a972b4d79/solver) | 0.003988 | 0.003389 | 23/24 | −0.000450 | 0/24 |
+
+Riffle's head-to-head loss against GTO Lab was about 0.00045% of the pot. The [underlying records](research/solver/final.ndjson) label the uninterrupted adaptive baseline as `previous`. Its edge vector is ordered by opponent, first the split-budget experiment, then poker-flopsolve f64, then GTO Lab. The [timing rerun](research/solver/river-budget.ndjson) includes f32 and the same adaptive baseline. All reported peer implementations are single-worker. GTO Lab uses its Python reference implementation. No performance claim is made for its native Rust or browser build.
+
+### Why lower exploitability can still lose head-to-head
+
+The adaptive setting selects the better worst-case policy per seat from two averages of the same trajectory. A fixed opponent may expose a different weakness. Reweighting the very same 1,000 alternating updates toward recent actions reversed the direction of direct EV against poker-flopsolve f32 on most boards. The average gap got worse. Adding another 250 adaptive updates also changed the result.
+
+| Configuration | Sum of median board times | Mean gap | Mean edge vs f32 at 1,000 | Positive |
+| --- | ---: | ---: | ---: | ---: |
+| Riffle adaptive, 1,000 | 2.431 s | 0.003389 | −0.000334 | 1/24 |
+| Riffle recent, 1,000 | 2.364 s | 0.004104 | +0.000094 | 20/24 |
+| Riffle adaptive, 1,250 | 3.016 s | 0.002299 | −0.000007 | 11/24 |
+| poker-flopsolve f32, 1,000 | 3.272 s | 0.004822 | — | — |
+| poker-flopsolve f64, 1,000 | 9.373 s | 0.005164 | −0.000031 | 12/24 |
+
+At 1,250 adaptive iterations the gap was lower than both peer precisions on **24/24 boards**. That is a follow-up using more iterations and similar aggregate elapsed time to f32. There was no enforced time cutoff per board. The timings use one warm-up followed by three rotating timed runs per board with setup, EV and best responses. Extraction and cross-play are excluded. The same shared Linux AMD EPYC 9V74 environment ran Node 24.24.0. Other loads and hardware change timing.
+
+### Two failed attempts to improve the default
+
+- [Initial 12 boards](research/solver/matched.ndjson), seed 973411, 500 iterations. Adaptive had mean gap 0.01135 and mean edges of −0.000423 vs poker-flopsolve f64 and −0.002029 vs GTO Lab. A search over discount and averaging exponents on these boards suggested 1.35 and 5, called balanced. It also worked on a [separate native batch](research/solver/native.md).
+- [Next 18 boards](research/solver/holdout.ndjson), seed 815177, 500 iterations. Balanced had a lower gap than poker-flopsolve f64 on 10 but had a mean gap of **0.02781**, compared with 0.01259 for the peer and 0.01113 for adaptive. A few boards dominated the losses. On 7♦ 2♥ Q♦ 3♣ 3♦ the balanced gap was 0.10774 vs 0.00719 for the peer. This makes it unreliable as a general default.
+- [Final 24 boards](research/solver/final.ndjson), seed 661207. To contain that risk, a second experiment divided the 1,000-iteration budget between two 500-iteration solves and took the safer seat from each. The replay confirmed the better of the two floors per seat. The **split** still lost to one uninterrupted adaptive run on all 24 gaps, averaging 0.009432 versus 0.003389. It also lost all 24 direct matches against each external peer. Choosing better seats could not recover the training rounds lost by restarting. Both experiments remain opt-in. The CLI uses uninterrupted adaptive solving by default.
+
+The [native C++ batch](research/solver/native.md) ran 16 independent spots in 305 ms with four threads versus 939 ms with one. This 3.08× improvement is batch throughput. It does not parallelize one betting tree.
+
+## Wide flops and the remaining speed problem
+
+The [four-board study](research/solver/wide.md) compared 48 full passes per engine, including every legal ordered turn and river for each private deal, with poker-flopsolve f32. The largest spot had 734 × 981 combos and 659,293 legal private pairs. It needed 717 MB for Riffle's training tables alone. Each street used a small betting menu. OOP checked the flop and there were no raises.
+
+- Riffle had the smaller gap and positive direct EV on three of four flops. Its mean gap was 0.46186 vs 0.50608 chips, with +0.00851 paired EV. Across the four runs it needed 245.36 seconds vs 149.04 seconds.
+- On A♥ 8♥ 4♥, changing the opponent's strategy one street at a time attributed −0.01885 chips to the flop, −0.01784 to the turn and +0.00447 to the river. The decomposition depends on substitution order. Improving only river play would miss the largest losses.
+- In a [separate near-time control](research/solver/wide-budget.ndjson) on J♥ 8♥ 5♠, the peer ran 96 iterations in 46.17 seconds while Riffle ran 48 in 44.98. Riffle's paired edge reversed from +0.01276 to **−0.16199 chips**. Riffle's wide traversal still runs in JavaScript with typed arrays. The C++ river batch path cannot speed up its internal branches.
+
+## Reproduce v1
+
+The external GTO Lab code runs separately. Clone the pinned version next to the engine, review it and point Python at its solver. The tests used Python 3.12, NumPy 2.3.5 and SciPy 1.17.0. Native tests require C++17. The [bot adapter](research/solver/native-bot.md) has a separate pinned source check.
+
+```sh
+npm ci
+python3 -m pip install numpy scipy
+git clone https://github.com/alfredzimmer/gto-lab.git ../gto-lab
+git -C ../gto-lab checkout 1a5b8bc75efbc004779bc3af0e44186a972b4d79
+export PYTHONPATH="$PWD/../gto-lab/solver"
+node --import tsx scripts/matched.mjs
+node --import tsx scripts/matched.mjs --holdout
+node --import tsx scripts/matched.mjs --final
+node --import tsx scripts/river-budget.mjs
+npm run study:playbook
+npm run study:native
+npm run study:wide
+python3 scripts/preflop-milp.py --all
+```
+
+Each external river adapter checks ranges, weights, actions, player order and terminal payoffs. Arena replays the policies in both seat assignments. An additional pairwise evaluator in the three-way comparison checks solver values without using the optimized hand sweep. The largest observed EV or gap discrepancy for those three-way runs was below 2 × 10⁻¹³ chips. The data measure expected values on specific trees. Board samples are small and all three panels reuse range templates.
+
+---
+
+# Earlier v0.5 results
 
 Riffle 0.5 has two useful measures of strategy quality. **Paired edge** tells you what the strategy earns against a particular opponent when it plays both seats. **Exploitability** tells you how much a perfect response can extract if it learns your policy. The two often disagree, especially on wide river ranges.
 

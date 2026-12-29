@@ -11,12 +11,36 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
+## New in 1.0
+
+- **[Playbook](playbook.md)** exports a compact strategy and rechecks both EV targets after reading it back. The optional Python optimizer can also establish minimum consecutive mixed group counts.
+- **[Preflop](preflop.md)** solves all 169 classes in a heads-up jam/fold game. Compare fast neural estimates with the solver and compress decisions into short range charts.
+- **[Wide flop](wide.md)** trains with hundreds of combinations, with exact final runout and best-response evaluation.
+- **[Native](native.md)** processes independent river games on multiple cores in C++17. The optional Node subpath requires an explicit build.
+- **[Tracking](opponent.md#rolling-history)** keeps a moving window of completed hands, with a restorable snapshot and a per-report best-response loss budget.
+
+Use JSON commands with a file path or with `-` for standard input. Omitting the file runs the built-in example. The following modes print JSON directly. They are available through Node and the Python wheel.
+
+```sh
+npx riffle-engine --solve --example > spot.json
+npx riffle-engine --solve spot.json
+npx riffle-engine --playbook spot.json
+npx riffle-engine --verify --example > audit.json
+npx riffle-engine --verify audit.json
+npx riffle-engine --chart
+npx riffle-engine --preflop
+npx riffle-engine --track
+npx riffle-engine --wide
+```
+
+`--solve` uses adaptive averaging and returns all action rows indexed by seat range. The low-level `solveRiver` and `solveRiverAuto` keep their standard averaging default. An experimental `averaging: 'balanced'` sets the positive regret exponent to 1.35 and uses fifth-power averaging. It can converge poorly on some boards. Another experiment, `solveRiverEnsemble(spot, totalIterations)`, splits a fixed budget in half and takes the better floor per seat. It performed worse than one uninterrupted solve at the same total update count. To try it with `--solve`, set `ensemble` to true and omit all stopping and averaging settings except iterations. See the [measurements](https://github.com/richrichwang/riffle-engine/blob/v1.0.0/BENCHMARKS.md). Neither experiment changes the default.
+
 ## Try it
 
 Use Node.js 24 or newer. The local package contains the ESM entry point, TypeScript declarations, a CLI and the offline viewer. It has no runtime dependencies. To install a downloaded tarball in a new project, run these commands from the folder containing it.
 
 ```sh
-npm install ./riffle-engine-0.5.0.tgz
+npm install ./riffle-engine-1.0.0.tgz
 npx riffle-engine --arena --html arena.html
 npx riffle-engine --menu --json > sizes-report.json
 npx riffle-engine --sizing --json > bet-report.json
@@ -50,7 +74,7 @@ npm run solver:opponent
 npm run solver:flop
 npm run solver:turn -- --html turn.html
 npm run solver:lab -- --html queens.html
-npm run solver:pack             # creates build/riffle-engine-0.5.0.tgz
+npm run solver:pack             # creates build/riffle-engine-1.0.0.tgz
 npm run solver:test
 npm run solver -- 500           # original text report, fixed iteration budget
 ```
@@ -157,7 +181,7 @@ The [comparison and measurement notes](competition.md) cover public LinkedIn pro
 
 [GTO Wizard’s aggregate reports](https://help.gtowizard.com/aggregate-reports-guide/) make it easy to filter and compare probability-weighted patterns across boards. [PioSOLVER’s tools](https://site.piosolver.com/docs/feature_overview/) let players move between runouts and explore different actions. Those workflows informed Riffle’s card map. Riffle adds a chip estimate for replacing 46 individual decisions with a single rule and shows which exceptions to practice first.
 
-The performance comparison uses the open package `poker-flopsolve@0.5.0`. On the eight river fixtures at 500 iterations, the embedded WebAssembly solver ran faster than both peer modes, with a median 1.45× speedup over f32 and 3.74× over f64. This sample reuses boards from earlier testing. See [measurements and scope](wasm.md) and [the two small three-street audits](flop.md#independent-comparison). Its f64 turn solver had a lower mean exploitability at 100 iterations. Riffle led on mean turn exploitability at 500 iterations on the same eight boards. The next useful checks are equal-time tests on new boards, wider ranges and awkward raise trees. No comparison against commercial solver speed or accuracy was run.
+The performance comparison uses the open package `poker-flopsolve@0.5.0`. On the eight river fixtures at 500 iterations, the embedded WebAssembly solver ran faster than both peer modes, with a median 1.45× speedup over f32 and 3.74× over f64. This sample reuses boards from earlier testing. See [measurements and scope](wasm.md) and [the two small three-street audits](flop.md#independent-comparison). Its f64 turn solver had a lower mean exploitability at 100 iterations. Riffle led on mean turn exploitability at 500 iterations on the same eight boards. The v1 study above tests new boards, wider weighted ranges and a near-time flop comparison. No comparison against commercial solver speed or accuracy was run.
 
 Scope is two seats, postflop play, no rake and discrete bet sizes. Preflop, multiway games and continuous sizing are outside this engine. Flop and turn solves have explicit memory limits. Opponent adaptation and full-range compression currently apply to river trees.
 

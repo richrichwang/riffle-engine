@@ -18,7 +18,7 @@ The K♠ 7♥ 7♦ 4♣ 2♠ example starts with 100 chips in the pot, 200 behin
 | Fewest pure groups |                             2 |                    41.6084 |                     19.8785 |
 | Protected mix      |                             7 |                    41.9381 |                     41.9224 |
 
-One pure group achieves at most 36.4637 chips. The second clears the 41.6081 target by only 0.0002 chips. Its deterministic choices are easy to exploit. The seven-group plan keeps 99.78% of the original EV and 99.75% of the original best-response floor. The **Protected mix** view is the default. Changing the range, board, sizes or convergence budget can change the result.
+One pure group achieves at most 36.4637 chips. The second clears the 41.6081 target by only 0.0002 chips. Its deterministic choices are easy to exploit. The seven-group plan keeps 99.78% of the original EV and 99.75% of the original best-response floor. The default [Playbook view](playbook.md) also tries merging nonadjacent groups, rounds only when safe and exports the result as a standalone policy. Choose **Protected mix** to see the original seven groups. Changing the range, board, sizes or convergence budget can change the result.
 
 ```js
 import { cardId, runCompression, compressedAction, compressedMix } from '@riffle/engine';

@@ -360,8 +360,9 @@ export type StopCriteria = {
 
 export type SolveOptions = Partial<StopCriteria> & {
   /** Weight by own reach and t^2 (standard), t^3 (cubic), or t^5 (recent).
+   * Balanced uses t^5 with a 1.35 positive regret exponent.
    * Adaptive compares t^2 and t^5 against a best response separately for each seat. */
-  averaging?: 'standard' | 'adaptive' | 'cubic' | 'recent';
+  averaging?: 'balanced' | 'standard' | 'adaptive' | 'cubic' | 'recent';
   /** Adaptive only. Permit this many extra chips of worst-case loss per seat
    * to prefer the more recent policy at the same training checkpoint. Default 0. */
   recencyBudget?: number;
@@ -369,7 +370,7 @@ export type SolveOptions = Partial<StopCriteria> & {
 
 export function riverSchedule(options: SolveOptions = {}) {
   const { averaging = 'standard', recencyBudget = 0 } = options;
-  if (!['standard', 'adaptive', 'cubic', 'recent'].includes(averaging))
+  if (!['standard', 'adaptive', 'cubic', 'recent', 'balanced'].includes(averaging))
     throw new RangeError('Unknown averaging mode');
   const adaptive = averaging === 'adaptive';
   if (!Number.isFinite(recencyBudget) || recencyBudget < 0 || (!adaptive && recencyBudget !== 0))
@@ -377,7 +378,9 @@ export function riverSchedule(options: SolveOptions = {}) {
   return {
     adaptive,
     recencyBudget,
-    exponent: averaging === 'recent' ? 5 : averaging === 'cubic' ? 3 : 2,
+    alpha: averaging === 'balanced' ? 1.35 : 1.5,
+    exponent:
+      averaging === 'balanced' || averaging === 'recent' ? 5 : averaging === 'cubic' ? 3 : 2,
   };
 }
 
@@ -389,7 +392,7 @@ export function solveRiver(
 ): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options ?? {};
-  const { adaptive, recencyBudget, exponent } = riverSchedule(options);
+  const { adaptive, recencyBudget, exponent, alpha } = riverSchedule(options);
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -556,8 +559,8 @@ export function solveRiver(
     recentDiscount = adaptive ? Math.pow(t / (t + 1), 5) : 0;
     walk(root, 0, weights[0], weights[1], values, 0, 'train');
     walk(root, 1, weights[1], weights[0], values, 0, 'train');
-    // Discounted CFR (Brown and Sandholm 2019) with alpha 1.5, beta 0, configurable gamma.
-    const power = Math.pow(t, 1.5);
+    // Discounted CFR (Brown and Sandholm 2019) with configurable alpha, beta 0, configurable gamma.
+    const power = Math.pow(t, alpha);
     const positiveDiscount = power / (power + 1);
     for (const { regrets } of policies) {
       for (let i = 0; i < regrets.length; i++) {

@@ -1,0 +1,49 @@
+# Riffle for Python
+
+Install Python 3.10 or later and Node.js 24 or later. The wheel bundles the same JavaScript and WebAssembly as the release CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
+
+```sh
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle_engine-1.0.0-py3-none-any.whl
+```
+
+```python
+import json
+from pathlib import Path
+import riffle_engine as riffle
+
+spot = riffle.example("playbook")
+spot.update(seat=0, retain=0.99)
+plan = riffle.compress(spot)
+print(plan["ruleCount"], plan["certificate"])
+path = Path("river-book.json")
+path.write_text(json.dumps(plan["book"], separators=(",", ":")))
+print(riffle.verify(spot, json.loads(path.read_text())))
+print(riffle.solve_river(spot)["floorEV"])
+print(riffle.solve_preflop(10)["jamFrequency"])
+print(riffle.run("chart", {"stackBB": 10, "maxLossBB": 0.005})["jam"])
+```
+
+`run(mode, config=None, timeout=None)` sends one JSON request over stdin to a local Node subprocess. If config is omitted the bundled example runs. Use `example(mode)` to inspect input fields. Available user modes are `solve`, `playbook`, `verify`, `compress`, `preflop`, `chart`, `track`, `wide`, `river`, `turn`, `flop`, `arena`, `sizing`, `menu` and `opponent`. A full wide solve may take minutes. The first eight are described in the [engine guide](../research/solver/README.md). The subprocess runs offline. Keep tracker snapshots private.
+
+## Minimum protected river rules
+
+Install SciPy 1.11 or later to enable this optional feature. The optimization uses the same adaptive strategy as the portable plan. It can run for minutes on a single river and needs substantial memory on larger ranges.
+
+```sh
+python -m pip install 'scipy>=1.11'
+```
+
+```python
+import riffle_engine as riffle
+
+spot = riffle.example()
+answer = riffle.minimum_rules(spot, time_limit=180)
+print(answer["lowerBound"], answer["ruleCount"], answer["minimumProven"])
+print(answer["certificate"])
+```
+
+A proof refers to contiguous river hand groups in showdown order with one common mixed plan throughout the tree. See [the formulation](../research/solver/playbook.md). HiGHS uses floating-point feasibility tolerances. The Python caller exports the plan and the Node engine performs a new best-response evaluation on the serialized result. If no feasible candidate is available or that replay fails, the SDK raises an error. A timeout can produce a verified feasible strategy with an unresolved minimum. The model refuses more than two million private-pair × decision entries before building the sparse program. Use `compress` for larger games.
+
+## Rebuild from source
+
+From the repository root run `npm ci`, `npm run build`, `npm run python:pack`, then `npm run test:python` in a POSIX shell. The wheel is written to `build/`. Optional optimizer tests require SciPy. Each invocation starts a subprocess, so use the JavaScript API for repeated operations on a single live tree.

@@ -1,0 +1,314 @@
+{
+  "book": {
+    "format": "riffle-1",
+    "seat": 0,
+    "board": [
+      "Ks",
+      "7h",
+      "7d",
+      "4c",
+      "2s"
+    ],
+    "denominator": 0,
+    "pot": 100,
+    "stack": 200,
+    "decisions": [
+      {
+        "line": [],
+        "actions": [
+          "check",
+          "bet 50",
+          "bet 100"
+        ]
+      },
+      {
+        "line": [
+          "check",
+          "bet 50"
+        ],
+        "actions": [
+          "fold",
+          "call",
+          "raise to 200"
+        ]
+      },
+      {
+        "line": [
+          "check",
+          "bet 100"
+        ],
+        "actions": [
+          "fold",
+          "call",
+          "raise to 200"
+        ]
+      },
+      {
+        "line": [
+          "bet 50",
+          "raise to 200"
+        ],
+        "actions": [
+          "fold",
+          "call"
+        ]
+      },
+      {
+        "line": [
+          "bet 100",
+          "raise to 200"
+        ],
+        "actions": [
+          "fold",
+          "call"
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "hands": [
+          "Ts9s",
+          "Th9h",
+          "Td9d",
+          "Tc9c",
+          "JsTs",
+          "JhTh",
+          "JdTd",
+          "JcTc",
+          "QsJs",
+          "QhJh",
+          "QdJd",
+          "QcJc",
+          "9h9s",
+          "9d9s",
+          "9c9s",
+          "9d9h",
+          "9c9h",
+          "9c9d"
+        ],
+        "rows": [
+          [
+            0.6572690217390503,
+            4.506054094669902e-14,
+            0.3427309782609045
+          ],
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            1.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "hands": [
+          "ThTs",
+          "TdTs",
+          "TcTs",
+          "TdTh",
+          "TcTh",
+          "TcTd",
+          "JhJs",
+          "JdJs",
+          "JcJs",
+          "JdJh",
+          "JcJh",
+          "JcJd",
+          "QhQs",
+          "QdQs",
+          "QcQs",
+          "QdQh",
+          "QcQh",
+          "QcQd",
+          "KhJs",
+          "KdJs",
+          "KcJs",
+          "KhJh",
+          "KdJh",
+          "KcJh",
+          "KhJd",
+          "KdJd",
+          "KcJd",
+          "KhJc",
+          "KdJc"
+        ],
+        "rows": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.6847826086954515,
+            0.3152173913045269,
+            2.1609208675309966e-14
+          ],
+          [
+            0.9999999999999514,
+            0.0,
+            4.8522479138109305e-14
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0.5,
+            0.5
+          ]
+        ]
+      },
+      {
+        "hands": [
+          "KcJc",
+          "KhQs",
+          "KdQs",
+          "KcQs",
+          "KhQh",
+          "KdQh",
+          "KcQh",
+          "KhQd",
+          "KdQd",
+          "KcQd",
+          "KhQc",
+          "KdQc",
+          "KcQc",
+          "AsKh",
+          "AhKh",
+          "AdKh",
+          "AcKh",
+          "AsKd",
+          "AhKd",
+          "AdKd",
+          "AcKd",
+          "AsKc",
+          "AhKc",
+          "AdKc",
+          "AcKc"
+        ],
+        "rows": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0.5,
+            0.5
+          ]
+        ]
+      },
+      {
+        "hands": [
+          "AhAs",
+          "AdAs",
+          "AcAs",
+          "AdAh",
+          "AcAh",
+          "AcAd"
+        ],
+        "rows": [
+          [
+            0.005434782608730759,
+            0.0,
+            0.9945652173912692
+          ],
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0.4594717668488404,
+            0.5405282331511596
+          ]
+        ]
+      },
+      {
+        "hands": [
+          "7s6s",
+          "7c6c",
+          "As7s",
+          "Ac7c",
+          "KdKh",
+          "KcKh",
+          "KcKd"
+        ],
+        "rows": [
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.3333333333333333,
+            0.3333333333333333,
+            0.3333333333333333
+          ],
+          [
+            0.3333333333333333,
+            0.3333333333333333,
+            0.3333333333333333
+          ],
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ]
+      }
+    ]
+  },
+  "certificate": {
+    "baseEV": 42.02843013534696,
+    "originalFloorEV": 42.02798888237604,
+    "targetEV": 41.60814583399349,
+    "targetFloorEV": 41.60770899355228,
+    "ev": 41.73141438521699,
+    "floorEV": 41.62115135584975,
+    "retain": 0.99,
+    "pass": true
+  },
+  "ruleCount": 5,
+  "lowerBound": 5,
+  "minimumProven": true,
+  "status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)"
+}

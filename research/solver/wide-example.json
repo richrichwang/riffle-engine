@@ -1,0 +1,16 @@
+{
+  "board": "Jh 8h 5s",
+  "pot": 100,
+  "stack": 350,
+  "oop": "22-TT,JJ:25%,A2s-AJs,AQs:50%,K5s-KQs,Q7s-QJs,J7s-JTs,T7s-T9s,97s,98s,86s,87s,75s,76s,65s,54s,ATo-AQo,KTo-KQo,QTo-QJo,JTo",
+  "ip": "55+,A2s+,K8s+,Q9s+,J9s+,T9s,98s,87s,76s,65s,ATo+,KTo+,QTo+,JTo",
+  "betSizes": [[], [0.5]],
+  "raiseSizes": [],
+  "maxRaises": 0,
+  "turn": { "betSizes": [[0.75], [0.75]], "raiseSizes": [], "maxRaises": 0 },
+  "river": { "betSizes": [[1], [1]], "raiseSizes": [], "maxRaises": 0 },
+  "iterations": 48,
+  "samples": 48,
+  "seed": 1947,
+  "line": ["check"]
+}

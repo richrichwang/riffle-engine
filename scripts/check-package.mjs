@@ -43,6 +43,32 @@ try {
     if (mode === 'opponent') assert.equal(result.config.history, undefined);
     console.log(mode, result.iterations, result.exploitability);
   }
+  for (const mode of ['preflop', 'chart', 'playbook', 'verify', 'solve', 'wide', 'track']) {
+    const input = JSON.parse(node(cli, '--' + mode, '--example'));
+    if (mode === 'wide') Object.assign(input, { iterations: 1, samples: 1 });
+    writeFileSync(join(tmp, mode + '.json'), JSON.stringify(input));
+    const data = JSON.parse(node(cli, '--' + mode, mode + '.json', '--json'));
+    if (mode === 'verify') assert.ok(data.pass);
+    else assert.ok(Number.isFinite(data.exploitability));
+    if (mode === 'playbook') assert.ok(data.certificate.pass);
+    if (mode === 'wide') assert.equal(data.selected.player, 1);
+    console.log(mode, 'ok');
+  }
+  writeFileSync(
+    join(tmp, 'native.mjs'),
+    `
+   import {buildNative,solveRiverBatchNative} from '@riffle/engine/native';
+   import {toSpot,solveConfig} from '@riffle/engine';
+   import spot from '@riffle/engine/compress-example.json' with {type:'json'};
+   import assert from 'node:assert/strict';
+   const binary=buildNative('./batch');
+   const [a,b]=solveRiverBatchNative([toSpot(spot),toSpot(spot)],spot.iterations,{binary,threads:2,averaging:'adaptive',targetExploitability:spot.targetExploitability});
+   assert.deepEqual(a.ev,b.ev);assert.deepEqual(a.ev,solveConfig(spot).ev);
+   console.log('Native consumer parity passed');
+  `,
+  );
+  if (process.platform !== 'win32' && process.env.RIFFLE_SKIP_NATIVE !== '1')
+    console.log(node('native.mjs'));
   node(cli, '--arena', '--html', 'offline.html');
   const html = readFileSync(join(tmp, 'offline.html'), 'utf8');
   assert.ok(html.includes('tabArena') && !html.includes('<!--RIFFLE_INPUT-->'));

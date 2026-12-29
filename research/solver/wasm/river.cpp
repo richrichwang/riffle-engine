@@ -1,7 +1,13 @@
 // Freestanding wasm32 DCFR. The host validates cards, constructs the betting tree,
 // and allocates a private linear memory for this solve. Nothing crosses the JS
 // boundary during a traversal. Player vectors are in stable showdown order.
+#ifdef RIFFLE_NATIVE
+#include "../nativeSimd.hpp"
+#define RIFFLE_LOCAL thread_local
+#else
 #include <wasm_simd128.h>
+#define RIFFLE_LOCAL
+#endif
 
 using U32 = unsigned;
 using U16 = unsigned short;
@@ -24,15 +30,17 @@ struct Node {
   U32 reserved;
   F amount;
 };
+#ifndef RIFFLE_NATIVE
 static_assert(sizeof(Node) == 40 && sizeof(Combo) == 12);
-static Seat seats[2];
-static Node* root;
-static F* scratch;
-static U32 width;
-static F deals, averageDiscount, recentDiscount, lastPositive = 1.0;
-
 extern "C" unsigned char __heap_base;
 extern "C" U32 base() { return (U32)&__heap_base; }
+#endif
+static RIFFLE_LOCAL Seat seats[2];
+static RIFFLE_LOCAL Node* root;
+static RIFFLE_LOCAL F* scratch;
+static RIFFLE_LOCAL U32 width;
+static RIFFLE_LOCAL F deals, averageDiscount, recentDiscount, lastPositive = 1.0;
+
 extern "C" void seat(U32 u, U32 n, F* w, Combo* data) { seats[u] = {n, (n + 1) & ~1u, w, data}; }
 
 // Preserve original range order for every scalar reduction in the TS reference.

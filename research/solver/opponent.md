@@ -83,3 +83,24 @@ JSON observations use the same field names and numeric sizes. `position` is `ip`
 - `safety` measures a separate quantity. Each floor is hero's expected chips per **starting river deal** against a perfect response, including all hands and all actions in the configured tree. It can be negative. `exploitability` remains the initial two-seat solver gap.
 - `riskBudget` caps the deterioration in this floor from the original policy, by default 1% of the starting pot. The guarded policy chooses the greatest feasible mixture of the full response and the baseline, to 24 bisection steps. This is equivalent to choosing one entire plan with probability `adaptationWeight`. The exported later action mixes condition on earlier hero actions. Use those continuations to reproduce the bound. The floor applies to the specified ranges and betting menu, with no per-hand guarantee.
 - The model pools different board textures, player populations faced by the opponent, stacks and prior streets inside a context. Use relevant samples and test on held-out hands. The chip figures are estimates under a particular model. They do not predict realized winnings.
+
+## Rolling history
+
+Use `createTracker(solution, options, snapshot?)` to refresh the river model after each batch of completed hands. The solved game stays in memory. The tracker recomputes the observed frequencies, uncertainty gates, response and best-response guard from the retained window on each report. It never attaches to a table or takes an action.
+
+```js
+import { createTracker, solveConfig } from '@riffle/engine';
+import demo from '@riffle/engine/track-example.json' with { type: 'json' };
+
+const game = solveConfig(demo);
+const tracker = createTracker(game, demo);
+tracker.append(demo.batches[0]);
+const saved = JSON.stringify(tracker.snapshot());
+const next = createTracker(game, demo, JSON.parse(saved));
+next.append(demo.batches[1]);
+console.table(next.report().safety);
+```
+
+In the synthetic example, 19 folds in 20 observations become one fold in the next 20. The window contains 20 hands. The unrestricted counterstrategy in the first period has a best-response floor of about −65 chips. The guard caps the reduction from 42.028 to 41.028 chips by using the response about 1.18% of the time. In the second period its weight changes to about 4.10%. These are model outputs. They do not establish a win rate against real people.
+
+`--track` accepts the same spot, a `windowHands` value (default 200), a chronological `batches` array and an optional earlier `snapshot`. It returns checkpoints and a new snapshot. The alias and window must match on restore. Each batch may contain CSV text, completed hands or action records in the existing history format. Send all records for a hand together. The first observation per position, facing action, size band and hand wins. The window counts distinct river hand IDs for that alias, irrespective of position. Duplicate IDs still in the window are ignored. An evicted ID can enter again, so feed only new data after a restart. The snapshot contains the alias, hand IDs and retained river actions. Keep it private. Card data, payoffs and other players' histories are excluded.

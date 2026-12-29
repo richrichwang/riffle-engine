@@ -1,12 +1,25 @@
 import { build } from 'vite';
 import { fileURLToPath } from 'node:url';
-import { copyFile, writeFile, readFile } from 'node:fs/promises';
+import { copyFile, writeFile, readFile, mkdir } from 'node:fs/promises';
 
 const root = new URL('../../build/river/', import.meta.url);
 const folder = 'research/solver/';
 const entry = './' + folder + 'index';
-const extras = ['menu', 'sizing', 'arena'];
+const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'track'];
 const notes = [
+  'playbook.md',
+  'playbook-study.ndjson',
+  'native.md',
+  'native-results.ndjson',
+  'native-bot.md',
+  'native-bot.ndjson',
+  'preflop.md',
+  'preflop-lp.ndjson',
+  'preflop-study.ndjson',
+  'wide.md',
+  'wide-study.ndjson',
+  'wide-budget.ndjson',
+
   'turn-study.md',
   'turn-study.ndjson',
   'river-study.md',
@@ -25,14 +38,15 @@ const notes = [
 ];
 const manifest = {
   name: '@riffle/engine',
-  version: '0.5.0',
+  version: '1.0.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,
   description:
-    'Heads-up postflop engine with WebAssembly river solves, opponent models and policy compression',
+    'Heads-up Hold’em analysis with jam/fold, multi-street solving and replay-tested strategy compression',
   type: 'module',
   exports: {
+    './native': { types: './' + folder + 'native.d.ts', import: './' + folder + 'native.js' },
     '.': { types: entry + '.d.ts', import: entry + '.js' },
     ...Object.fromEntries(
       extras.map((m) => ['./' + m + '-example.json', './' + folder + m + '-example.json']),
@@ -48,8 +62,12 @@ const manifest = {
     'shared/analyzer.*',
     'benchmark.md',
     folder + '*.js',
+    folder + 'native.cpp',
+    folder + 'nativeSimd.hpp',
+    folder + 'wasm/river.cpp',
     folder + '*.d.ts',
     folder + 'example.json',
+    folder + 'minimum.json',
     'river-v2.md',
     'opponent.md',
     'wasm.md',
@@ -65,6 +83,7 @@ for (const file of [
   ...notes,
   ...extras.map((m) => m + '-example.json'),
   'example.json',
+  'minimum.json',
   'turn-example.json',
   'flop-example.json',
   'opponent-example.json',
@@ -82,6 +101,9 @@ for (const file of [
     new URL(file.endsWith('.json') ? folder + file : file, root),
   );
 }
+await mkdir(new URL(folder + 'wasm/', root), { recursive: true });
+for (const f of ['native.cpp', 'nativeSimd.hpp', 'wasm/river.cpp'])
+  await copyFile(new URL(f, import.meta.url), new URL(folder + f, root));
 await copyFile(new URL('../../LICENSE', import.meta.url), new URL('LICENSE', root));
 await writeFile(new URL('package.json', root), JSON.stringify(manifest, null, 2) + '\n');
 

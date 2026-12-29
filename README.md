@@ -1,23 +1,48 @@
-# Riffle Engine
+# Riffle Engine 1.0
 
-**A heads-up Hold’em solver for measuring what a simpler strategy costs.**
+**Turn a heads-up Hold’em strategy into a smaller playbook and measure exactly what it costs in the game you solved.** Run everything offline from JavaScript, TypeScript, Python or the command line.
 
-Solve a postflop spot, test a response against another policy, or search for a smaller bet menu under an EV budget. Riffle runs locally. The Node.js package includes TypeScript declarations, a command line interface and a C++ WebAssembly river kernel, with zero runtime dependencies.
+[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle-engine-1.0.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle_engine-1.0.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.0.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
 
-[Download the engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/main/downloads/riffle-engine-0.5.0.tgz) · [Download the offline viewer](https://github.com/richrichwang/riffle-engine/raw/refs/heads/main/downloads/Riffle-Arena.html) · [API and examples](research/solver/README.md) · [Benchmark results](BENCHMARKS.md)
+## Why compress a solution?
 
-## Run a first solve
+On K♠ 7♥ 7♦ 4♣ 2♠, two groups cover 85 starting hands and keep 99% of the original EV against the solved opponent. If the opponent learns the strategy, the guaranteed return drops from 42.03 to 19.88 chips. Riffle checks that second number as well. The portable playbook uses six groups and keeps 41.83 chips against a best response. The optional [exact optimizer](python/README.md) proves **five** consecutive mixed groups suffice and four cannot meet both targets in this example.
 
-Install the prebuilt archive in a Node.js 24 project. The archive comes directly from this repository. No registry account or C++ compiler is required.
+[![Offline example with six mixed-strategy groups and their measured EV](docs/playbook.png)](research/solver/playbook.md)
+
+## Try it in Node
+
+Use Node.js 24 or later. The prebuilt archive needs no compiler and has no runtime package dependencies.
 
 ```sh
-npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/main/downloads/riffle-engine-0.5.0.tgz
-npx riffle-engine --arena --html arena.html
+npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle-engine-1.0.0.tgz
+npx riffle-engine --compress --html rules.html
+npx riffle-engine --playbook --example > spot.json
+npx riffle-engine --playbook spot.json > strategy.json
 ```
 
-Open `arena.html` to compare three strategies on the same 5,926 legal deals. Swap the strategies between seats, inspect the worst-case EV of each seat and see which hands share a plan. For a no-install demo, save the [prebuilt HTML](downloads/Riffle-Arena.html) and open it in a desktop browser. The viewer works without a server.
+Open `rules.html` and choose **Save playbook**. To compare policies in both seats, use the Arena tab or download [Riffle-Arena.html](downloads/Riffle-Arena.html). Both viewers are standalone files. The engine also works without a viewer.
 
-### Use the headless API
+## Try it in Python
+
+The wheel includes the engine, and calls a local Node 24+ runtime. Python 3.10+ works without npm. SciPy is optional for exact compression.
+
+```sh
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle_engine-1.0.0-py3-none-any.whl
+```
+
+```python
+import riffle_engine as riffle
+
+spot = riffle.example("playbook")
+result = riffle.compress(spot)
+print(result["ruleCount"], result["bytes"])
+print(riffle.verify(spot, result["book"]))
+```
+
+See [Python examples and the exact optimizer](python/README.md).
+
+## Use the JavaScript API
 
 Save as `solve.mjs` and run `node solve.mjs`.
 
@@ -54,6 +79,11 @@ npx riffle-engine --menu spot.json --html menu.html
 
 | Question | CLI option | Method |
 | --- | --- | --- |
+| How much of my river strategy can I safely simplify? | `--playbook`, `--verify` | [Export and replay compact policies](research/solver/playbook.md) |
+| What should I jam or call preflop? | `--preflop`, `--chart` | [Jam/fold equilibrium, neural estimate and compact charts](research/solver/preflop.md) |
+| Can I solve hundreds of starting hands from the flop? | `--wide` | [Full or sampled training, all-runout evaluation](research/solver/wide.md) |
+| How do I update a model after new hands? | `--track` | [Rolling history and risk limits](research/solver/opponent.md#rolling-history) |
+| How do I get every river policy row? | `--solve` | [JSON output and solver settings](research/solver/README.md) |
 | What changes on different turn and river cards? | `--flop` | [Three-street solution](research/solver/flop.md) with suit symmetry |
 | Can I turn a river map into a practice drill? | `--turn` | [Runout rules and exceptions](research/solver/README.md#learn-a-river-rule) |
 | When does a change in range flip a decision? | No flag | [River sensitivity](research/solver/README.md) |
@@ -63,15 +93,20 @@ npx riffle-engine --menu spot.json --html menu.html
 | What if the opponent bets a different amount? | `--sizing` | [Add the wager and reprice the response](research/solver/offTree.md) |
 | What happens if someone learns my strategy? | `--arena` | [Paired EV and best-response evaluation](research/solver/arena.md) |
 
-Opponent examples are synthetic. A report generated from your own history includes the supplied records in the local HTML. Keep that report private. JSON report exports omit raw history.
+Opponent examples are synthetic. A report generated from your own history includes the supplied records in the local HTML. Keep that report private. Opponent reports omit raw history. Tracker snapshots retain hand IDs and actions. Keep them private as well.
 
 ## What the benchmarks showed
 
-On 32 river boards, adaptive averaging had lower exploitability on 29 but positive head-to-head EV on just 10 against poker-flopsolve 0.5.0 f64. The discrepancy was strongest for wide ranges. Version 0.5 adds explicit controls for the tradeoff, a separate validation set and a linear-programming reference. See [the study](BENCHMARKS.md) for the losses as well as the improvements.
+- On [12 wide river games](research/solver/playbook.md), the exported strategies represented 7,622 hand instances with 359 plans. All 24 seats retained at least 99% of their original EV and best-response floor. The combined JSON was 23.8× smaller.
+- On [24 new river boards](BENCHMARKS.md), the default CLI solver had lower mean exploitability than poker-flopsolve and GTO Lab's NumPy reference. It earned slightly less head-to-head against both.
+- On [four wide flops](research/solver/wide.md), Riffle earned more in three at equal iteration counts. It ran slower on every board and lost the separate near-time control.
+- [Four native C++ threads](research/solver/native.md) processed independent river solves 3.08× as fast as one native thread. The Node package includes the source and exposes `@riffle/engine/native` for explicit compilation with C++17.
+
+Read [the full results, losses and reproduction steps](BENCHMARKS.md). The fixtures use weighted synthetic ranges. No commercial solver or MIT champion was a measured opponent.
 
 ## Build and verify
 
-Use Node.js 24.24 or newer for the benchmark scripts. From a fresh checkout, run the following commands.
+Use Node.js 24.24 or newer for the benchmark scripts. The package checks include optional C++17 compilation on Linux and macOS. Set RIFFLE_SKIP_NATIVE=1 to skip that part. Use Python 3.10+ for wheel testing. From a fresh checkout run the following commands.
 
 ```sh
 npm ci
@@ -79,11 +114,15 @@ npm run typecheck
 npm test
 npm run solver:pack
 npm run test:package
+npm run python:pack
+npm run test:python
 npm run study:report
 ```
 
-The WebAssembly bytes are checked in. [Kernel rebuild instructions](research/solver/wasm.md) include the compiler version and a byte-for-byte check. The benchmark peer is a development dependency. Only the optional LP audit needs Python. [Checksums](downloads/SHA256SUMS) cover both prebuilt files.
+The WebAssembly bytes are checked in. [Kernel rebuild instructions](research/solver/wasm.md) include the compiler version and a byte-for-byte check. The benchmark peer is a development dependency. See the release [checksums](downloads/SHA256SUMS) for both packages and both viewers.
 
 ## Scope
 
-Riffle models two players, equal effective stacks, no rake and finite betting menus. It assumes you provide the starting ranges. Flop and turn solves have memory limits. The examples emphasize small, reproducible trees. A small average gap can hide inaccurate choices on rare lines. Bet-menu, off-tree, opponent and Arena experiments currently use the river. See [usage permission](LICENSE).
+Riffle models two players, equal effective stacks, no rake and finite betting menus. The preflop game is jam/fold only. The neural model estimates that game at 2–20 BB. Postflop games start from user-supplied ranges. The wide flop mode has a 1 GiB training-table guard and requires additional working memory. Adaptation uses completed river histories. No online table integration is included. A best-response floor applies to one configured game. A small range-wide loss can hide large losses on individual hands.
+
+The [usage permission](LICENSE) allows downloading and running the engine. Redistribution and commercial resale require separate permission.

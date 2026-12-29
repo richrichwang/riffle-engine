@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { cardName } from '../../shared/analyzer.js';
+import { cardName, cardId } from '../../shared/analyzer.js';
 import { chooseMenu } from './menuChoice.js';
 import type { StudyReport, StudyRequest } from './study.js';
 import RiverWorker from './worker?worker&inline';
@@ -105,7 +105,8 @@ export function installStudy(
     busy = false;
   let active = 0,
     group = 0,
-    protectedMode = true;
+    protectedMode = true,
+    portableMode = true;
   let selectedHand = '';
   const extra = () => mode as Extra;
   function show(m: Mode, incoming?: StudyRequest['config']) {
@@ -608,6 +609,7 @@ export function installStudy(
       };
     $('aRules').onclick = () => {
       protectedMode = i !== 1;
+      portableMode = false;
       selectedHand = '';
       show('compress', { ...r.config, seat: 0 });
     };
@@ -629,15 +631,29 @@ export function installStudy(
     onChoice('xSeat', (i) => solve({ ...r.config, seat: i as 0 | 1 }));
     onChoice('xTarget', (i) => solve({ ...r.config, retain: targets[i] }));
     const protectedPlan = r.protectedPlan;
-    const comp = protectedMode ? protectedPlan : r;
+    const { book, certificate, bytes, originalBytes } = r.portable;
+    const compact = {
+      ...certificate,
+      ruleCount: book.rules.length,
+      rules: book.rules.map((rule) => ({
+        hands: rule.hands.map((h) => [cardId(h.slice(0, 2)), cardId(h.slice(2))]),
+        plan: book.decisions.map((d, i) => ({
+          ...d,
+          mix: rule.rows[i].map((v) => v / (book.denominator || 1)),
+        })),
+      })),
+    };
+    const comp = portableMode ? compact : protectedMode ? protectedPlan : r;
     const count = comp.ruleCount;
     const allHands = comp.rules.flatMap((g) => g.hands.map(cards));
     const located = comp.rules.findIndex((g) => g.hands.some((h) => cards(h) === selectedHand));
     if (located >= 0) group = located;
     else if (group >= count) group = 0;
     const controls =
-      '<div class="xControls"><button id="xGuard" aria-pressed="' +
-      protectedMode +
+      '<div class="xControls"><button id="xPortable" aria-pressed="' +
+      portableMode +
+      '">Playbook</button><button id="xGuard" aria-pressed="' +
+      (protectedMode && !portableMode) +
       '">Protected mix</button><button id="xPure" aria-pressed="' +
       !protectedMode +
       '">Fewest groups</button></div>';
@@ -646,9 +662,11 @@ export function installStudy(
       r.baseEV > 1e-9
         ? ((100 * comp.ev) / r.baseEV).toFixed(2) + '% of solver EV'
         : 'Target ' + fmt(r.targetEV) + ' chips';
-    const desc = protectedMode
-      ? 'Splits similar hands until both EV tests pass. Smaller mixed plans may exist.'
-      : 'Minimum contiguous groups for a fixed opponent and one pure plan per group.';
+    const desc = portableMode
+      ? 'Hands with similar plans can share a group, even when they differ in strength. Both EV checks use the exported frequencies.'
+      : protectedMode
+        ? 'Splits similar hands until both EV tests pass. Smaller mixed plans may exist.'
+        : 'Minimum contiguous groups for a fixed opponent and one pure plan per group.';
     const schedule = comp.rules[group].plan
       .map((step) => {
         const s = 'mix' in step ? mix(step.actions, step.mix) : title(step.action);
@@ -681,10 +699,21 @@ export function installStudy(
           r.originalFloorEV > 0 ? comp.floorEV / r.originalFloorEV : 0,
         ) +
         '</div>' +
+        (portableMode
+          ? '<div class="panel"><div class="row"><div><h2>' +
+            (originalBytes / bytes).toFixed(1) +
+            '× smaller JSON</h2><p>' +
+            originalBytes.toLocaleString('en-US') +
+            ' → ' +
+            bytes.toLocaleString('en-US') +
+            ' bytes · ' +
+            (book.denominator ? 'Weights in units of 1/' + book.denominator : 'Full precision') +
+            ' · Both EV checks passed</p></div><button id="xBook" class="main">Save playbook</button></div></div>'
+          : '') +
         '<div class="panel"><div class="row"><h2>Find your hand</h2>' +
         chooser(
           'xFind',
-          'Weakest to strongest',
+          portableMode ? 'By playbook group' : 'Weakest to strongest',
           ['Select a hand', ...allHands],
           allHands.indexOf(selectedHand) + 1,
         ) +
@@ -721,12 +750,12 @@ export function installStudy(
         (protectedMode
           ? 'The shortest pure plan uses ' +
             r.ruleCount +
-            ' groups. Its EV falls to ' +
+            ' groups. Its EV is ' +
             fmt(r.floorEV) +
-            ' chips if the opponent plays a perfect response. The protected plan keeps some hands mixed.'
+            ' chips if the opponent plays a perfect response. Protected plans allow mixed actions.'
           : 'A perfect response knows your strategy but cannot see your cards. Switch to Protected mix for a plan that also defends against that response.') +
         '</p></div>' +
-        '<details><summary>How Riffle counts groups</summary><p>Each group is a consecutive set of hands in showdown order, breaking ties by card ID. One plan describes what to do for every relevant betting sequence. The pure plan searches all such partitions. Best EV against the original opponent for each tested group count is shown below.</p>' +
+        '<details><summary>How Riffle counts groups</summary><p>Pure and protected groups are consecutive in showdown order, breaking ties by card ID. Playbooks also try merging groups with similar actions and rounding the frequencies. The merge search can miss smaller plans. One plan describes what to do for every relevant betting sequence. The pure plan searches all such partitions. Best EV against the original opponent for each tested group count is shown below.</p>' +
         r.frontier.map((x) => row(x.count + ' groups', fmt(x.ev) + ' chips')).join('') +
         '<p>Both comparisons use the entire starting range. A group’s individual hands can lose more than the chosen limit. Displayed percentages are rounded. Export JSON for exact frequencies.</p></details>',
     );
@@ -734,12 +763,30 @@ export function installStudy(
       selectedHand = allHands[i - 1] ?? '';
       compression(r);
     });
+    $('xPortable').onclick = () => {
+      group = 0;
+      portableMode = true;
+      protectedMode = true;
+      compression(r);
+    };
+    if (portableMode)
+      $('xBook').onclick = () => {
+        const link = document.createElement('a');
+        link.download = 'riffle-playbook.json';
+        link.href = URL.createObjectURL(
+          new Blob([JSON.stringify(book)], { type: 'application/json' }),
+        );
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      };
     $('xGuard').onclick = () => {
+      portableMode = false;
       group = 0;
       protectedMode = true;
       compression(r);
     };
     $('xPure').onclick = () => {
+      portableMode = false;
       group = 0;
       protectedMode = false;
       compression(r);

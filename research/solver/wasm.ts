@@ -55,7 +55,7 @@ export function solveRiverWasm(
 ): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options;
-  const { adaptive, recencyBudget, exponent } = riverSchedule(options);
+  const { adaptive, recencyBudget, exponent, alpha } = riverSchedule(options);
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -175,7 +175,7 @@ export function solveRiverWasm(
   const averageExponents: [number, number] = [exponent, exponent];
   for (let t = 1; t <= iterations; t++) {
     const ratio = t / (t + 1),
-      factor = Math.pow(t, 1.5);
+      factor = Math.pow(t, alpha);
     wasm.step(Math.pow(ratio, exponent), adaptive ? Math.pow(ratio, 5) : 0, factor / (factor + 1));
     if (t !== iterations && (target === undefined || t % checkEvery !== 0)) continue;
     wasm.policy(0);

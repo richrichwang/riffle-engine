@@ -1,0 +1,35 @@
+import importlib.util
+import unittest
+
+import riffle_engine as r
+
+
+class OfflineTests(unittest.TestCase):
+    def test_api(self):
+        spot = r.example()
+        self.assertTrue(r.verify(spot, r.compress(spot)["book"])["pass"])
+        self.assertEqual(r.solve_river(spot)["strategies"][0]["player"], 0)
+        self.assertEqual(len(r.solve_preflop(7.5, "neural")["hands"]), 169)
+        self.assertEqual(len(r.run("chart")["jam"]["rules"]), 14)
+        with self.assertRaises(ValueError):
+            r.solve_river({**spot, "board": "As As As As As"})
+
+    def test_resume(self):
+        config = r.example("track")
+        result = r.run("track", config)
+        resume = r.run("track", dict(config, batches=[], snapshot=result["snapshot"]))
+        self.assertEqual(resume["report"], result["report"])
+
+    @unittest.skipUnless(importlib.util.find_spec("scipy"), "optional exact extra")
+    def test_integer_program(self):
+        base = dict(r.example(), oop="AA,QQ,TT,JT", ip="KK,TT,AQ",
+                    betSizes=[[1], [1]], maxRaises=0)
+        for p, count in enumerate([2, 3]):
+            case = dict(base, seat=p)
+            out = r.minimum_rules(case)
+            self.assertTrue(out["minimumProven"])
+            self.assertEqual(out["ruleCount"], count)
+            self.assertEqual(out["lowerBound"], count)
+            self.assertTrue(r.verify(case, out["book"])["pass"])
+        case = dict(base, oop="AhAs", ip="QcQh")
+        self.assertEqual(r.minimum_rules(case)["ruleCount"], 1)

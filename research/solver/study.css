@@ -837,3 +837,22 @@
     font-size: 22px;
   }
 }
+
+#xBody .xControls {
+  flex-wrap: wrap;
+}
+#xBody .panel:has(#xBook) .row {
+  flex-wrap: wrap;
+  margin: 0;
+}
+#xBody .panel:has(#xBook) p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 5px 0;
+}
+@media (max-width: 490px) {
+  #xBody .xControls button {
+    font-size: 12px;
+    padding: 7px 6px;
+  }
+}

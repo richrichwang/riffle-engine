@@ -1,3 +1,4 @@
+import { distillPlaybook } from './playbook.js';
 import { runMenuSearch, type MenuConfig } from './menu.js';
 import { runArena, type ArenaConfig } from './arena.js';
 import { runSizingAudit, type SizingConfig } from './offTree.js';
@@ -22,6 +23,7 @@ export function runCompression(c: CompressionConfig) {
     averaging: 'adaptive',
     targetExploitability: c.targetExploitability,
   });
+  const original = compressStrategy(sol, c);
   return {
     mode: 'compress' as const,
     config: c,
@@ -29,7 +31,8 @@ export function runCompression(c: CompressionConfig) {
     board: sol.spot.board,
     iterations: sol.iterations,
     exploitability: sol.exploitability,
-    ...compressStrategy(sol, c),
+    ...original,
+    portable: distillPlaybook(sol, c, original),
   };
 }
 export function runOpponentStudy(c: OpponentConfig) {

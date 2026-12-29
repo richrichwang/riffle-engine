@@ -1,0 +1,542 @@
+import { cardId } from '../../shared/analyzer.js';
+import { Matchups, buildTree, validateSpot, type Hand, type TreeNode } from './river.js';
+import { rangeFromText } from './ranges.js';
+import type { FlopConfig, FlopSpot } from './flop.js';
+
+type Seat = 0 | 1;
+type Pair<T> = [T, T];
+const pair = <T>(f: (p: Seat) => T): Pair<T> => [f(0), f(1)];
+const opp = (p: Seat): Seat => (p === 0 ? 1 : 0);
+
+export type WideFlopConfig = Pick<
+  FlopConfig,
+  | 'board'
+  | 'oop'
+  | 'ip'
+  | 'pot'
+  | 'stack'
+  | 'betSizes'
+  | 'raiseSizes'
+  | 'maxRaises'
+  | 'turn'
+  | 'river'
+  | 'iterations'
+> & {
+  /** Training rivers per turn, from 1 to 48. Default 48 traverses the full tree. */
+  samples?: number;
+  /** Unsigned 32-bit seed for the shuffled sampling schedule. */
+  seed?: number;
+};
+export type WideDecision = {
+  board: number[];
+  player: Seat;
+  actions: string[];
+  /** All unblocked combinations, including hands with zero reach on this line. */
+  rows: { hand: Hand; mix: number[] }[];
+};
+/** Return one hand-major array of probabilities, or null to retain Riffle at this decision. */
+export type WidePolicy = (state: {
+  /** Betting actions only. Board contains the dealt cards in their original order. */
+  line: readonly string[];
+  board: readonly number[];
+  player: Seat;
+  actions: readonly string[];
+  hands: readonly Hand[];
+}) => ArrayLike<number> | null;
+export type WideFlopResult = WideDecision & {
+  iterations: number;
+  samples: number;
+  seed: number;
+  hands: Pair<number>;
+  strategyBytes: number;
+  runoutsTrained: number;
+  runoutsEvaluated: number;
+  ev: Pair<number>;
+  floorEV: Pair<number>;
+  exploitability: number;
+  inspect: (line?: readonly string[]) => WideDecision;
+  /** Return our EV by seat against a fixed external policy over every legal deal. */
+  versus: (policy: WidePolicy) => Pair<number>;
+};
+
+type Decision = {
+  kind: 'decision';
+  player: Seat;
+  actions: string[];
+  children: Node[];
+  line: string[];
+  regrets: Float32Array;
+  sums: Float32Array;
+  depth: number;
+};
+type Node = Decision | { kind: 'chance'; next: Node } | Exclude<TreeNode, { kind: 'decision' }>;
+type Frame = {
+  board: number[];
+  index: Pair<Uint16Array>;
+  offset: Pair<number>;
+  match: Matchups;
+  children: Frame[];
+  deck: Frame[];
+  visits: number;
+  positive: number;
+  discount: number;
+};
+
+function makeFrames(board: number[], hands: Pair<Hand[]>) {
+  const seen = new Map<number, Matchups>();
+  const offsets = [0, 1, 2].map(() => pair(() => 0));
+  function make(cards: number[], list: Pair<Hand[]>, index: Pair<Uint16Array>): Frame {
+    const street = cards.length - 3;
+    const offset = pair((p) => offsets[street][p]);
+    for (const p of [0, 1] as const) offsets[street][p] += list[p].length;
+    // Reversing the two future cards preserves ranks and the order of
+    // surviving hands, but the two histories need independent policies.
+    const key =
+      street === 2 ? Math.min(cards[3], cards[4]) * 52 + Math.max(cards[3], cards[4]) : -1;
+    const match = seen.get(key) ?? new Matchups(cards, list);
+    if (key >= 0) seen.set(key, match);
+    const children: Frame[] = [];
+    if (street < 2)
+      for (let c = 0; c < 52; c++) {
+        if (cards.includes(c)) continue;
+        const idx = pair((p) => {
+          const keep = [];
+          for (let k = 0; k < list[p].length; k++) if (!list[p][k].includes(c)) keep.push(k);
+          return Uint16Array.from(keep);
+        });
+        const subset = pair((p) => Array.from(idx[p], (k) => list[p][k]));
+        children.push(make([...cards, c], subset, idx));
+      }
+    return {
+      board: cards,
+      index,
+      offset,
+      match,
+      children,
+      deck: children.slice(),
+      visits: 0,
+      positive: 1,
+      discount: 1,
+    };
+  }
+  return make(
+    board,
+    hands,
+    pair((p) => Uint16Array.from(hands[p], (_, i) => i)),
+  );
+}
+
+/** Compact alternating DCFR. Optional public-card minibatches affect training only.
+ * Reports always integrate every legal remaining turn and river, with maximization
+ * at the information set after summing future cards and hidden opposing hands. */
+export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
+  const {
+    iterations,
+    samples = 48,
+    seed = 1947,
+    pot,
+    stack,
+    turn,
+    river,
+    betSizes,
+    raiseSizes,
+    maxRaises,
+  } = config;
+  if (!Number.isInteger(samples) || samples < 1 || samples > 48)
+    throw new RangeError('samples must be an integer from 1 to 48');
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
+    throw new RangeError('seed must be an unsigned 32-bit integer');
+  const board = config.board.trim().split(/\s+/).map(cardId);
+  const ranges: FlopSpot['ranges'] = [
+    rangeFromText(config.oop, board),
+    rangeFromText(config.ip, board),
+  ];
+  const spot: FlopSpot = {
+    board,
+    pot,
+    stack,
+    betSizes,
+    raiseSizes,
+    maxRaises,
+    turn,
+    river,
+    ranges,
+  };
+  const menus = [spot, turn, river];
+  const tooBig = () => new RangeError('Wide tree exceeds limits. Reduce sizes, raises or hands.');
+  for (const menu of menus) {
+    if (!menu) throw new RangeError('Supply flop, turn and river menus');
+    const { betSizes, raiseSizes, maxRaises } = menu;
+    validateSpot({ ...spot, betSizes, raiseSizes, maxRaises }, iterations, 3);
+    let width = betSizes[0].length + betSizes[1].length,
+      nodes = 2;
+    for (let r = 0; r <= maxRaises && width; r++) {
+      nodes += width;
+      if (nodes > 2000 || r > 64) throw tooBig();
+      width *= raiseSizes.length;
+    }
+  }
+  if (
+    iterations > 1_000_000 ||
+    pot + 2 * stack > 1e12 ||
+    pot < 1e-12 ||
+    ranges.some((r) => r.some((x) => x.weight < 1e-12))
+  )
+    throw new RangeError('Amounts, iterations or weights outside compact solver limits');
+  const hands = pair((p) => ranges[p].map((x) => x.hand));
+  const weights = pair((p) => Float64Array.from(ranges[p], (x) => x.weight));
+  const width = Math.max(hands[0].length, hands[1].length);
+  const vector = () => new Float64Array(width);
+  const scratch: {
+    next: Float64Array;
+    second: Float64Array;
+    policy: Float64Array;
+    values: Float64Array[];
+  }[] = [];
+  const pending: { node: Decision; cells: number }[] = [];
+  let bytes = 0,
+    nodeCount = 0;
+  function compile(t: TreeNode, street: number, line: string[]): Node {
+    if (++nodeCount > 50000) throw tooBig();
+    if (t.kind === 'fold') return t;
+    if (t.kind === 'showdown') {
+      if (street === 2) return t;
+      const remaining = stack - (t.amount - pot / 2);
+      const after =
+        remaining > 0
+          ? buildTree({ ...spot, ...menus[street + 1], pot: 2 * t.amount, stack: remaining }).root
+          : t;
+      return { kind: 'chance', next: compile(after, street + 1, line) };
+    }
+    const a = t.actions.length;
+    // Every hole hand survives exactly 47 turns and 47*46 ordered runouts.
+    const cells = a === 1 ? 0 : hands[t.player].length * a * [1, 47, 47 * 46][street];
+    bytes += cells * 8;
+    if (bytes > 1024 ** 3) throw tooBig();
+    const depth = line.length;
+    const node: Decision = {
+      kind: 'decision',
+      player: t.player,
+      actions: t.actions,
+      line,
+      children: [],
+      depth,
+      regrets: new Float32Array(0),
+      sums: new Float32Array(0),
+    };
+    pending.push({ node, cells });
+    const layer = (scratch[depth] ??= {
+      next: vector(),
+      second: vector(),
+      policy: new Float64Array(0),
+      values: [],
+    });
+    if (layer.policy.length < a * width) layer.policy = new Float64Array(a * width);
+    while (layer.values.length < a) layer.values.push(vector());
+    node.children = t.children.map((c, j) => compile(c, street, [...line, t.actions[j]]));
+    return node;
+  }
+  const root = compile(buildTree(spot).root, 0, []);
+  const flop = makeFrames(board, hands);
+  const legal = flop.match.compatible(0, weights[1]);
+  const mass = weights[0].reduce((s, w, k) => s + w * legal[k], 0);
+  if (!(mass > 0)) throw new RangeError('Range weights outside numerical precision');
+  for (const { node, cells } of pending) {
+    node.regrets = new Float32Array(cells);
+    node.sums = new Float32Array(cells);
+  }
+  let rng = seed;
+  const random = () => {
+    rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+    return rng / 2 ** 32;
+  };
+  function visit(frame: Frame) {
+    const t = ++frame.visits;
+    frame.positive = t ** 1.5 / (t ** 1.5 + 1);
+    frame.discount = (t / (t + 1)) ** 3;
+  }
+
+  function policyAt(
+    frame: Frame,
+    node: Decision,
+    dest: Float64Array,
+    train: boolean,
+    external?: WidePolicy,
+  ) {
+    const p = node.player,
+      n = frame.index[p].length,
+      a = node.actions.length;
+    if (a === 1) {
+      dest.fill(1, 0, n);
+      return;
+    }
+    const mix = external
+      ? external({
+          line: node.line,
+          board: frame.board,
+          player: p,
+          actions: node.actions,
+          hands: frame.match.hands[p],
+        })
+      : null;
+    if (mix !== null) {
+      if (!mix || mix.length !== a * n) throw new RangeError('Wrong external policy length');
+      for (let k = 0; k < n * a; k += a) {
+        let sum = 0;
+        for (let j = k; j < k + a; j++) {
+          const v = mix[j];
+          if (!(v >= 0 && v <= 1)) throw new RangeError('Invalid external probability');
+          sum += v;
+        }
+        if (Math.abs(sum - 1) > 1e-5)
+          throw new RangeError('External probabilities must sum to one');
+        for (let j = k; j < k + a; j++) dest[j] = mix[j] / sum;
+      }
+      return;
+    }
+    const source = train ? node.regrets : node.sums;
+    const start = frame.offset[p] * a;
+    if (a === 2) {
+      for (let k = 0; k < 2 * n; k += 2) {
+        const x = Math.max(source[start + k], 0),
+          y = Math.max(source[start + k + 1], 0);
+        dest[k] = x + y > 0 ? x / (x + y) : 0.5;
+        dest[k + 1] = 1 - dest[k];
+      }
+    } else
+      for (let k = 0; k < n * a; k += a) {
+        let sum = 0;
+        for (let j = k; j < k + a; j++) sum += dest[j] = Math.max(source[start + j], 0);
+        for (let j = k; j < k + a; j++) dest[j] = sum > 0 ? dest[j] / sum : 1 / a;
+      }
+  }
+  const chance = [0, 1].map(() => ({ own: vector(), other: vector(), values: vector() }));
+  function walk(
+    node: Node,
+    frame: Frame,
+    p: Seat,
+    own: Float64Array,
+    other: Float64Array,
+    out: Float64Array,
+    mode: 'train' | 'average' | 'best',
+    external?: WidePolicy,
+  ) {
+    const q = opp(p),
+      n = frame.index[p].length,
+      m = frame.index[q].length,
+      train = mode === 'train';
+    if (node.kind === 'chance') {
+      const s = frame.board.length - 3,
+        c = chance[s];
+      const sample = train && s === 1 && samples < 48;
+      const deck = sample ? frame.deck : frame.children;
+      const count = sample ? samples : deck.length;
+      out.fill(0, 0, n);
+      for (let i = 0; i < count; i++) {
+        const child = deck[i],
+          mine = child.index[p],
+          theirs = child.index[q];
+        for (let k = 0; k < theirs.length; k++) c.other[k] = other[theirs[k]];
+        if (train) for (let k = 0; k < mine.length; k++) c.own[k] = own[mine[k]];
+        walk(node.next, child, p, c.own, c.other, c.values, mode, external);
+        for (let k = 0; k < mine.length; k++) out[mine[k]] += c.values[k];
+      }
+      // Correct for the probability that the sampled public river occurs
+      // in the batch. A particular pair of private hands leaves 44 rivers.
+      const factor = deck.length / count / (45 - s);
+      for (let k = 0; k < n; k++) out[k] *= factor;
+      return;
+    }
+    if (node.kind !== 'decision') {
+      const fold = node.kind === 'fold';
+      if (fold) frame.match.compatible(p, other, out);
+      else frame.match.showdown(p, other, out);
+      const amount = fold ? (node.folder === p ? -node.loss : node.loss) : node.amount;
+      for (let k = 0; k < n; k++) out[k] *= amount;
+      return;
+    }
+    const a = node.actions.length;
+    if (a === 1) {
+      walk(node.children[0], frame, p, own, other, out, mode, external);
+      return;
+    }
+    const { next, second, policy, values } = scratch[node.depth];
+    // Binary decisions dominate one-size trees. Accumulate both child
+    // reaches in one pass. Leaf children need no reach for the updating seat.
+    if (train && a === 2) {
+      const { regrets, sums, children, player } = node;
+      const start = frame.offset[player] * 2;
+      const mine = player === p;
+      const reach = mine ? own : other;
+      const size = mine ? n : m;
+      const leaf = mine && children[0].kind === 'fold' && children[1].kind === 'showdown';
+      if (!leaf)
+        for (let k = 0; k < size; k++) {
+          const i = start + 2 * k;
+          const x = Math.max(0, regrets[i]),
+            y = Math.max(0, regrets[i + 1]);
+          const w = x + y > 0 ? x / (x + y) : 0.5;
+          if (mine) policy[k] = w;
+          next[k] = reach[k] * w;
+          second[k] = reach[k] * (1 - w);
+        }
+      const lhs = values[0],
+        rhs = values[1];
+      if (!mine) {
+        walk(children[0], frame, p, own, next, out, mode);
+        walk(children[1], frame, p, own, second, rhs, mode);
+        for (let k = 0; k < n; k++) out[k] += rhs[k];
+        return;
+      }
+      walk(children[0], frame, p, next, other, lhs, mode);
+      walk(children[1], frame, p, second, other, rhs, mode);
+      const { positive, discount } = frame;
+      for (let k = 0; k < n; k++) {
+        const i = start + 2 * k;
+        let w = policy[k];
+        if (leaf) {
+          const x = Math.max(0, regrets[i]),
+            y = Math.max(0, regrets[i + 1]);
+          w = x + y > 0 ? x / (x + y) : 0.5;
+        }
+        const left = lhs[k],
+          right = rhs[k],
+          v = left * w + right * (1 - w);
+        out[k] = v;
+        const dl = left - v,
+          dr = right - v,
+          abs = Math.abs(v);
+        const l =
+          regrets[i] +
+          (Math.abs(dl) <= 256 * Number.EPSILON * Math.max(Math.abs(left), abs) ? 0 : dl);
+        const r =
+          regrets[i + 1] +
+          (Math.abs(dr) <= 256 * Number.EPSILON * Math.max(Math.abs(right), abs) ? 0 : dr);
+        regrets[i] = l * (l > 0 ? positive : 0.2);
+        regrets[i + 1] = r * (r > 0 ? positive : 0.2);
+        sums[i] = (sums[i] + own[k] * w) * discount;
+        sums[i + 1] = (sums[i + 1] + own[k] * (1 - w)) * discount;
+      }
+      return;
+    }
+    const best = mode === 'best' && node.player === p;
+    if (!best) policyAt(frame, node, policy, train, node.player === q ? external : undefined);
+    out.fill(best ? -Infinity : 0, 0, n);
+    if (node.player === q) {
+      const v = values[0];
+      for (let j = 0; j < a; j++) {
+        for (let k = 0; k < m; k++) next[k] = other[k] * policy[k * a + j];
+        walk(node.children[j], frame, p, own, next, v, mode, external);
+        for (let k = 0; k < n; k++) out[k] += v[k];
+      }
+      return;
+    }
+    for (let j = 0; j < a; j++) {
+      const v = values[j];
+      if (train) for (let k = 0; k < n; k++) next[k] = own[k] * policy[k * a + j];
+      walk(node.children[j], frame, p, next, other, v, mode, external);
+      if (best) for (let k = 0; k < n; k++) out[k] = Math.max(out[k], v[k]);
+      else for (let k = 0; k < n; k++) out[k] += policy[k * a + j] * v[k];
+    }
+    if (!train) return;
+    const { regrets, sums } = node,
+      start = frame.offset[p] * a;
+    for (let k = 0; k < n; k++)
+      for (let j = 0; j < a; j++) {
+        const i = start + k * a + j;
+        let d = values[j][k] - out[k];
+        if (
+          Math.abs(d) <=
+          256 * Number.EPSILON * Math.max(Math.abs(values[j][k]), Math.abs(out[k]))
+        )
+          d = 0;
+        const r = regrets[i] + d;
+        regrets[i] = r * (r > 0 ? frame.positive : 0.2);
+        sums[i] = (sums[i] + own[k] * policy[k * a + j]) * frame.discount;
+      }
+  }
+  const value = vector();
+  const score = (p: Seat, mode: 'train' | 'average' | 'best', external?: WidePolicy) => {
+    walk(root, flop, p, weights[p], weights[opp(p)], value, mode, external);
+    return pot / 2 + weights[p].reduce((s, w, k) => s + w * value[k], 0) / mass;
+  };
+  let trained = 0;
+  for (let t = 0; t < iterations; t++) {
+    visit(flop);
+    for (const frame of flop.children) {
+      visit(frame);
+      const deck = frame.deck;
+      // Shuffle independently for each turn, then rotate through the deck.
+      // Every batch has distinct cards. Visit counts differ by at most one,
+      // including when the batch size does not divide 48.
+      if (samples < 48) {
+        if ((t * samples) % 48 === 0) {
+          for (let j = 0; j < 47; j++) {
+            const i = j + Math.floor(random() * (48 - j));
+            const tmp = deck[j];
+            deck[j] = deck[i];
+            deck[i] = tmp;
+          }
+        } else deck.push(...deck.splice(0, samples));
+      }
+      for (let j = 0; j < samples; j++) {
+        if (!deck[j].visits) trained++;
+        visit(deck[j]);
+      }
+    }
+    score(0, 'train');
+    score(1, 'train');
+  }
+  for (const { node } of pending) node.regrets = new Float32Array(0);
+  const ev = score(0, 'average');
+  const floors = pair((p) => pot - score(opp(p), 'best'));
+  function inspect(line: readonly string[] = []): WideDecision {
+    if (!Array.isArray(line) || !line.every((step) => typeof step === 'string'))
+      throw new RangeError('Use an array of actions and card names');
+    let node: Node = root,
+      frame = flop;
+    for (const step of line) {
+      if (node.kind === 'chance') {
+        const id = cardId(step);
+        const child = frame.children.find((c) => c.board.at(-1) === id);
+        if (!child) throw new RangeError('Blocked public card ' + step);
+        frame = child;
+        node = node.next;
+      } else if (node.kind === 'decision') {
+        const j = node.actions.indexOf(step);
+        if (j < 0) throw new RangeError('Choose ' + node.actions.join(', '));
+        node = node.children[j];
+      } else throw new RangeError('Line continues beyond a terminal');
+    }
+    if (node.kind !== 'decision') throw new RangeError('Choose a line ending at a decision');
+    const { player, actions } = node;
+    // Keep inspection independent of traversal buffers, including when
+    // an external policy callback inspects a different path.
+    const a = actions.length,
+      policy = new Float64Array(a * frame.index[player].length);
+    policyAt(frame, node, policy, false);
+    const rows = frame.match.hands[player].map((hand, k) => ({
+      hand: [...hand] as Hand,
+      mix: Array.from(policy.subarray(k * a, k * a + a)),
+    }));
+    return { board: frame.board.slice(), player, actions: actions.slice(), rows };
+  }
+  return {
+    ...inspect(),
+    iterations,
+    samples,
+    seed,
+    hands: pair((p) => hands[p].length),
+    strategyBytes: bytes,
+    runoutsTrained: trained,
+    runoutsEvaluated: 49 * 48,
+    ev: [ev, pot - ev],
+    floorEV: floors,
+    exploitability: Math.max(0, (pot - floors[0] - floors[1]) / 2),
+    inspect,
+    versus: (external) => {
+      if (typeof external !== 'function') throw new TypeError('Supply a policy callback');
+      return pair((p) => score(p, 'average', external));
+    },
+  };
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from 'node:fs';
+import { engineRequest, modes } from './headless.js';
 import { runLab } from './lab.js';
 import { runTurnLab } from './turnLab.js';
 import { createStudySession, type StudyRequest } from './study.js';
@@ -9,8 +10,39 @@ function run() {
   const args = process.argv.slice(2);
   if (args.includes('--help')) {
     console.log(
-      'riffle-river [--flop | --turn | --opponent | --compress | --arena | --menu | --sizing] [input.json] [--history hands.csv] [--html report.html | --json | --example]',
+      'riffle-engine [--flop | --turn | --opponent | --compress | --arena | --menu | --sizing] [input.json] [--history hands.csv] [--html report.html | --json | --example]',
     );
+    console.log(
+      'JSON commands: --solve | --playbook | --verify | --wide | --preflop | --chart | --track [input.json or -] [--json | --example]. Keep --track snapshots private.',
+    );
+    return;
+  }
+  const command = modes.find((m) => args[0] === '--' + m);
+  if (command) {
+    args.shift();
+    const sample =
+      command === 'chart'
+        ? 'preflop'
+        : ['solve', 'playbook', 'model', 'verify'].includes(command)
+          ? 'compress'
+          : command;
+    const demo = () =>
+      JSON.parse(readFileSync(new URL(sample + '-example.json', import.meta.url), 'utf8'));
+    const example = () =>
+      command === 'verify'
+        ? { config: demo(), book: (engineRequest('playbook', demo()) as { book: unknown }).book }
+        : demo();
+    if (args.length === 1 && args[0] === '--example') {
+      console.log(JSON.stringify(example(), null, 2));
+      return;
+    }
+    if (args.at(-1) === '--json') args.pop();
+    if (args.length > 1 || args[0]?.startsWith('--'))
+      throw new Error('Expected one input JSON path, - or --example.');
+    const input = args.length
+      ? JSON.parse(readFileSync(args[0] === '-' ? 0 : args[0], 'utf8'))
+      : example();
+    console.log(JSON.stringify(engineRequest(command, input)));
     return;
   }
   const mode = (['turn', 'flop', 'compress', 'opponent', 'menu', 'arena', 'sizing'] as const).find(
@@ -31,7 +63,7 @@ function run() {
     history = readFileSync(args[hi + 1], 'utf8');
     args.splice(hi, 2);
   }
-  const input = args[0] && !args[0].startsWith('-') ? args.shift() : undefined;
+  const input = args[0] && !args[0].startsWith('--') ? args.shift() : undefined;
   const json = args[0] === '--json';
   const html = args[0] === '--html' ? args[1] : 'riffle-' + (mode ?? 'river') + '.html';
   if (
@@ -40,7 +72,9 @@ function run() {
     !(args.length === 2 && args[0] === '--html' && html?.endsWith('.html'))
   )
     throw new Error('Invalid arguments. Try --help.');
-  const config = JSON.parse(input ? readFileSync(input, 'utf8') : asset(example(mode)));
+  const config = JSON.parse(
+    input ? readFileSync(input === '-' ? 0 : input, 'utf8') : asset(example(mode)),
+  );
   if (history !== undefined) config.history = history;
   const turn = mode === 'turn' ? runTurnLab(config) : null;
   const study =

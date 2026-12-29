@@ -8,5 +8,5 @@
     "declaration": true,
     "noEmit": false
   },
-  "include": ["index.ts", "cli.ts"]
+  "include": ["index.ts", "cli.ts","native.ts"]
 }
