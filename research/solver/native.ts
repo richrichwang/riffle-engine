@@ -148,7 +148,7 @@ export function solveRiverBatchNative(
     checkEvery = 25,
     targetExploitability: target,
   } = options;
-  const { adaptive, recencyBudget, exponent, alpha } = riverSchedule(options);
+  const { adaptive, accelerated, recencyBudget, exponent, alpha } = riverSchedule(options);
   if (!binary) throw new RangeError('Specify a trusted native binary path');
   if (!Number.isSafeInteger(threads) || threads < 1 || threads > 64)
     throw new RangeError('threads must be an integer between 1 and 64');
@@ -178,7 +178,7 @@ export function solveRiverBatchNative(
     spots.length,
     threads,
     Math.min(checkEvery, iterations),
-    +adaptive,
+    accelerated ? 2 : +adaptive,
     recencyBudget,
     target ?? -1,
     iterations,

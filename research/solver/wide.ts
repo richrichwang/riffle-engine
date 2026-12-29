@@ -1,3 +1,5 @@
+import { hasWideWasm, makeWideKernel } from './wideKernel.js';
+import { suitSwaps, type Deal } from './symmetry.js';
 import { cardId } from '../../shared/analyzer.js';
 import { Matchups, buildTree, validateSpot, type Hand, type TreeNode } from './river.js';
 import { rangeFromText } from './ranges.js';
@@ -26,6 +28,14 @@ export type WideFlopConfig = Pick<
   samples?: number;
   /** Unsigned 32-bit seed for the shuffled sampling schedule. */
   seed?: number;
+  averaging?: 'accelerated' | 'cubic';
+  /** Fraction of each negative cumulative regret to retain per update. */
+  negativeRetention?: number;
+  backend?: 'auto' | 'typescript' | 'wasm';
+  /** Include validation, construction and scoring. Stop only at a complete iteration. */
+  timeBudgetMs?: number;
+  /** Use exact suit permutations on full-tree WASM runs. Default true. */
+  suitIsomorphism?: boolean;
 };
 export type WideDecision = {
   board: number[];
@@ -45,6 +55,11 @@ export type WidePolicy = (state: {
 }) => ArrayLike<number> | null;
 export type WideFlopResult = WideDecision & {
   iterations: number;
+  backend: 'wasm' | 'typescript';
+  averaging: 'accelerated' | 'cubic';
+  negativeRetention: number;
+  representatives: number;
+  timingMs: { setup: number; training: number; scoring: number; export: number; total: number };
   samples: number;
   seed: number;
   hands: Pair<number>;
@@ -54,12 +69,14 @@ export type WideFlopResult = WideDecision & {
   ev: Pair<number>;
   floorEV: Pair<number>;
   exploitability: number;
+  /** Re-evaluate the exported strategy in TypeScript with all physical boards. */
+  replay: () => { ev: Pair<number>; floorEV: Pair<number>; exploitability: number };
   inspect: (line?: readonly string[]) => WideDecision;
   /** Return our EV by seat against a fixed external policy over every legal deal. */
   versus: (policy: WidePolicy) => Pair<number>;
 };
 
-type Decision = {
+export type Decision = {
   kind: 'decision';
   player: Seat;
   actions: string[];
@@ -69,12 +86,17 @@ type Decision = {
   sums: Float32Array;
   depth: number;
 };
-type Node = Decision | { kind: 'chance'; next: Node } | Exclude<TreeNode, { kind: 'decision' }>;
-type Frame = {
+export type Node =
+  Decision | { kind: 'chance'; next: Node } | Exclude<TreeNode, { kind: 'decision' }>;
+export type Frame = {
+  orbit?: Pair<Uint16Array>;
+  groups?: { f: Frame; extra: Deal[] }[];
+  kernelOffset?: Pair<number>;
   board: number[];
   index: Pair<Uint16Array>;
   offset: Pair<number>;
   match: Matchups;
+  hands: Pair<Hand[]>;
   children: Frame[];
   deck: Frame[];
   visits: number;
@@ -82,7 +104,7 @@ type Frame = {
   discount: number;
 };
 
-function makeFrames(board: number[], hands: Pair<Hand[]>) {
+function makeFrames(board: number[], hands: Pair<Hand[]>, lazy: boolean) {
   const seen = new Map<number, Matchups>();
   const offsets = [0, 1, 2].map(() => pair(() => 0));
   function make(cards: number[], list: Pair<Hand[]>, index: Pair<Uint16Array>): Frame {
@@ -93,8 +115,14 @@ function makeFrames(board: number[], hands: Pair<Hand[]>) {
     // surviving hands, but the two histories need independent policies.
     const key =
       street === 2 ? Math.min(cards[3], cards[4]) * 52 + Math.max(cards[3], cards[4]) : -1;
-    const match = seen.get(key) ?? new Matchups(cards, list);
-    if (key >= 0) seen.set(key, match);
+    function create() {
+      const match = seen.get(key) ?? new Matchups(cards, list);
+      if (key >= 0) seen.set(key, match);
+      return match;
+    }
+    // Suit-equivalent river tables are only needed when replaying an
+    // external strategy that may break symmetry. Construct them on demand.
+    let match = lazy && street === 2 ? undefined : create();
     const children: Frame[] = [];
     if (street < 2)
       for (let c = 0; c < 52; c++) {
@@ -111,7 +139,10 @@ function makeFrames(board: number[], hands: Pair<Hand[]>) {
       board: cards,
       index,
       offset,
-      match,
+      hands: list,
+      get match() {
+        return (match ??= create());
+      },
       children,
       deck: children.slice(),
       visits: 0,
@@ -130,6 +161,13 @@ function makeFrames(board: number[], hands: Pair<Hand[]>) {
  * Reports always integrate every legal remaining turn and river, with maximization
  * at the information set after summing future cards and hidden opposing hands. */
 export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
+  const started = performance.now();
+  const { timeBudgetMs, backend = 'auto', suitIsomorphism = true } = config;
+  if (timeBudgetMs !== undefined && !(Number.isFinite(timeBudgetMs) && timeBudgetMs > 0))
+    throw new RangeError('timeBudgetMs must be positive and finite');
+  if (!['auto', 'typescript', 'wasm'].includes(backend))
+    throw new RangeError('Unknown wide backend');
+  if (typeof suitIsomorphism !== 'boolean') throw new RangeError('suitIsomorphism must be boolean');
   const {
     iterations,
     samples = 48,
@@ -146,6 +184,16 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     throw new RangeError('samples must be an integer from 1 to 48');
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw new RangeError('seed must be an unsigned 32-bit integer');
+  const averaging = config.averaging ?? (samples === 48 ? 'accelerated' : 'cubic');
+  if (averaging !== 'accelerated' && averaging !== 'cubic')
+    throw new RangeError('Unknown wide averaging mode');
+  const negativeRetention = config.negativeRetention ?? (averaging === 'accelerated' ? 0.5 : 0.2);
+  if (!Number.isFinite(negativeRetention) || negativeRetention < 0 || negativeRetention > 1)
+    throw new RangeError('negativeRetention must be between zero and one');
+  const exponent = averaging === 'accelerated' ? 4 : 3;
+  if (backend === 'wasm' && samples !== 48)
+    throw new RangeError('Wide WebAssembly requires samples: 48');
+  const useWasm = backend === 'wasm' || (backend === 'auto' && samples === 48 && hasWideWasm());
   const board = config.board.trim().split(/\s+/).map(cardId);
   const ranges: FlopSpot['ranges'] = [
     rangeFromText(config.oop, board),
@@ -237,11 +285,16 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     return node;
   }
   const root = compile(buildTree(spot).root, 0, []);
-  const flop = makeFrames(board, hands);
+  const flop = makeFrames(board, hands, useWasm);
   const legal = flop.match.compatible(0, weights[1]);
   const mass = weights[0].reduce((s, w, k) => s + w * legal[k], 0);
   if (!(mass > 0)) throw new RangeError('Range weights outside numerical precision');
+  let kernel = useWasm
+    ? makeWideKernel(root, flop, suitIsomorphism ? suitSwaps(spot) : [], width, negativeRetention)
+    : undefined;
+  const representatives = kernel?.representatives ?? 49 * 48;
   for (const { node, cells } of pending) {
+    if (kernel?.holds(node)) continue;
     node.regrets = new Float32Array(cells);
     node.sums = new Float32Array(cells);
   }
@@ -253,7 +306,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
   function visit(frame: Frame) {
     const t = ++frame.visits;
     frame.positive = t ** 1.5 / (t ** 1.5 + 1);
-    frame.discount = (t / (t + 1)) ** 3;
+    frame.discount = (t / (t + 1)) ** exponent;
   }
 
   function policyAt(
@@ -276,7 +329,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
           board: frame.board,
           player: p,
           actions: node.actions,
-          hands: frame.match.hands[p],
+          hands: frame.hands[p],
         })
       : null;
     if (mix !== null) {
@@ -328,6 +381,25 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     if (node.kind === 'chance') {
       const s = frame.board.length - 3,
         c = chance[s];
+      if (kernel && s === 1) {
+        kernel.run(node.next, frame, p, own, other, out, mode);
+        return;
+      }
+      if (kernel && frame.groups) {
+        out.fill(0, 0, n);
+        for (const { f, extra } of frame.groups) {
+          const mine = f.index[p],
+            theirs = f.index[q];
+          for (let k = 0; k < theirs.length; k++) c.other[k] = other[theirs[k]];
+          if (train) for (let k = 0; k < mine.length; k++) c.own[k] = own[mine[k]];
+          walk(node.next, f, p, c.own, c.other, c.values, mode);
+          for (let k = 0; k < mine.length; k++) out[mine[k]] += c.values[k];
+          for (const deal of extra)
+            for (let k = 0; k < mine.length; k++) out[deal.index[p][k]] += c.values[k];
+        }
+        for (let k = 0; k < n; k++) out[k] *= 1 / 45;
+        return;
+      }
       const sample = train && s === 1 && samples < 48;
       const deck = sample ? frame.deck : frame.children;
       const count = sample ? samples : deck.length;
@@ -391,6 +463,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
       walk(children[0], frame, p, next, other, lhs, mode);
       walk(children[1], frame, p, second, other, rhs, mode);
       const { positive, discount } = frame;
+      const orbit = frame.orbit?.[p];
       for (let k = 0; k < n; k++) {
         const i = start + 2 * k;
         let w = policy[k];
@@ -399,8 +472,9 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
             y = Math.max(0, regrets[i + 1]);
           w = x + y > 0 ? x / (x + y) : 0.5;
         }
-        const left = lhs[k],
-          right = rhs[k],
+        const id = orbit ? orbit[k] : k;
+        const left = lhs[id],
+          right = rhs[id],
           v = left * w + right * (1 - w);
         out[k] = v;
         const dl = left - v,
@@ -412,8 +486,8 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
         const r =
           regrets[i + 1] +
           (Math.abs(dr) <= 256 * Number.EPSILON * Math.max(Math.abs(right), abs) ? 0 : dr);
-        regrets[i] = l * (l > 0 ? positive : 0.2);
-        regrets[i + 1] = r * (r > 0 ? positive : 0.2);
+        regrets[i] = l * (l > 0 ? positive : negativeRetention);
+        regrets[i + 1] = r * (r > 0 ? positive : negativeRetention);
         sums[i] = (sums[i] + own[k] * w) * discount;
         sums[i + 1] = (sums[i + 1] + own[k] * (1 - w)) * discount;
       }
@@ -439,6 +513,13 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
       else for (let k = 0; k < n; k++) out[k] += policy[k * a + j] * v[k];
     }
     if (!train) return;
+    if (frame.orbit) {
+      for (let k = 0; k < n; k++) {
+        const id = frame.orbit[p][k];
+        out[k] = out[id];
+        for (let j = 0; j < a; j++) values[j][k] = values[j][id];
+      }
+    }
     const { regrets, sums } = node,
       start = frame.offset[p] * a;
     for (let k = 0; k < n; k++)
@@ -451,7 +532,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
         )
           d = 0;
         const r = regrets[i] + d;
-        regrets[i] = r * (r > 0 ? frame.positive : 0.2);
+        regrets[i] = r * (r > 0 ? frame.positive : negativeRetention);
         sums[i] = (sums[i] + own[k] * policy[k * a + j]) * frame.discount;
       }
   }
@@ -460,7 +541,11 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     walk(root, flop, p, weights[p], weights[opp(p)], value, mode, external);
     return pot / 2 + weights[p].reduce((s, w, k) => s + w * value[k], 0) / mass;
   };
-  let trained = 0;
+  const ready = performance.now();
+  let trained = 0,
+    completed = 0,
+    mean = 0,
+    last = ready;
   for (let t = 0; t < iterations; t++) {
     visit(flop);
     for (const frame of flop.children) {
@@ -486,10 +571,29 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     }
     score(0, 'train');
     score(1, 'train');
+    completed++;
+    if (timeBudgetMs !== undefined) {
+      const now = performance.now();
+      const dt = now - last;
+      mean = completed < 3 ? dt : 0.7 * mean + 0.3 * dt;
+      last = now;
+      // Reserve one average profile traversal, two best responses and
+      // the public hand-order conversion of the average policy.
+      const reserve = mean * (kernel ? 1.3 : (1.2 * 48) / samples) + (kernel ? bytes / 4.8e5 : 0);
+      if (now - started + reserve + 0.5 * mean >= timeBudgetMs) break;
+    }
   }
+  const solved = performance.now();
   for (const { node } of pending) node.regrets = new Float32Array(0);
   const ev = score(0, 'average');
   const floors = pair((p) => pot - score(opp(p), 'best'));
+  const scored = performance.now();
+  if (kernel) {
+    for (const { node, cells } of pending)
+      if (kernel.holds(node)) node.sums = new Float32Array(cells);
+    kernel.finish();
+    kernel = undefined;
+  }
   function inspect(line: readonly string[] = []): WideDecision {
     if (!Array.isArray(line) || !line.every((step) => typeof step === 'string'))
       throw new RangeError('Use an array of actions and card names');
@@ -515,7 +619,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     const a = actions.length,
       policy = new Float64Array(a * frame.index[player].length);
     policyAt(frame, node, policy, false);
-    const rows = frame.match.hands[player].map((hand, k) => ({
+    const rows = frame.hands[player].map((hand, k) => ({
       hand: [...hand] as Hand,
       mix: Array.from(policy.subarray(k * a, k * a + a)),
     }));
@@ -523,7 +627,18 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
   }
   return {
     ...inspect(),
-    iterations,
+    averaging,
+    negativeRetention,
+    backend: useWasm ? 'wasm' : 'typescript',
+    representatives,
+    timingMs: {
+      setup: ready - started,
+      training: solved - ready,
+      scoring: scored - solved,
+      export: performance.now() - scored,
+      total: performance.now() - started,
+    },
+    iterations: completed,
     samples,
     seed,
     hands: pair((p) => hands[p].length),
@@ -534,6 +649,15 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     floorEV: floors,
     exploitability: Math.max(0, (pot - floors[0] - floors[1]) / 2),
     inspect,
+    replay: () => {
+      const oop = score(0, 'average');
+      const floorEV = pair((p) => pot - score(opp(p), 'best'));
+      return {
+        ev: [oop, pot - oop],
+        floorEV,
+        exploitability: Math.max(0, (pot - floorEV[0] - floorEV[1]) / 2),
+      };
+    },
     versus: (external) => {
       if (typeof external !== 'function') throw new TypeError('Supply a policy callback');
       return pair((p) => score(p, 'average', external));

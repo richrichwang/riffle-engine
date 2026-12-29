@@ -39,6 +39,7 @@ static RIFFLE_LOCAL Seat seats[2];
 static RIFFLE_LOCAL Node* root;
 static RIFFLE_LOCAL F* scratch;
 static RIFFLE_LOCAL U32 width;
+static RIFFLE_LOCAL bool refresh;
 static RIFFLE_LOCAL F deals, averageDiscount, recentDiscount, lastPositive = 1.0;
 
 extern "C" void seat(U32 u, U32 n, F* w, Combo* data) { seats[u] = {n, (n + 1) & ~1u, w, data}; }
@@ -111,6 +112,7 @@ static F weighted(U32 u, const F* values) {
 
 extern "C" F begin(Node* first, F* temp) {
   root = first;
+  refresh = true;
   scratch = temp;
   width = seats[0].width > seats[1].width ? seats[0].width : seats[1].width;
   compatible(0, seats[1].weights, scratch, 1);
@@ -125,7 +127,7 @@ static inline V add(V x, V y) { return wasm_f64x2_add(x, y); }
 static inline V mul(V x, V y) { return wasm_f64x2_mul(x, y); }
 static inline V positive(V x) { return wasm_f64x2_pmax(splat(0), x); }
 
-// Fuse each discount with the first normalization of the following iteration.
+// Legacy schedules apply the discount on the next iteration’s first normalization.
 // The second seat must still see the *undiscounted* new regrets of the first.
 template <bool Discount>
 static inline V read(F* p) {
@@ -165,7 +167,7 @@ static void normalize(Node& d, F* source) {
   }
 }
 
-enum Mode { Train, Best, Average };
+enum Mode { Train, Accelerated, Best, Average };
 template <Mode mode>
 static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   const U32 n = seats[u].width;
@@ -184,6 +186,11 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
     else if (d.actor == 0)
       normalize<false>(d, d.regret);
   }
+  // With the discount fused into the actor's own update, only the
+  // opponent's rows have changed since the previous half-step. Seat 0
+  // also needs fresh rows on entry and after reading an average policy.
+  if (mode == Accelerated && (d.actor != u || (refresh && u == 0)))
+    normalize<false>(d, d.regret);
   F* next = layer;
   F* values = next + width;
   F* deeper = values + a * width;
@@ -201,7 +208,7 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   for (U32 j = 0; j < a; ++j) {
     Node& child = d.children[j];
     const F* p = d.policy + j * n;
-    if (mode == Train && child.actions)
+    if ((mode == Train || mode == Accelerated) && child.actions)
       for (U32 k = 0; k < n; k += 2) store(next + k, mul(load(own + k), load(p + k)));
     walk<mode>(child, u, next, opp, values + j * width, deeper);
   }
@@ -216,15 +223,19 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
     }
     store(out + k, result);
   }
-  if (mode == Train) {
+  if (mode == Train || mode == Accelerated) {
     for (U32 j = 0; j < a; ++j) {
       for (U32 k = 0; k < n; k += 2) {
         U32 i = j * n + k;
         V change = wasm_f64x2_sub(load(values + j * width + k), load(out + k));
-        store(d.regret + i, add(load(d.regret + i), change));
+        V updated = add(load(d.regret + i), change);
+        if (mode == Accelerated)
+          updated = mul(updated, wasm_v128_bitselect(splat(lastPositive), splat(0.5),
+                                                      wasm_f64x2_gt(updated, splat(0))));
+        store(d.regret + i, updated);
         V mass = mul(load(own + k), load(d.policy + i));
         store(d.sums + i, mul(add(load(d.sums + i), mass), splat(averageDiscount)));
-        if (d.recent)
+        if (mode == Train && d.recent)
           store(d.recent + i, mul(add(load(d.recent + i), mass), splat(recentDiscount)));
       }
     }
@@ -233,9 +244,16 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
 
 // Discount factors come from Math.pow in the caller to preserve exact
 // checkpoints across host implementations of the power function.
-extern "C" void step(F average, F recent, F positiveFactor) {
+extern "C" void step(F average, F recent, F positiveFactor, U32 accelerated) {
   averageDiscount = average;
   recentDiscount = recent;
+  if (accelerated) {
+    lastPositive = positiveFactor;
+    for (U32 u = 0; u < 2; ++u)
+      walk<Accelerated>(*root, u, seats[u].weights, seats[1 - u].weights, scratch, scratch + width);
+    refresh = false;
+    return;
+  }
   for (U32 u = 0; u < 2; ++u)
     walk<Train>(*root, u, seats[u].weights, seats[1 - u].weights, scratch, scratch + width);
   lastPositive = positiveFactor;
@@ -247,7 +265,10 @@ static void loadAverage(Node& d, U32 recentMask) {
   for (U32 i = 0; i < d.actions; ++i) loadAverage(d.children[i], recentMask);
 }
 
-extern "C" void policy(U32 mask) { loadAverage(*root, mask); }
+extern "C" void policy(U32 mask) {
+  loadAverage(*root, mask);
+  refresh = true;
+}
 extern "C" F evaluate(U32 u, U32 best) {
   if (best)
     walk<Best>(*root, u, seats[u].weights, seats[1 - u].weights, scratch, scratch + width);

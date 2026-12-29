@@ -7,6 +7,22 @@ const folder = 'research/solver/';
 const entry = './' + folder + 'index';
 const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'track'];
 const notes = [
+  'packed.md',
+  'packed-study.ndjson',
+  'river11.md',
+  'river11-time.ndjson',
+  'river11-control.ndjson',
+  'river11-fixed.ndjson',
+  'river11-hands.ndjson',
+  'river11-fixed-hands.ndjson',
+  'flop11.md',
+  'flop11.ndjson',
+  'flop11-control.ndjson',
+  'flop11-pilot.ndjson',
+  'flop11-sensitivity.ndjson',
+  'flop11-profile.json',
+  'mit11.md',
+  'mit11-buckets.ndjson',
   'playbook.md',
   'playbook-study.ndjson',
   'native.md',
@@ -38,7 +54,7 @@ const notes = [
 ];
 const manifest = {
   name: '@riffle/engine',
-  version: '1.0.0',
+  version: '1.1.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,
@@ -65,6 +81,7 @@ const manifest = {
     folder + 'native.cpp',
     folder + 'nativeSimd.hpp',
     folder + 'wasm/river.cpp',
+    folder + 'wasm/wide.cpp',
     folder + '*.d.ts',
     folder + 'example.json',
     folder + 'minimum.json',
@@ -96,13 +113,37 @@ for (const file of [
   'benchmark.md',
   'river-v2.md',
 ]) {
-  await copyFile(
-    new URL(file, import.meta.url),
-    new URL(file.endsWith('.json') ? folder + file : file, root),
-  );
+  const from = new URL(file, import.meta.url);
+  const to = new URL(file.endsWith('.json') && !notes.includes(file) ? folder + file : file, root);
+  if (file.endsWith('.md')) {
+    // Keep packaged documentation navigable when the checkout's source,
+    // examples and reproduction scripts are outside the tarball.
+    const base =
+      'https://github.com/richrichwang/riffle-engine/blob/v' + manifest.version + '/' + folder;
+    const md = await readFile(from, 'utf8');
+    const linked = md.replace(/\]\(([^)\s]+)\)/g, (match, href) => {
+      if (/^(?:[a-z]+:|#|\/)/i.test(href)) return match;
+      const name = href.split('#')[0];
+      if (
+        notes.includes(name) ||
+        [
+          'README.md',
+          'benchmark.md',
+          'river-v2.md',
+          'opponent.md',
+          'wasm.md',
+          'flop.md',
+          'compression.md',
+        ].includes(name)
+      )
+        return match;
+      return '](' + new URL(href, base).href + ')';
+    });
+    await writeFile(to, linked);
+  } else await copyFile(from, to);
 }
 await mkdir(new URL(folder + 'wasm/', root), { recursive: true });
-for (const f of ['native.cpp', 'nativeSimd.hpp', 'wasm/river.cpp'])
+for (const f of ['native.cpp', 'nativeSimd.hpp', 'wasm/river.cpp', 'wasm/wide.cpp'])
   await copyFile(new URL(f, import.meta.url), new URL(folder + f, root));
 await copyFile(new URL('../../LICENSE', import.meta.url), new URL('LICENSE', root));
 await writeFile(new URL('package.json', root), JSON.stringify(manifest, null, 2) + '\n');

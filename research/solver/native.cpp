@@ -34,7 +34,7 @@ struct Discount {
 };
 struct Config {
   U32 every;
-  bool adaptive;
+  bool adaptive, accelerated;
   F budget, target;
   std::vector<Discount> schedule;
 };
@@ -154,7 +154,7 @@ struct Job {
     F a = 0, b = 0;
     U32 t = 0, mask = 0;
     for (const auto& d : cfg.schedule) {
-      step(d.avg, d.rec, d.positive);
+      step(d.avg, d.rec, d.positive, cfg.accelerated);
       ++t;
       if (t != cfg.schedule.size() && (cfg.target < 0 || t % cfg.every != 0)) continue;
       policy(0);
@@ -193,7 +193,9 @@ int main() try {
   const U32 threads = integer(64, 1);
   Config cfg{};
   cfg.every = integer(1000000, 1);
-  cfg.adaptive = integer(1);
+  const U32 mode = integer(2);
+  cfg.adaptive = mode == 1;
+  cfg.accelerated = mode == 2;
   cfg.budget = number();
   cfg.target = number();
   cfg.schedule.resize(integer(1000000, 1));

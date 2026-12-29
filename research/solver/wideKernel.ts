@@ -1,0 +1,251 @@
+import { wideBase64 } from './wideBytes.js';
+import type { Frame, Node, Decision } from './wide.js';
+import { chanceGroups, recolor, type Deal } from './symmetry.js';
+type Seat = 0 | 1;
+const seats = [0, 1] as const;
+interface Kernel {
+  memory: WebAssembly.Memory;
+  base(): number;
+  batch(
+    root: number,
+    boards: number,
+    count: number,
+    player: number,
+    mode: number,
+    data: number,
+    stride: number,
+    positive: number,
+    discount: number,
+    negativeRetention: number,
+  ): void;
+}
+let compiled: WebAssembly.Module | null | undefined;
+export function hasWideWasm() {
+  if (compiled === undefined)
+    try {
+      compiled = new WebAssembly.Module(Uint8Array.from(atob(wideBase64), (c) => c.charCodeAt(0)));
+    } catch {
+      compiled = null;
+    }
+  return !!compiled;
+}
+const child = (f: Frame, card: number) => f.children.find((c) => c.board.at(-1) === card)!;
+const padded = (n: number) => (n + 1) & ~1;
+const byHand = (a: number, b: number) => Math.min(a, b) * 52 + Math.max(a, b);
+
+// The turn and river are ordered. A turn swap must also recolor the river
+// before mapping that line's policy back into the caller's physical hand order.
+function expand(
+  from: Frame,
+  to: Frame,
+  suits: number[],
+  decisions: Decision[][],
+  dest: Uint16Array,
+  remap: Uint16Array,
+) {
+  const street = from.board.length - 3;
+  for (const p of seats) {
+    const src = from.hands[p],
+      target = to.hands[p];
+    for (let i = 0; i < target.length; i++) dest[byHand(target[i][0], target[i][1])] = i;
+    for (let i = 0; i < src.length; i++) {
+      const hand = src[i];
+      remap[i] = dest[byHand(recolor(hand[0], suits), recolor(hand[1], suits))];
+    }
+    for (const d of decisions[street])
+      if (d.player === p) {
+        const a = d.actions.length;
+        for (let k = 0; k < src.length; ++k)
+          for (let j = 0; j < a; ++j)
+            d.sums[(to.offset[p] + remap[k]) * a + j] = d.sums[(from.offset[p] + k) * a + j];
+      }
+  }
+  for (const next of from.children)
+    expand(next, child(to, recolor(next.board[4], suits)), suits, decisions, dest, remap);
+}
+function groups(frame: Frame, swaps: number[][]) {
+  if (!swaps.length) return frame.children.map((f) => ({ f, extra: [] as Deal[] }));
+  const { groups, orbit } = chanceGroups(frame.board, frame.match.hands, swaps);
+  frame.orbit = orbit;
+  return groups.map(([first, ...extra]) => ({ f: child(frame, first.card), extra }));
+}
+
+export function makeWideKernel(
+  root: Node,
+  flop: Frame,
+  swaps: number[][],
+  width: number,
+  negativeRetention: number,
+) {
+  if (!hasWideWasm() || !compiled) throw new Error('WebAssembly SIMD unavailable');
+  const wasm = new WebAssembly.Instance(compiled).exports as unknown as Kernel;
+  const turns = groups(flop, swaps);
+  flop.groups = turns;
+  const decisions: Decision[][] = [[], [], []];
+  const roots = new Map<Node, number>(),
+    boards = new Map<Frame, number>();
+  const offsets = [0, 0],
+    stride = padded(width);
+  const sums = new Map<Decision, number>();
+  let cursor = wasm.base();
+  const alloc = (bytes: number) => {
+    const start = cursor;
+    cursor += Math.ceil(bytes / 16) * 16;
+    if (cursor > 2 ** 31 - 1) throw new RangeError('Wide kernel memory limit');
+    return start;
+  };
+  // Plan before growing so typed views remain live throughout the solve.
+  const populate: ((buffer: ArrayBuffer) => void)[] = [];
+  for (const { f: turn } of turns) {
+    const list = (turn.groups = groups(
+      turn,
+      swaps.filter((s) => recolor(turn.board[3], s) === turn.board[3]),
+    ));
+    const head = alloc(52 * list.length);
+    boards.set(turn, head);
+    list.forEach(({ f, extra }, i) => {
+      const record = head + 52 * i;
+      f.kernelOffset = [offsets[0], offsets[1]];
+      const inverse = seats.map((p) => {
+        const packed = f.match.sorted[p].packed;
+        const inv = new Uint16Array(packed.length);
+        for (let k = 0; k < packed.length; k++) inv[packed[k] >>> 12] = k;
+        return inv;
+      });
+      for (const p of seats) {
+        const { packed, weakerEnd, strongerStart } = f.match.sorted[p];
+        const n = packed.length,
+          off = offsets[p],
+          size = padded(n);
+        offsets[p] += size;
+        const combos = alloc(12 * n),
+          idx = alloc(n * 2),
+          aliases = alloc(n * 2 * extra.length);
+        populate.push((buf) => {
+          new Uint32Array(buf, record + 20 * p, 5).set([n, size, off, combos, idx]);
+          new Uint32Array(buf, record + 40, 3)[0] = extra.length;
+          new Uint32Array(buf, record + 44, 2)[p] = aliases;
+          const rows = new Uint16Array(buf, combos, n * 6),
+            parent = new Uint16Array(buf, idx, n);
+          const copies = new Uint16Array(buf, aliases, n * extra.length);
+          for (let k = 0; k < n; k++) {
+            const h = packed[k],
+              original = h >>> 12,
+              twin = f.match.same[p][original];
+            rows[k * 6] = (h >>> 6) & 63;
+            rows[k * 6 + 1] = h & 63;
+            rows[k * 6 + 2] = twin < 0 ? 65535 : inverse[1 - p][twin];
+            rows[k * 6 + 3] = inverse[p][k];
+            rows[k * 6 + 4] = weakerEnd[k];
+            rows[k * 6 + 5] = strongerStart[k];
+            parent[k] = f.index[p][original];
+            for (let j = 0; j < extra.length; ++j) copies[n * j + k] = extra[j].index[p][original];
+          }
+        });
+      }
+    });
+  }
+  let scratch = 0;
+  function encode(t: Node, ptr: number, depth: number) {
+    while (t.kind === 'decision' && t.children.length === 1) t = t.children[0];
+    if (t.kind === 'chance') throw new Error('Unexpected chance after river');
+    if (t.kind !== 'decision') {
+      const actor = t.kind === 'fold' ? t.folder : 2,
+        amount = t.kind === 'fold' ? t.loss : t.amount;
+      populate.push((buf) => {
+        new Uint32Array(buf, ptr, 1)[0] = actor;
+        new Float64Array(buf, ptr + 24, 1)[0] = amount;
+      });
+      return;
+    }
+    const { player, children } = t,
+      a = children.length,
+      bytes = offsets[player] * a * 4;
+    const next = alloc(32 * a),
+      regret = alloc(bytes),
+      sum = alloc(bytes);
+    sums.set(t, sum);
+    decisions[2].push(t);
+    populate.push((buf) => new Uint32Array(buf, ptr, 5).set([player, a, next, regret, sum]));
+    const layer = depth + 1 + 2 * a;
+    scratch = Math.max(scratch, layer);
+    children.forEach((node, i) => encode(node, next + i * 32, layer));
+  }
+  function visit(t: Node, street: number) {
+    if (street === 2) {
+      const ptr = alloc(32);
+      roots.set(t, ptr);
+      encode(t, ptr, 0);
+    } else if (t.kind === 'chance') visit(t.next, street + 1);
+    else if (t.kind === 'decision') {
+      if (t.children.length > 1) decisions[street].push(t);
+      t.children.forEach((c) => visit(c, street));
+    }
+  }
+  visit(root, 0);
+  const data = alloc((6 + scratch) * stride * 8);
+  const grow = Math.ceil((cursor - wasm.memory.buffer.byteLength) / 65536);
+  if (grow > 0) wasm.memory.grow(grow);
+  const buf = wasm.memory.buffer;
+  for (const fill of populate) fill(buf);
+  const mine = new Float64Array(buf, data, width),
+    theirs = new Float64Array(buf, data + stride * 8, width),
+    v = new Float64Array(buf, data + stride * 16, width);
+  return {
+    representatives: turns.reduce((n, { f }) => n + f.groups!.length, 0),
+    bytes: buf.byteLength,
+    holds: (d: Decision) => sums.has(d),
+    run(
+      t: Node,
+      turn: Frame,
+      p: Seat,
+      own: Float64Array,
+      other: Float64Array,
+      out: Float64Array,
+      mode: 'train' | 'average' | 'best',
+    ) {
+      if (mode === 'train') mine.set(own);
+      theirs.set(other);
+      wasm.batch(
+        roots.get(t)!,
+        boards.get(turn)!,
+        turn.groups!.length,
+        p,
+        mode === 'train' ? 0 : mode === 'average' ? 1 : 2,
+        data,
+        stride,
+        turn.positive,
+        turn.discount,
+        negativeRetention,
+      );
+      out.set(v);
+    },
+    finish() {
+      // Recover dense hand-major tables once, after all solving and scoring.
+      for (const [d, addr] of sums) {
+        const p = d.player,
+          a = d.children.length,
+          source = new Float32Array(buf, addr, offsets[p] * a);
+        for (const { f: turn } of turns)
+          for (const { f } of turn.groups!) {
+            const packed = f.match.sorted[p].packed,
+              n = padded(packed.length),
+              start = f.kernelOffset![p] * a;
+            for (let k = 0; k < packed.length; ++k) {
+              const dest = (f.offset[p] + (packed[k] >>> 12)) * a;
+              for (let j = 0; j < a; j++) d.sums[dest + j] = source[start + n * j + k];
+            }
+          }
+      }
+      const dest = new Uint16Array(52 * 52),
+        remap = new Uint16Array(width);
+      for (const { f: turn, extra } of turns) {
+        for (const { f, extra: other } of turn.groups!)
+          for (const deal of other)
+            expand(f, child(turn, deal.card), deal.suits, decisions, dest, remap);
+        for (const deal of extra)
+          expand(turn, child(flop, deal.card), deal.suits, decisions, dest, remap);
+      }
+    },
+  };
+}

@@ -13,9 +13,9 @@ console.table(game.strategy(game.root).slice(0, 3));
 
 ## Scope and numerical behavior
 
-The accelerated path covers a single heads-up river solve. It uses the same TypeScript range parser, evaluator and no-limit betting tree as the reference. C++ performs both players’ alternating discounted CFR updates, blocked-card accounting, showdown sweeps, average-policy evaluation and best responses. It handles both averaging schedules and the same exploitability checkpoints. The flop and turn engines have separate training loops.
+The accelerated path covers a single heads-up river solve. It uses the same TypeScript range parser, evaluator and no-limit betting tree as the reference. C++ performs both players’ alternating discounted CFR updates, blocked-card accounting, showdown sweeps, average-policy evaluation and best responses. It handles all river averaging schedules and the same exploitability checkpoints. The wide flop engine uses a separate 16,379-byte [SIMD kernel](wasm/wide.cpp) for full river batches. See [wide flops](wide.md) and the [v1.1 river results](river11.md).
 
-The module has no host imports. Its 9,152 bytes travel inside the package, so there is no binary fetch or native installation. A compiled module is cached per runtime, with fresh linear memory per solve. Each action stores its own contiguous column of double-precision values. SIMD processes two hands at a time. The kernel preserves the summation order of the TypeScript implementation for each scalar reduction. Rank ties are excluded from both showdown sweeps.
+The module has no host imports. Its 12,029 bytes travel inside the package, so there is no binary fetch or native installation. A compiled module is cached per runtime, with fresh linear memory per solve. Each action stores its own contiguous column of double-precision values. SIMD processes two hands at a time. The kernel preserves the summation order of the TypeScript implementation for each scalar reduction. Rank ties are excluded from both showdown sweeps.
 
 The host rejects a linear-memory layout larger than 512 MiB. Tree construction and JavaScript allocations are additional costs. Very large action menus can consume substantial resources even before the memory check. Errors in the problem setup or excessive memory use propagate to the caller. The automatic fallback applies only to module availability.
 
@@ -25,10 +25,11 @@ The repository includes `research/solver/wasm/river.cpp` and a build script. The
 
 ```sh
 ZIG=/path/to/zig node research/solver/wasm/build.mjs --check
-node --import tsx --test research/solver/wasm.test.ts
+ZIG=/path/to/zig node research/solver/wasm/build-wide.mjs --check
+node --import tsx --test research/solver/wasm.test.ts research/solver/wide.test.ts research/solver/river11.test.ts
 ```
 
-Omit `--check` to regenerate `wasmBytes.ts` after editing the C++ source. The script checks for unexpected host imports. The tests compare all strategy rows, both EVs, exploitability, stopping iterations and chosen average exponents across weighted inputs, ties, irregular menus and full 1,081-hand ranges.
+Omit `--check` to regenerate `wasmBytes.ts` or `wideBytes.ts` after editing the C++ source. The script checks for unexpected host imports. The tests compare all strategy rows, both EVs, exploitability, stopping iterations and chosen average exponents across weighted inputs, ties, irregular menus and full 1,081-hand ranges.
 
 ## Reproduce the river benchmark
 

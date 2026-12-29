@@ -1,0 +1,56 @@
+{
+  "version": "1.0.0",
+  "legacyHash": "d7063814feed8e6fa116305f3d392bf2ca57a13a93850ccb79c647782fd3b6b7",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "node": "v24.24.0",
+  "board": "Jh 8h 5s",
+  "iterations": 12,
+  "hands": [
+    284,
+    256
+  ],
+  "runouts": 2352,
+  "strategyBytes": 225789120,
+  "setupMs": 1019.7019929999999,
+  "passMs": [
+    1737.1320480000002,
+    751.51539,
+    769.3123110000001,
+    731.8624110000001,
+    737.6265020000001,
+    782.9088319999992,
+    697.1208780000006,
+    751.3305959999998,
+    863.4741029999996,
+    747.9259579999998,
+    805.1149839999998,
+    699.9171020000013
+  ],
+  "scoringMs": 972.7527859999991,
+  "elapsedMs": 12067.695894,
+  "ev": [
+    34.63898103225002,
+    65.36101896774997
+  ],
+  "exploitability": 6.3857462024437375,
+  "intervalMicroseconds": 1000,
+  "samples": 10794,
+  "topSelfSamples": {
+    "walk": 5789,
+    "showdown": 4091,
+    "(anonymous)": 159,
+    "rankHand": 152,
+    "(garbage collector)": 133,
+    "order": 76,
+    "policyAt": 74,
+    "score": 68,
+    "twin": 62,
+    "Matchups": 40,
+    "index": 38,
+    "make": 21,
+    "sorted": 20,
+    "compatible": 20,
+    "solveWideFlop": 18,
+    "pair": 10
+  }
+}

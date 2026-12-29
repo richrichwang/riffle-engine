@@ -1,4 +1,41 @@
-# Riffle 1.0 benchmark report
+# Riffle 1.1 benchmark report
+
+**Riffle 1.1 earned positive seat-swapped EV on all six timed flops and all 24 river board averages against poker-flopsolve f32.** The improvements are specific to the matched games and clocks. Riffle still lost some river runs, and its mean river edge was negative when the solvers received equal iteration counts.
+
+## Full flop search
+
+[![Complete passes per second and paired EV for six full flop games](docs/flop-timing.svg)](research/solver/flop11.md)
+
+Regenerate the figure with `node scripts/flop-chart.mjs`. The [profile and complete report](research/solver/flop11.md) include the raw outcomes, controls, all six orders of street substitution and independent policy replays.
+
+- **Speed.** On the six boards the median ratio of completed passes per second was 4.25× versus the released v1.0 package and 1.24× versus poker-flopsolve 0.5.0 f32. Each run used one worker with setup, evaluation and policy export charged to the clock. The slowest relative result was Q♠ 7♠ 2♠, where the peer completed 168 passes to Riffle's 159.
+- **Accuracy.** Equal-weight mean exploitability fell from 2.05399 to 0.17451 chips per 100-chip pot. The peer averaged 0.32527. Riffle was lower on five boards. On Q♠ 7♠ 2♠ the peer had the lower gap and Riffle won by just 0.00129 chips.
+- **Cross-play.** The mean edge against the same peer policies rose from −0.77064 to +0.09272 chips. K♠ 9♦ 3♣ contributed over half of the total gain above zero. Four boards had appeared during development. A♦ T♦ 4♠ and 8♣ 7♦ 6♥ were fresh and both were positive.
+- **Timing limits.** Every engine received the same target per board. The longest and shortest actual times differed by 0.52–3.53%. No board was dropped. The study uses one timing trial per board with one stylized pair of weighted ranges and fixed one-size menus. Extra pressure from competing host processes can change the outcome. Full enumeration here means every private combination and legal ordered board within that betting tree.
+
+**Clock sensitivity.** We froze Riffle's policies and gave the peer [5% more passes, rounded up](research/solver/flop11-sensitivity.ndjson). The mean edge fell to +0.07625 chips. The tiny Q♠ 7♠ 2♠ win turned into a loss of 0.00067 chips. The other five stayed positive. This is a sensitivity check at specified iteration counts.
+
+## River decisions
+
+| Opponent | Riffle edge at a 160 ms deadline | At 1,000 iterations each |
+| --- | ---: | ---: |
+| poker-flopsolve f32 | +0.000601 | −0.000019 |
+| poker-flopsolve f64 | +0.006494 | −0.000019 |
+| GTO Lab NumPy | +0.268284 | −0.000074 |
+
+Units are chips per 100-chip pot, with equal board weight after averaging three timed repetitions. These clocks include game setup and training. All engines stop after a completed iteration. The [24-board river report](research/solver/river11.md) separately lists end-to-end times with exact evaluation, uncertainty intervals and every loss. GTO Lab's NumPy implementation is a reference backend. These timings do not cover its Rust engine.
+
+With equal work, high cards and one-pair hands explained 73.7% of the original f32 deficit under the reported substitution order. In-position decisions facing bets were the largest single category. Both folds and calls contributed. Weighting later iterations more heavily and reusing unchanged policy rows improved direct results under a clock. Mean timed exploitability remained close to the original adaptive solver and increased by 0.16%. Losing seven individual f32 runs out of 72 is consistent with winning all 24 board averages.
+
+## Why compressing a policy can make it win
+
+A best response maximizes the opponent's gain at every information set. A fixed solver opponent can miss those gains. The [MIT Pokerbots study](research/solver/mit11.md) found that removing very low-frequency choices could improve paired EV against the source policy while increasing its exposure to a best response. The [shipped codec](research/solver/packed.md) checks both quantities. The 12 binary files totaled 36,924 bytes versus 1,132,368 bytes for the original double-precision tables. Each seat retained at least 99% of both values. Mean exploitability grew to 0.24757 chips from 0.01265 chips.
+
+The MIT teams and GTO Wizard's competition entry played other variants. No result on this page represents a game against them, the GTO Wizard commercial solver, PioSOLVER or a real-money player pool.
+
+---
+
+# Historical results for Riffle 1.0
 
 **Riffle's clearest advantage is its ability to measure how much a simpler strategy costs.** The default river solver reached a smaller average best-response gap than two external solvers on a 24-board comparison. Its direct EV against both was slightly negative. On the flop, Riffle still took substantially longer per iteration. The compression tests also show a limit of the 99% target. It protects a share of the pot, which may be much larger than a player's profit margin.
 

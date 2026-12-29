@@ -21,7 +21,7 @@ const demo = JSON.parse(readFileSync(new URL('compress-example.json', import.met
 const history = JSON.parse(readFileSync(new URL('track-example.json', import.meta.url), 'utf8'));
 const exact = JSON.parse(readFileSync(new URL('minimum.json', import.meta.url), 'utf8'));
 test('Minimum mixed river fixture verifies after export, with 4 groups excluded by HiGHS', () => {
-  const s = solveConfig(demo);
+  const s = solveConfig({ ...demo, averaging: 'adaptive' });
   const report = auditPlaybook(s, exact.book);
   assert.ok(report.pass);
   assert.equal(exact.book.rules.length, 5);
@@ -29,7 +29,7 @@ test('Minimum mixed river fixture verifies after export, with 4 groups excluded 
   assert.ok(Math.abs(report.floorEV - exact.certificate.floorEV) < 1e-7);
 });
 test('Portable policy can be played from JSON with reversed cards, audited in either seat and tamper checked', () => {
-  const sol = solveConfig(demo);
+  const sol = solveConfig({ ...demo, averaging: 'adaptive' });
   for (const seat of [0, 1] as const) {
     const result = runPlaybook({ ...demo, seat });
     const book = JSON.parse(JSON.stringify(result.book));
@@ -65,7 +65,7 @@ test('Both retention tests charge all deviations at the 100% setting, including 
   }
 });
 test('Rolling completed-hand window survives export, ignores retained duplicates and switches direction after a shift', () => {
-  const game = solveConfig(history);
+  const game = solveConfig({ ...history, averaging: 'adaptive' });
   const tracker = createTracker(game, history);
   tracker.append(history.batches[0]);
   const state = JSON.parse(JSON.stringify(tracker.snapshot()));

@@ -84,6 +84,8 @@ test(
       { averaging: 'cubic' },
       { averaging: 'recent' },
       { averaging: 'balanced' },
+      { averaging: 'accelerated' },
+      { averaging: 'accelerated', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'adaptive' },
       { averaging: 'adaptive', targetExploitability: 0.1, recencyBudget: 0.01, checkEvery: 3 },
       { averaging: 'adaptive', targetExploitability: 0, checkEvery: 4 },

@@ -3,7 +3,7 @@
 Install Python 3.10 or later and Node.js 24 or later. The wheel bundles the same JavaScript and WebAssembly as the release CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle_engine-1.0.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.1.0/downloads/riffle_engine-1.1.0-py3-none-any.whl
 ```
 
 ```python
@@ -47,3 +47,18 @@ A proof refers to contiguous river hand groups in showdown order with one common
 ## Rebuild from source
 
 From the repository root run `npm ci`, `npm run build`, `npm run python:pack`, then `npm run test:python` in a POSIX shell. The wheel is written to `build/`. Optional optimizer tests require SciPy. Each invocation starts a subprocess, so use the JavaScript API for repeated operations on a single live tree.
+
+## Version 1.1
+
+`solve_river` uses the accelerated average by default. Set `spot["averaging"] = "adaptive"` for the earlier behavior. Playbooks keep their adaptive source. For a timed wide flop use the bundled engine as follows.
+
+```python
+import riffle_engine as riffle
+
+spot = riffle.example("wide")
+spot.update(iterations=10000, timeBudgetMs=20000, samples=48)
+result = riffle.run("wide", spot)
+print(result["iterations"], result["exploitability"], result["timingMs"])
+```
+
+The clock is soft and finishes the current iteration and final evaluation. The Python process starts a local Node runtime outside that clock. The new RFP1 binary codec is in the JavaScript API.

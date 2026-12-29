@@ -1,8 +1,23 @@
-# Riffle Engine 1.0
+# Riffle Engine 1.1
 
 **Turn a heads-up Hold’em strategy into a smaller playbook and measure exactly what it costs in the game you solved.** Run everything offline from JavaScript, TypeScript, Python or the command line.
 
-[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle-engine-1.0.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle_engine-1.0.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.0.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
+[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.1.0/downloads/riffle-engine-1.1.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.1.0/downloads/riffle_engine-1.1.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.1.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
+
+## What changed in 1.1
+
+On J♥ 8♥ 5♠ the wide solver completed **209 full passes in 42.24 seconds**, up from 48 in 41.99 seconds. The competing solver finished 167 in 42.06 seconds. Riffle's seat-swapped edge against it changed from −0.1741 to +0.0067 chips per 100-chip pot. [Inspect all six flops](research/solver/flop11.md), [check the 24-board river test](research/solver/river11.md) or [read the MIT Pokerbots study](research/solver/mit11.md).
+
+```js
+import { solveWideFlop } from '@riffle/engine';
+import spot from '@riffle/engine/wide-example.json' with { type: 'json' };
+
+const game = solveWideFlop({ ...spot, iterations: 10000, timeBudgetMs: 20000 });
+console.log(game.backend, game.iterations, game.timingMs);
+console.log(game.ev, game.floorEV, game.exploitability);
+```
+
+The flop clock includes setup, final scoring and restoring private-hand order. It is a soft budget. The solver completes both players' updates before stopping. [See the controls](research/solver/wide.md).
 
 ## Why compress a solution?
 
@@ -15,7 +30,7 @@ On K♠ 7♥ 7♦ 4♣ 2♠, two groups cover 85 starting hands and keep 99% of 
 Use Node.js 24 or later. The prebuilt archive needs no compiler and has no runtime package dependencies.
 
 ```sh
-npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle-engine-1.0.0.tgz
+npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.1.0/downloads/riffle-engine-1.1.0.tgz
 npx riffle-engine --compress --html rules.html
 npx riffle-engine --playbook --example > spot.json
 npx riffle-engine --playbook spot.json > strategy.json
@@ -28,7 +43,7 @@ Open `rules.html` and choose **Save playbook**. To compare policies in both seat
 The wheel includes the engine, and calls a local Node 24+ runtime. Python 3.10+ works without npm. SciPy is optional for exact compression.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.0.0/downloads/riffle_engine-1.0.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.1.0/downloads/riffle_engine-1.1.0-py3-none-any.whl
 ```
 
 ```python
@@ -51,7 +66,7 @@ import { solveRiverAuto, toSpot, cardName } from '@riffle/engine';
 import input from '@riffle/engine/arena-example.json' with { type: 'json' };
 
 const game = solveRiverAuto(toSpot(input), 1000, {
-  averaging: 'adaptive',
+  averaging: 'accelerated',
   targetExploitability: 0.001,
 });
 console.log('EV by seat', game.ev);
@@ -97,9 +112,12 @@ Opponent examples are synthetic. A report generated from your own history includ
 
 ## What the benchmarks showed
 
+[![Riffle completed more passes per second than the peer on five of six flops](docs/flop-timing.svg)](research/solver/flop11.md)
+
+- On [six timed flops](research/solver/flop11.md), the median speedup was 4.25× against v1.0 and 1.24× against poker-flopsolve f32. The mean paired edge against that peer was +0.09272 chips per 100. The clocks differed by up to 3.53%. Giving the peer 5% more iterations flipped one result, leaving Riffle ahead on five of six boards.
 - On [12 wide river games](research/solver/playbook.md), the exported strategies represented 7,622 hand instances with 359 plans. All 24 seats retained at least 99% of their original EV and best-response floor. The combined JSON was 23.8× smaller.
-- On [24 new river boards](BENCHMARKS.md), the default CLI solver had lower mean exploitability than poker-flopsolve and GTO Lab's NumPy reference. It earned slightly less head-to-head against both.
-- On [four wide flops](research/solver/wide.md), Riffle earned more in three at equal iteration counts. It ran slower on every board and lost the separate near-time control.
+- In the [160 ms river benchmark](research/solver/river11.md), Riffle earned positive paired EV against poker-flopsolve f32, f64 and GTO Lab's NumPy solver on each of 24 board averages. The f32 edge was only 0.000601 chips per 100. At equal iteration counts the mean edge was slightly negative.
+- [Binary strategy files](research/solver/packed.md) for 12 other boards used 36,924 bytes including game identifiers. They preserved at least 99% of source EV and best-response floor in 24/24 seats. Mean exploitability rose from 0.01265 to 0.24757 chips. Use the full policy for close comparisons.
 - [Four native C++ threads](research/solver/native.md) processed independent river solves 3.08× as fast as one native thread. The Node package includes the source and exposes `@riffle/engine/native` for explicit compilation with C++17.
 
 Read [the full results, losses and reproduction steps](BENCHMARKS.md). The fixtures use weighted synthetic ranges. No commercial solver or MIT champion was a measured opponent.

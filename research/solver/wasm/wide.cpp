@@ -1,0 +1,366 @@
+// Turn-to-river batches for the wide flop engine. The host validates the game,
+// maps turn hands to stable strength order and allocates private wasm32 memory.
+// Each call evaluates every river and every legal action for one turn history.
+#include <wasm_simd128.h>
+using U32 = unsigned;
+using U16 = unsigned short;
+using F = double;
+using V = v128_t;
+struct Combo {
+  U16 a, b, twin, originalToSorted, weakerEnd, strongerStart;
+};
+struct Seat {
+  U32 count, width, offset;
+  Combo* rows;
+  U16* parent;
+};
+struct Board {
+  Seat seats[2];
+  U32 copies;
+  U16* extra[2];
+};
+struct Node {
+  U32 actor, actions;
+  Node* children;
+  float *regret, *sums;
+  U32 reserved;
+  F amount;
+};
+static_assert(sizeof(Node) == 32 && sizeof(Board) == 52 && sizeof(Combo) == 12);
+extern "C" unsigned char __heap_base;
+extern "C" U32 base() { return (U32)&__heap_base; }
+static Seat* seats;
+static U32 width;
+static F discount, positiveFactor, negativeFactor;
+
+// Preserve original range order for every scalar reduction in the TS reference.
+// The second sweep starts at the *strongest* hand. Leave tied ranks out of both.
+static inline void showdown(U32 u, const F* reach, F* out, F amount) {
+  const auto& hero = seats[u];
+  const auto& villain = seats[1 - u];
+  F blocked[52] = {};
+  F total = 0;
+  U32 j = 0;
+  for (U32 k = 0; k < hero.count; ++k) {
+    const Combo& h = hero.rows[k];
+    while (j < h.weakerEnd) {
+      const Combo& o = villain.rows[j];
+      const F w = reach[j++];
+      total += w;
+      blocked[o.a] += w;
+      blocked[o.b] += w;
+    }
+    out[k] = total - blocked[h.a] - blocked[h.b];
+  }
+  __builtin_memset(blocked, 0, sizeof(blocked));
+  total = 0;
+  j = villain.count;
+  for (U32 k = hero.count; k-- > 0;) {
+    const Combo& h = hero.rows[k];
+    while (j > h.strongerStart) {
+      const Combo& o = villain.rows[--j];
+      const F w = reach[j];
+      total += w;
+      blocked[o.a] += w;
+      blocked[o.b] += w;
+    }
+    out[k] = (out[k] - (total - blocked[h.a] - blocked[h.b])) * amount;
+  }
+}
+
+static void compatible(U32 u, const F* reach, F* out, F amount) {
+  const auto& hero = seats[u];
+  const auto& villain = seats[1 - u];
+  F blocked[52] = {};
+  F total = 0;
+  for (U32 i = 0; i < villain.count; ++i) {
+    const U32 j = villain.rows[i].originalToSorted;
+    const Combo& o = villain.rows[j];
+    const F w = reach[j];
+    total += w;
+    blocked[o.a] += w;
+    blocked[o.b] += w;
+  }
+  for (U32 k = 0; k < hero.count; ++k) {
+    const Combo& h = hero.rows[k];
+    // Include the identical combination once after subtracting both cards.
+    const F twin = h.twin == 65535 ? 0.0 : reach[h.twin];
+    out[k] = (total - blocked[h.a] - blocked[h.b] + twin) * amount;
+  }
+}
+
+static inline V splat(F x) { return wasm_f64x2_splat(x); }
+static inline V load(const F* p) { return wasm_v128_load(p); }
+static inline void store(F* p, V x) { wasm_v128_store(p, x); }
+static inline V add(V x, V y) { return wasm_f64x2_add(x, y); }
+static inline V mul(V x, V y) { return wasm_f64x2_mul(x, y); }
+static inline V positive(V x) { return wasm_f64x2_pmax(splat(0), x); }
+
+static inline V read(const float* p) {
+  return wasm_f64x2_promote_low_f32x4(wasm_v128_load64_zero(p));
+}
+static inline void write(float* p, V v) {
+  wasm_v128_store64_lane(p, wasm_f32x4_demote_f64x2_zero(v), 0);
+}
+static inline V sub(V a, V b) { return wasm_f64x2_sub(a, b); }
+static inline V probability(V x, V y) {
+  auto total = add(positive(x), positive(y));
+  return wasm_v128_bitselect(wasm_f64x2_div(positive(x), total), splat(.5),
+                             wasm_f64x2_gt(total, splat(0)));
+}
+static inline void update(float* r, float* s, V before, V action, V result, V mass) {
+  auto delta = sub(action, result);
+  auto tiny =
+      mul(splat(0x1p-44), wasm_f64x2_pmax(wasm_f64x2_abs(action), wasm_f64x2_abs(result)));
+  auto next = add(before, wasm_v128_and(delta, wasm_f64x2_gt(wasm_f64x2_abs(delta), tiny)));
+  write(r, mul(next, wasm_v128_bitselect(splat(positiveFactor), splat(negativeFactor),
+                                         wasm_f64x2_gt(next, splat(0)))));
+  write(s, mul(add(read(s), mass), splat(discount)));
+}
+enum Mode { Train, Average, Best };
+template <Mode mode>
+static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
+  const auto n = seats[u].width;
+  const auto a = d.actions;
+  if (!a) {
+    if (d.actor == 2)
+      showdown(u, opp, out, d.amount);
+    else
+      compatible(u, opp, out, d.actor == u ? -d.amount : d.amount);
+    if (n != seats[u].count) out[n - 1] = 0;
+    return;
+  }
+  const bool mine = d.actor == u;
+  const bool maximize = mode == Best && mine;
+  const auto& seat = seats[d.actor];
+  const auto size = seat.width;
+  float* r = d.regret + seat.offset * a;
+  float* s = d.sums + seat.offset * a;
+  float* source = mode == Train ? r : s;
+  F *next = layer, *policy = next + width, *values = policy + width * a,
+    *child = values + width * a;
+  if (a == 2) {
+    const bool leaf = mine && !d.children[0].actions && !d.children[1].actions;
+    F* second = policy + width;
+    if (!maximize && !leaf) {
+      for (U32 k = 0; k < size; k += 2) {
+        auto w = probability(read(source + k), read(source + size + k));
+        if (mine) store(policy + k, w);
+        if (!mine || mode == Train) {
+          auto reach = load((mine ? own : opp) + k);
+          store(next + k, mul(w, reach));
+          store(second + k, mul(sub(splat(1), w), reach));
+        }
+      }
+    }
+    F *lhs = values, *rhs = values + width;
+    if (!mine) {
+      walk<mode>(d.children[0], u, own, next, out, child);
+      walk<mode>(d.children[1], u, own, second, rhs, child);
+      for (U32 k = 0; k < n; k += 2) store(out + k, add(load(out + k), load(rhs + k)));
+      return;
+    }
+    walk<mode>(d.children[0], u, next, opp, lhs, child);
+    walk<mode>(d.children[1], u, second, opp, rhs, child);
+    for (U32 k = 0; k < n; k += 2) {
+      auto l = load(lhs + k), h = load(rhs + k);
+      if (maximize) {
+        store(out + k, wasm_f64x2_pmax(l, h));
+        continue;
+      }
+      auto x = read(source + k), y = read(source + n + k);
+      auto w = leaf ? probability(x, y) : load(policy + k);
+      auto z = sub(splat(1), w);
+      auto v = add(mul(w, l), mul(z, h));
+      store(out + k, v);
+      if (mode == Train) {
+        auto reach = load(own + k);
+        update(r + k, s + k, x, l, v, mul(w, reach));
+        update(r + n + k, s + n + k, y, h, v, mul(z, reach));
+      }
+    }
+    return;
+  }
+  // Arbitrary menus, including raises. Only the updating player needs
+  // separate child values for regret matching.
+  if (!maximize)
+    for (U32 k = 0; k < size; k += 2) {
+      V sum = splat(0);
+      for (U32 j = 0; j < a; ++j) sum = add(sum, positive(read(source + j * size + k)));
+      for (U32 j = 0; j < a; ++j) {
+        V x = positive(read(source + j * size + k));
+        store(policy + j * width + k, wasm_v128_bitselect(wasm_f64x2_div(x, sum), splat(1.0 / a),
+                                                          wasm_f64x2_gt(sum, splat(0))));
+      }
+    }
+  for (U32 j = 0; j < a; ++j) {
+    F *mix = policy + j * width, *v = values + j * width;
+    if (!mine || mode == Train)
+      for (U32 k = 0; k < size; k += 2)
+        store(next + k, mul(load((mine ? own : opp) + k), load(mix + k)));
+    walk<mode>(d.children[j], u, mine ? next : own, mine ? opp : next, v, child);
+    for (U32 k = 0; k < n; k += 2) {
+      V x = load(v + k);
+      if (mine && !maximize) x = mul(x, load(mix + k));
+      if (j) x = maximize ? wasm_f64x2_pmax(load(out + k), x) : add(load(out + k), x);
+      store(out + k, x);
+    }
+  }
+  if (mode == Train && mine)
+    for (U32 j = 0; j < a; ++j)
+      for (U32 k = 0; k < n; k += 2) {
+        auto i = j * n + k;
+        update(r + i, s + i, read(r + i), load(values + j * width + k), load(out + k),
+               mul(load(own + k), load(policy + j * width + k)));
+      }
+}
+
+// The check/bet, fold/call river occurs in many different histories. For
+// each hand propagate three showdown reaches and two fold reaches at once.
+// SIMD lanes identify different terminal actions during the sweeps and
+// adjacent private hands in the two policy updates.
+struct Binary {
+  float *r, *s;
+  U32 n;
+  Binary(Node& node, const Seat& seat)
+      : r(node.regret + 2 * seat.offset), s(node.sums + 2 * seat.offset), n(seat.width) {}
+  V mix(U32 k) const { return probability(read(r + k), read(r + n + k)); }
+  V apply(U32 k, V w, V reach, V l, V h) const {
+    V z = sub(splat(1), w);
+    V v = add(mul(w, l), mul(z, h));
+    update(r + k, s + k, read(r + k), l, v, mul(w, reach));
+    update(r + n + k, s + n + k, read(r + n + k), h, v, mul(z, reach));
+    return v;
+  }
+};
+static inline V lo(V x, V y) { return wasm_i64x2_shuffle(x, y, 0, 2); }
+static inline V hi(V x, V y) { return wasm_i64x2_shuffle(x, y, 1, 3); }
+static bool singleSize(const Node& d) {
+  if (d.actor != 0 || d.actions != 2) return false;
+  const Node* a = d.children;
+  if (a[0].actions != 2 || a[1].actions != 2 || a[0].children[0].actor != 2) return false;
+  const Node& b = a[0].children[1];
+  return b.actions == 2 && !b.children[0].actions && b.children[1].actor == 2 &&
+         !a[1].children[0].actions && a[1].children[1].actor == 2;
+}
+template <bool oop>
+static void fused(Node& d, const F* own, const F* opp, F* out, F* layer) {
+  const Seat &hero = seats[oop ? 0 : 1], &villain = seats[oop ? 1 : 0];
+  Node &afterCheck = d.children[0], &faceLead = d.children[1], &faceStab = afterCheck.children[1];
+  Binary first(oop ? afterCheck : d, villain), second(oop ? faceLead : faceStab, villain);
+  V *show = (V*)layer, *fold = show + width, *won = fold + width, *gain = won + width;
+  F *called = (F*)(gain + width), *wonCall = called + width;
+  for (U32 k = 0; k < villain.width; k += 2) {
+    const V x = first.mix(k), y = second.mix(k), r = load(opp + k);
+    V left = mul(x, r), right = mul(sub(splat(1), x), r);
+    V foldBet = mul(y, oop ? r : left), callBet = mul(sub(splat(1), y), oop ? r : left);
+    V b = oop ? right : callBet;
+    show[k] = lo(left, b);
+    show[k + 1] = hi(left, b);
+    V f = oop ? right : foldBet, g = oop ? foldBet : right;
+    fold[k] = lo(f, g);
+    fold[k + 1] = hi(f, g);
+    store(called + k, oop ? callBet : right);
+  }
+  // Compatible mass for both folds. Keep the original range summation order.
+  V blocked[52] = {}, sum = splat(0);
+  for (U32 k = 0; k < villain.count; k++) {
+    U32 i = villain.rows[k].originalToSorted;
+    const auto& o = villain.rows[i];
+    V v = fold[i];
+    sum = add(sum, v);
+    blocked[o.a] = add(blocked[o.a], v);
+    blocked[o.b] = add(blocked[o.b], v);
+  }
+  const V penalties = wasm_f64x2_make(faceStab.children[0].amount * (oop ? -1 : 1),
+                                      faceLead.children[0].amount * (oop ? 1 : -1));
+  for (U32 k = 0; k < hero.count; k++) {
+    const auto& h = hero.rows[k];
+    auto x = sub(sub(sum, blocked[h.a]), blocked[h.b]);
+    if (h.twin != 65535) x = add(x, fold[h.twin]);
+    gain[k] = mul(x, penalties);
+  }
+  const V amounts = wasm_f64x2_make(afterCheck.children[0].amount, faceStab.children[1].amount);
+  F cards[52] = {};
+  for (U32 pass = 0; pass < 2; pass++) {
+    __builtin_memset(blocked, 0, sizeof(blocked));
+    __builtin_memset(cards, 0, sizeof(cards));
+    sum = splat(0);
+    F total = 0;
+    U32 j = pass ? villain.count : 0;
+    for (U32 z = 0; z < hero.count; ++z) {
+      U32 k = pass ? hero.count - 1 - z : z;
+      const auto& h = hero.rows[k];
+      U32 end = pass ? h.strongerStart : h.weakerEnd;
+      while (j != end) {
+        U32 idx = pass ? --j : j++;
+        const auto& o = villain.rows[idx];
+        V v = show[idx];
+        F w = called[idx];
+        sum = add(sum, v);
+        total += w;
+        blocked[o.a] = add(blocked[o.a], v);
+        cards[o.a] += w;
+        blocked[o.b] = add(blocked[o.b], v);
+        cards[o.b] += w;
+      }
+      V x = sub(sub(sum, blocked[h.a]), blocked[h.b]);
+      F y = total - cards[h.a] - cards[h.b];
+      if (pass) {
+        won[k] = mul(sub(won[k], x), amounts);
+        wonCall[k] = (wonCall[k] - y) * faceLead.children[1].amount;
+      } else {
+        won[k] = x;
+        wonCall[k] = y;
+      }
+    }
+  }
+  Binary a(oop ? d : afterCheck, hero), b(oop ? faceStab : faceLead, hero);
+  for (U32 k = 0; k < hero.width; k += 2) {
+    V x = a.mix(k), y = b.mix(k), r = load(own + k);
+    V check = lo(won[k], won[k + 1]), stab = hi(won[k], won[k + 1]), lead = load(wonCall + k);
+    V f = lo(gain[k], gain[k + 1]), g = hi(gain[k], gain[k + 1]);
+    if (oop) {
+      auto v = b.apply(k, y, mul(r, x), f, stab);
+      store(out + k, a.apply(k, x, r, add(check, v), add(g, lead)));
+    } else {
+      auto v = a.apply(k, x, r, check, add(f, stab));
+      store(out + k, add(v, b.apply(k, y, r, g, lead)));
+    }
+  }
+}
+
+extern "C" void batch(Node* root, Board* boards, U32 count, U32 u, U32 mode, F* data, U32 stride,
+                      F pos, F avg, F neg) {
+  width = stride;
+  positiveFactor = pos;
+  discount = avg;
+  negativeFactor = neg;
+  F *out = data + 2 * stride, *own = out + stride, *opp = own + stride, *v = opp + stride,
+    *layer = v + stride;
+  __builtin_memset(out, 0, stride * sizeof(F));
+  const bool fast = mode == Train && singleSize(*root);
+  for (U32 i = 0; i < count; ++i) {
+    const Board& b = boards[i];
+    seats = boards[i].seats;
+    const Seat &p = seats[u], &q = seats[1 - u];
+    if (mode == Train)
+      for (U32 k = 0; k < p.count; ++k) own[k] = data[p.parent[k]];
+    for (U32 k = 0; k < q.count; ++k) opp[k] = data[stride + q.parent[k]];
+    if (fast) {
+      if (!u)
+        fused<true>(*root, own, opp, v, layer);
+      else
+        fused<false>(*root, own, opp, v, layer);
+    } else if (mode == Train)
+      walk<Train>(*root, u, own, opp, v, layer);
+    else if (mode == Average)
+      walk<Average>(*root, u, own, opp, v, layer);
+    else
+      walk<Best>(*root, u, own, opp, v, layer);
+    for (U32 k = 0; k < p.count; ++k) out[p.parent[k]] += v[k];
+    for (U32 j = 0; j < b.copies; ++j)
+      for (U32 k = 0; k < p.count; ++k) out[b.extra[u][p.count * j + k]] += v[k];
+  }
+  for (U32 k = 0; k < stride; ++k) out[k] *= 1.0 / 44;
+}

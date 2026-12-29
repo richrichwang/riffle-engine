@@ -32,7 +32,7 @@ export function solveConfig(c: CompressionConfig & SolveOptions & { ensemble?: b
     return solveRiverEnsemble(toSpot(c), c.iterations);
   }
   return solveRiverAuto(toSpot(c), c.iterations, {
-    averaging: c.averaging ?? 'adaptive',
+    averaging: c.averaging ?? (c.recencyBudget === undefined ? 'accelerated' : 'adaptive'),
     targetExploitability: c.targetExploitability,
     checkEvery: c.checkEvery,
     recencyBudget: c.recencyBudget,

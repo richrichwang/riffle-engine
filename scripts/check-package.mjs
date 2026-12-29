@@ -45,15 +45,35 @@ try {
   }
   for (const mode of ['preflop', 'chart', 'playbook', 'verify', 'solve', 'wide', 'track']) {
     const input = JSON.parse(node(cli, '--' + mode, '--example'));
-    if (mode === 'wide') Object.assign(input, { iterations: 1, samples: 1 });
+    if (mode === 'wide')
+      Object.assign(input, { iterations: 1, samples: 48, oop: 'AA,TT,KQs', ip: 'JJ,AQs,98s' });
     writeFileSync(join(tmp, mode + '.json'), JSON.stringify(input));
     const data = JSON.parse(node(cli, '--' + mode, mode + '.json', '--json'));
     if (mode === 'verify') assert.ok(data.pass);
     else assert.ok(Number.isFinite(data.exploitability));
     if (mode === 'playbook') assert.ok(data.certificate.pass);
-    if (mode === 'wide') assert.equal(data.selected.player, 1);
+    if (mode === 'wide') {
+      assert.equal(data.selected.player, 1);
+      assert.equal(data.backend, 'wasm');
+      assert.equal(data.runoutsEvaluated, 2352);
+    }
     console.log(mode, 'ok');
   }
+  writeFileSync(
+    join(tmp, 'packed.mjs'),
+    `
+    import assert from 'node:assert/strict';
+    import {solveConfig,packRiverPolicy,unpackRiverPolicy,evaluateArena} from '@riffle/engine';
+    import spot from '@riffle/engine/compress-example.json' with {type:'json'};
+    const s=solveConfig(spot);
+    const result=packRiverPolicy(s);
+    const packed=unpackRiverPolicy(s.spot,result.bytes);
+    assert.ok(result.passed.every(Boolean));
+    assert.deepEqual(evaluateArena(s,[packed]).profiles[0].floorEV,result.floorEV);
+    console.log('Packed strategy round trip passed');
+  `,
+  );
+  console.log(node('packed.mjs'));
   writeFileSync(
     join(tmp, 'native.mjs'),
     `
@@ -62,7 +82,7 @@ try {
    import spot from '@riffle/engine/compress-example.json' with {type:'json'};
    import assert from 'node:assert/strict';
    const binary=buildNative('./batch');
-   const [a,b]=solveRiverBatchNative([toSpot(spot),toSpot(spot)],spot.iterations,{binary,threads:2,averaging:'adaptive',targetExploitability:spot.targetExploitability});
+   const [a,b]=solveRiverBatchNative([toSpot(spot),toSpot(spot)],spot.iterations,{binary,threads:2,averaging:'accelerated',targetExploitability:spot.targetExploitability});
    assert.deepEqual(a.ev,b.ev);assert.deepEqual(a.ev,solveConfig(spot).ev);
    console.log('Native consumer parity passed');
   `,

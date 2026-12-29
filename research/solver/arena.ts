@@ -7,7 +7,7 @@ type Pair = [number, number];
 type Game = Pick<Solution, 'spot' | 'root' | 'decisions' | 'hands'>;
 export type ArenaConfig = Omit<LabConfig, 'group' | 'interval' | 'line' | 'hero'> & {
   retain?: number;
-  averaging?: 'balanced' | 'adaptive' | 'standard' | 'cubic' | 'recent';
+  averaging?: 'accelerated' | 'balanced' | 'adaptive' | 'standard' | 'cubic' | 'recent';
   recencyBudget?: number;
 };
 export type ArenaPolicy = {

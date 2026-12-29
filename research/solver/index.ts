@@ -18,7 +18,15 @@ export * from './arena.js';
 export * from './offTree.js';
 export * from './playbook.js';
 export * from './tracker.js';
-export * from './wide.js';
+export {
+  solveWideFlop,
+  type WideFlopConfig,
+  type WideFlopResult,
+  type WidePolicy,
+  type WideDecision,
+} from './wide.js';
+export { hasWideWasm } from './wideKernel.js';
 export * from './preflop.js';
 export { solveConfig } from './headless.js';
 export * from './ensemble.js';
+export * from './packed.js';

@@ -1,5 +1,14 @@
 # Release history
 
+## 1.1.0 · 2026-12-29
+
+- Added a SIMD WebAssembly backend to the full wide flop search, including shared terminal sweeps, exact suit permutations, a soft clock and independent expanded-policy replay. Sampled solves retain the TypeScript path.
+- Changed full wide solves to quartic averaging and 50% negative-regret retention. Use `averaging: 'cubic'` with `backend: 'typescript'` to reproduce the older trajectory.
+- Made accelerated averaging the high-level river default. The low-level APIs retain their prior defaults. Explicit adaptive averaging, playbooks, verification and historical models are still available. Rebuild the optional native binary for the new schedule.
+- Added packed binary river policies for JavaScript with independent retention checks in both seats.
+- Added paired wall-clock studies, fixed-iteration controls, a decision-level diagnosis, and tests of techniques reported by MIT Pokerbots teams.
+
+
 ## 1.0.0 · 2026-12-29
 
 - Added portable river playbooks, export and replay checks for both EV targets, and a Python mixed-integer search for minimum consecutive mixed groups.

@@ -2,7 +2,7 @@
 
 Use `solveWideFlop` for hundreds of combinations per seat. Riffle keeps a separate strategy for each private combination, betting history and ordered public board. It trains both players from the flop through the river. Each street can have its own bet menu and raise cap.
 
-**Read the reported exploitability before using any strategy.** The shipped example uses 48 full passes, takes about 43 seconds on the benchmark host, and reaches a gap of 0.391 chips per 100-chip pot. For a quick interface check, use 12 iterations with eight river samples. That shorter run reaches a gap of 34.728 chips on the same board. More iterations may be necessary for a given accuracy target.
+**Read the reported exploitability before using any strategy.** In v1.1, full passes use a C++/WebAssembly kernel when SIMD is available. The [timed study](flop11.md) includes matched solver clocks, street-by-street cross-play and a separate v1.0 control. Sampled runs still use TypeScript. A short sampled run can have a large best-response gap.
 
 ## Example
 
@@ -10,7 +10,8 @@ Use `solveWideFlop` for hundreds of combinations per seat. Riffle keeps a separa
 import { solveWideFlop, cardName } from '@riffle/engine';
 import example from '@riffle/engine/wide-example.json' with { type: 'json' };
 
-const game = solveWideFlop({ ...example, iterations: 48, samples: 48 });
+const game = solveWideFlop({ ...example, iterations: 10000, samples: 48, timeBudgetMs: 20000 });
+console.log(game.backend, game.iterations, game.representatives, game.timingMs);
 console.log(game.hands, game.ev, game.floorEV, game.exploitability);
 console.log(game.runoutsTrained, game.runoutsEvaluated, game.strategyBytes);
 const decision = game.inspect(['check']);
@@ -33,16 +34,42 @@ npx riffle-engine --wide wide.json --json > results.json
 
 The JSON result includes the root, plus the chosen decision in `selected`. The JavaScript API supports arbitrary subsequent `inspect(line)` calls. Each row lists its two numeric card IDs and probabilities in action order. Rows include all combinations surviving the public cards, even when a prior action has zero reach. A row with no accumulated mass defaults to uniform play. Actions are local to the current street. After a completed betting round, specify the next card in the path.
 
+## Full-tree execution
+
+`backend` accepts `'auto'`, `'wasm'` or `'typescript'`. The default selects the SIMD kernel on supported runtimes when `samples` is 48. Forcing WASM on a sampled solve is an error. `hasWideWasm()` checks availability. No compiler or network is required.
+
+The hot path handles a whole turn-to-river batch. It copies reaching hands into stable strength order and stores each action contiguously for two-lane SIMD updates. On a one-size, no-raise river, the five terminal actions previously repeated many of the same card lookups. One new traversal accumulates the two fold amounts together, then sweeps all three showdown reaches together. Opponent card removal, the identical-hand correction, ties, stack caps and both seats' own action probabilities remain in the calculation. Wider menus use a general recursive kernel. Flop and turn choices remain in TypeScript.
+
+On full WASM solves a suit swap must preserve the input flop and both complete weighted ranges. When mapping equivalent rivers it must also fix the turn. The parent accumulates the value of every physical deal with private hands permuted back into place. `representatives` counts river boards evaluated directly in a complete pass. For example, J♥ 8♥ 5♠ with the example ranges uses 1,429 representatives for 2,352 ordered runouts. Inspection and cross-play use physical hands and boards. To disable grouping, use `suitIsomorphism: false`.
+
+Symmetry changes the order of floating-point sums. A near-zero regret at a tie can change a later action, especially on small ranges. Compare the returned policy against `game.replay()` to check both seat EVs and best responses via TypeScript over every physical board, outside the training clock. The tests also compare ungrouped WASM with TypeScript through split sizes and raises. In the small J♠ 7♠ 3♠ regression game, the grouped and ungrouped trajectories differed by about 0.003 chips of OOP EV after five passes under the pilot schedule. Each trajectory must be scored against its own policy.
+
 ## How the memory and time budgets work
+
+- `iterations` sets the hard cap. `timeBudgetMs` is an optional positive, soft wall-clock budget. It starts before setup. The solver completes at least one full alternating update and estimates the remaining work for scoring and restoring hand order. A single long update, export or scheduling delay can exceed the requested time. Inspect `timingMs` and the returned iteration count. Cross-play and optional replay are separate.
+- Full runs default to `averaging: 'accelerated'` with fourth-power iteration weights and a 0.5 multiplier on negative regrets. Sampled runs default to `'cubic'` and 0.2. Both use own reach and a 1.5 exponent for positive regrets. Set `negativeRetention` in [0, 1] to override the multiplier. For v1.0 arithmetic choose `backend: 'typescript'` and `averaging: 'cubic'`.
 
 - `samples: 48` is the API default. Every training pass integrates all 49 public turns and 48 possible public rivers per turn. Removing four private cards leaves 45 × 44 legal ordered completions for each compatible private deal.
 - Values from 1 to 47 enable sampled training. Each turn has its own shuffled river deck. Riffle rotates through equal-size batches, reshuffling at the boundaries of complete cycles. Batches contain distinct cards. Within a turn, visit counts differ by at most one. Both player updates use the same batch. At chance, Riffle multiplies each surviving contribution by 48 divided by the batch size before the usual division by 44. Local discounts advance only when a board is visited. Sampling trades training accuracy for time. The default seed is 1947.
 - Every final evaluation includes every physical runout, even those never sampled during training. Best responses select actions after integrating hidden opponent hands and unseen cards. The `floorEV` values are per-seat guarantees in this finite tree. `exploitability` equals half of the pot minus half the sum of those guarantees. It measures residual exposure of the returned policy in chips.
-- Regrets and reach-weighted action totals use two 32-bit floats per action and live hand. Policy probabilities are derived in scratch space. Payoff arithmetic uses JavaScript numbers. Two-action nodes propagate both child reaches together. Pairs of reversed final cards share showdown ranks and card-removal tables. Positive regrets receive the standard DCFR exponent 1.5, negative regrets retain 20%, and average strategies use exponent 3.
-- `strategyBytes` counts the two training tables. The 1 GiB allocation guard excludes cached matchups, hand maps, traversal scratch, runtime overhead and any other solver in memory. Sampling retains all tables and primarily saves compute. Other guards limit the betting skeleton to 50,000 nodes and estimate up to 2,000 decisions per street menu. Multiple bet sizes, raises and deep stacks can still exceed these limits. Limit the tree size before increasing the iteration budget.
-- `solveFlopConfig` remains available for the 64-bit reference, suit reductions, adaptive averaging, target-based stopping, action values and conditional runouts. The wide API uses a fixed iteration budget.
+- Regrets and reach-weighted action totals use two 32-bit floats per action and live hand. Policy probabilities are derived in scratch space. Payoff arithmetic uses double precision. Two-action nodes propagate both child reaches together. Pairs of reversed final cards share showdown ranks and card-removal tables.
+- `strategyBytes` reports the equivalent ungrouped training tables before SIMD padding or suit savings. The 1 GiB allocation guard excludes cached matchups, hand maps, traversal scratch, runtime overhead and any other solver in memory. Sampling retains all tables and primarily saves compute. Other guards limit the betting skeleton to 50,000 nodes and estimate up to 2,000 decisions per street menu. Multiple bet sizes, raises and deep stacks can still exceed these limits. Limit the tree size before increasing the iteration budget.
+- `solveFlopConfig` remains available for the 64-bit reference, suit reductions, adaptive averaging, target-based stopping, action values and conditional runouts.
 
-## Four matched head-to-heads
+## Development checks on the regret schedule
+
+For each run below, hold the average at fourth power, use `wide-example.json` with the stated board and iteration count, and change only `negativeRetention`. The table shows the best-response gap per 100 chips, lower is better. These were development runs. The schedule was fixed before measuring the last two new boards in the [timing panel](flop11.md).
+
+| Flop | Passes | Retain 20% | Retain 50% |
+| --- | ---: | ---: | ---: |
+| J♥ 8♥ 5♠ | 64 | 0.240079 | 0.202574 |
+| A♥ 8♥ 4♥ | 64 | 0.279161 | 0.249408 |
+| A♣ 6♦ 2♠ | 64 | 0.224273 | 0.289005 |
+| J♥ 8♥ 5♠ | 165 | 0.085498 | 0.037240 |
+
+Retaining more negative regret makes an action that previously underperformed take longer to return to the mix. This reduced the gap on the original two-tone problem and regressed on A♣ 6♦ 2♠. In the 165-pass two-tone sweep the other tested multipliers 0 and 0.35 gave gaps 0.050984 and 0.062764. The clock benchmark uses the same 0.5 setting across all textures.
+
+## Historical v1.0 comparisons
 
 Riffle had a smaller best-response gap and a positive seat-swapped edge on three of the four boards. Across boards with equal weight, mean exploitability was 0.462 chips for Riffle and 0.506 for the peer. Mean edge was +0.00851 chips per 100-chip pot. Riffle took longer to run on every board.
 
@@ -69,7 +96,7 @@ On J♥ 8♥ 5♠ we gave the faster peer 96 iterations against Riffle's 48. The
 
 ## Reproduce and test
 
-From a fresh checkout after `npm ci`, the study writes one JSON record per board. Compare the measurements with [the saved results](wide-study.ndjson). The two optional commands repeat the monotone attribution and the two-tone time comparison.
+Use tag v1.0.0 for these historical fixed-iteration numbers. From a fresh checkout after `npm ci`, the study writes one JSON record per board. Compare the measurements with [the saved results](wide-study.ndjson). The two optional commands repeat the monotone attribution and the two-tone time comparison.
 
 ```sh
 node --import tsx --test research/solver/wide.test.ts

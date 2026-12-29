@@ -18,7 +18,7 @@ interface Kernel {
   base(): number;
   seat(u: number, count: number, weights: number, combos: number): void;
   begin(root: number, scratch: number): number;
-  step(average: number, recent: number, positive: number): void;
+  step(average: number, recent: number, positive: number, accelerated: number): void;
   policy(recentSeatMask: number): void;
   evaluate(player: number, best: number): number;
 }
@@ -51,11 +51,14 @@ const key = ([a, b]: Hand) => (a < b ? a * 52 + b : b * 52 + a);
 export function solveRiverWasm(
   spot: RiverSpot,
   iterations: number,
-  options: SolveOptions = {},
+  options: SolveOptions & {
+    /** Return true to stop after the current complete update, before final evaluation. */
+    stopAfterIteration?: (iteration: number) => boolean;
+  } = {},
 ): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options;
-  const { adaptive, recencyBudget, exponent, alpha } = riverSchedule(options);
+  const { adaptive, accelerated, recencyBudget, exponent, alpha } = riverSchedule(options);
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -176,8 +179,14 @@ export function solveRiverWasm(
   for (let t = 1; t <= iterations; t++) {
     const ratio = t / (t + 1),
       factor = Math.pow(t, alpha);
-    wasm.step(Math.pow(ratio, exponent), adaptive ? Math.pow(ratio, 5) : 0, factor / (factor + 1));
-    if (t !== iterations && (target === undefined || t % checkEvery !== 0)) continue;
+    wasm.step(
+      Math.pow(ratio, exponent),
+      adaptive ? Math.pow(ratio, 5) : 0,
+      factor / (factor + 1),
+      +accelerated,
+    );
+    const stop = options.stopAfterIteration?.(t);
+    if (!stop && t !== iterations && (target === undefined || t % checkEvery !== 0)) continue;
     wasm.policy(0);
     let a = wasm.evaluate(0, 1),
       b = wasm.evaluate(1, 1);
@@ -197,7 +206,7 @@ export function solveRiverWasm(
     floorEV[1] = spot.pot / 2 - a;
     exploitability = (a + b) / 2;
     completed = t;
-    if (target !== undefined && exploitability <= target) break;
+    if (stop || (target !== undefined && exploitability <= target)) break;
   }
   const value = wasm.evaluate(0, 0);
   const policies = new Float64Array(memory, policyStart, strategyBytes / 8).slice();

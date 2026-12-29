@@ -194,9 +194,9 @@ export class Matchups {
   readonly strength: [Float64Array, Float64Array];
   // Card columns and cut points in hand-strength order. Each showdown uses
   // identical orderings. Only the reach vector changes between iterations.
-  private readonly sorted: [SortedHands, SortedHands];
+  readonly sorted: [SortedHands, SortedHands];
   private readonly cards: [Uint8Array, Uint8Array];
-  private readonly same: [Int32Array, Int32Array];
+  readonly same: [Int32Array, Int32Array];
   private readonly byCard = new Float64Array(52);
 
   constructor(board: number[], hands: [Hand[], Hand[]]) {
@@ -360,9 +360,10 @@ export type StopCriteria = {
 
 export type SolveOptions = Partial<StopCriteria> & {
   /** Weight by own reach and t^2 (standard), t^3 (cubic), or t^5 (recent).
+   * Accelerated uses t^4, discounts at each seat update and reuses the resulting policy.
    * Balanced uses t^5 with a 1.35 positive regret exponent.
    * Adaptive compares t^2 and t^5 against a best response separately for each seat. */
-  averaging?: 'balanced' | 'standard' | 'adaptive' | 'cubic' | 'recent';
+  averaging?: 'accelerated' | 'balanced' | 'standard' | 'adaptive' | 'cubic' | 'recent';
   /** Adaptive only. Permit this many extra chips of worst-case loss per seat
    * to prefer the more recent policy at the same training checkpoint. Default 0. */
   recencyBudget?: number;
@@ -370,17 +371,24 @@ export type SolveOptions = Partial<StopCriteria> & {
 
 export function riverSchedule(options: SolveOptions = {}) {
   const { averaging = 'standard', recencyBudget = 0 } = options;
-  if (!['standard', 'adaptive', 'cubic', 'recent', 'balanced'].includes(averaging))
+  if (!['standard', 'adaptive', 'cubic', 'recent', 'balanced', 'accelerated'].includes(averaging))
     throw new RangeError('Unknown averaging mode');
   const adaptive = averaging === 'adaptive';
   if (!Number.isFinite(recencyBudget) || recencyBudget < 0 || (!adaptive && recencyBudget !== 0))
     throw new RangeError('Use a finite nonnegative recencyBudget with adaptive averaging');
   return {
     adaptive,
+    accelerated: averaging === 'accelerated',
     recencyBudget,
     alpha: averaging === 'balanced' ? 1.35 : 1.5,
     exponent:
-      averaging === 'balanced' || averaging === 'recent' ? 5 : averaging === 'cubic' ? 3 : 2,
+      averaging === 'accelerated'
+        ? 4
+        : averaging === 'balanced' || averaging === 'recent'
+          ? 5
+          : averaging === 'cubic'
+            ? 3
+            : 2,
   };
 }
 
@@ -392,7 +400,7 @@ export function solveRiver(
 ): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options ?? {};
-  const { adaptive, recencyBudget, exponent, alpha } = riverSchedule(options);
+  const { adaptive, accelerated, recencyBudget, exponent, alpha } = riverSchedule(options);
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -471,7 +479,8 @@ export function solveRiver(
     }
   };
 
-  let averageDiscount = 1,
+  let positiveDiscount = 1,
+    averageDiscount = 1,
     recentDiscount = 1;
   /**
    * Write player u's counterfactual payoffs, weighted by opposing reach, into out.
@@ -535,6 +544,7 @@ export function solveRiver(
           const i = k * A + a;
           // Opponent reach is already included in child payoffs. Own reach weights the average.
           regrets[i] += child[k] - out[k];
+          if (accelerated) regrets[i] *= regrets[i] > 0 ? positiveDiscount : 0.5;
           const mass = reachOwn[k] * strategy[i];
           sums[i] = (sums[i] + mass) * averageDiscount;
           if (recent) recent[i] = (recent[i] + mass) * recentDiscount;
@@ -557,16 +567,17 @@ export function solveRiver(
     // Average discounts can be fused into the single update of each row.
     averageDiscount = Math.pow(t / (t + 1), exponent);
     recentDiscount = adaptive ? Math.pow(t / (t + 1), 5) : 0;
+    const power = Math.pow(t, alpha);
+    positiveDiscount = power / (power + 1);
     walk(root, 0, weights[0], weights[1], values, 0, 'train');
     walk(root, 1, weights[1], weights[0], values, 0, 'train');
     // Discounted CFR (Brown and Sandholm 2019) with configurable alpha, beta 0, configurable gamma.
-    const power = Math.pow(t, alpha);
-    const positiveDiscount = power / (power + 1);
-    for (const { regrets } of policies) {
-      for (let i = 0; i < regrets.length; i++) {
-        regrets[i] *= regrets[i] > 0 ? positiveDiscount : 0.5;
+    if (!accelerated)
+      for (const { regrets } of policies) {
+        for (let i = 0; i < regrets.length; i++) {
+          regrets[i] *= regrets[i] > 0 ? positiveDiscount : 0.5;
+        }
       }
-    }
 
     if (t === iterations || (target !== undefined && t % checkEvery === 0)) {
       // Check the same average policy we would return at this iteration.

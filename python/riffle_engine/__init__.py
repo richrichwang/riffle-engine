@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 _MODES = {"solve", "arena", "flop", "turn", "opponent", "compress", "playbook",
           "verify", "model", "preflop", "chart", "track", "wide", "menu", "sizing", "river"}
 
