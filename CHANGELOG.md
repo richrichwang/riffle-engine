@@ -1,5 +1,12 @@
 # Release history
 
+## 1.5.0 · 2026-12-29
+
+- Ported the predictive update to [wide turns and flops](research/solver/wide15.md) in TypeScript and C++/WebAssembly. Full multi-size and raise games use it by default. Use `averaging: 'refined'` for the preceding wide schedule. Added external profile scoring, a training-only budget including setup and training memory accounting.
+- Made [tapered averaging](research/solver/small15.md) the high-level river default. Up to 4,096 padded hand-action cells it chooses the better guaranteed EV by seat from two running averages. Larger games keep the 1.4 predictive schedule. Rebuild optional native binaries.
+- Published full-deal comparisons with poker-flopsolve, GTO Lab NumPy and GTO Lab Rust WebAssembly, including individual timings, losses, controls and reproduction scripts. Only the first two peers expose complete strategies for direct play.
+- Added [2026 public bot matches and turn opening compression tests](research/solver/modern15.md), with separate competition and Hold’em results. Node archives include the 1.5 measurement logs. Earlier logs are available in the repository.
+
 ## 1.4.0 · 2026-12-29
 
 - Changed the high-level [river default](research/solver/river14.md) to `predictive`. The TypeScript, WebAssembly and native kernels use a separate one-step forecast, longer memory for negative regrets and a seventh-power strategy average. Rebuild optional native binaries. Low-level defaults, adaptive playbooks and earlier streets are unchanged.

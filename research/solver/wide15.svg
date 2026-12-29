@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" role="img" aria-labelledby="title desc">
+<title id="title">Riffle 1.5 expected chip edge against poker-flopsolve</title>
+<desc id="desc">Riffle has positive edge on all ten games at fixed iterations. It loses 0.008 chips on one of ten at fixed time.</desc>
+<rect width="960" height="620" rx="16" fill="#101f2e"/>
+<g font-family="system-ui,sans-serif" fill="#f9faff">
+<text x="32" y="44" font-size="25" font-weight="700">Riffle 1.5 against poker-flopsolve</text>
+<text x="32" y="75" font-size="16" fill="#cadeed">Expected chips per 256-chip pot, averaged across seats. Positive values favor Riffle.</text>
+<text x="32" y="117" font-size="16" font-weight="600">Board</text>
+<text x="175" y="117" font-size="16" font-weight="600">Decisions</text>
+<text x="310" y="117" font-size="16" font-weight="600">Equal iterations</text>
+<text x="635" y="117" font-size="16" font-weight="600">Equal time</text>
+<path d="M310 148v404" stroke="#3c5162"/>
+<text x="310" y="142" font-size="13" fill="#abc4d3" text-anchor="middle">0</text>
+<path d="M402 148v404" stroke="#3c5162"/>
+<text x="402" y="142" font-size="13" fill="#abc4d3" text-anchor="middle">1</text>
+<path d="M494 148v404" stroke="#3c5162"/>
+<text x="494" y="142" font-size="13" fill="#abc4d3" text-anchor="middle">2</text>
+<path d="M635 148v404" stroke="#3c5162"/>
+<text x="635" y="142" font-size="13" fill="#abc4d3" text-anchor="middle">0</text>
+<path d="M727 148v404" stroke="#3c5162"/>
+<text x="727" y="142" font-size="13" fill="#abc4d3" text-anchor="middle">1</text>
+<path d="M819 148v404" stroke="#3c5162"/>
+<text x="819" y="142" font-size="13" fill="#abc4d3" text-anchor="middle">2</text>
+<text x="32" y="175" font-family="monospace" font-size="16">Kd 9d 5c</text>
+<text x="252" y="175" fill="#c4d7e6" text-anchor="end" font-size="15">57,240</text>
+<rect x="310.000" y="164" width="21.360" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="331.360" cy="170" r="4" fill="#72d9c3"/>
+<text x="341.4" y="175" fill="#72d9c3" font-family="monospace" font-size="15">+0.232</text>
+<rect x="635.000" y="164" width="0.988" height="12" rx="2" fill="#95bfff"/>
+<circle cx="635.988" cy="170" r="4" fill="#95bfff"/>
+<text x="646.0" y="175" fill="#95bfff" font-family="monospace" font-size="15">+0.011</text>
+<text x="32" y="214" font-family="monospace" font-size="16">As 9s 6s</text>
+<text x="252" y="214" fill="#c4d7e6" text-anchor="end" font-size="15">900,544</text>
+<rect x="310.000" y="203" width="69.430" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="379.430" cy="209" r="4" fill="#72d9c3"/>
+<text x="389.4" y="214" fill="#72d9c3" font-family="monospace" font-size="15">+0.755</text>
+<rect x="635.000" y="203" width="2.437" height="12" rx="2" fill="#95bfff"/>
+<circle cx="637.437" cy="209" r="4" fill="#95bfff"/>
+<text x="647.4" y="214" fill="#95bfff" font-family="monospace" font-size="15">+0.026</text>
+<text x="32" y="253" font-family="monospace" font-size="16">Ks Td 7s</text>
+<text x="252" y="253" fill="#c4d7e6" text-anchor="end" font-size="15">900,544</text>
+<rect x="310.000" y="242" width="40.677" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="350.677" cy="248" r="4" fill="#72d9c3"/>
+<text x="360.7" y="253" fill="#72d9c3" font-family="monospace" font-size="15">+0.442</text>
+<rect x="635.000" y="242" width="105.138" height="12" rx="2" fill="#95bfff"/>
+<circle cx="740.138" cy="248" r="4" fill="#95bfff"/>
+<text x="750.1" y="253" fill="#95bfff" font-family="monospace" font-size="15">+1.143</text>
+<text x="32" y="292" font-family="monospace" font-size="16">Qh 8h 3h</text>
+<text x="252" y="292" fill="#c4d7e6" text-anchor="end" font-size="15">1,022,556</text>
+<rect x="310.000" y="281" width="122.734" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="432.734" cy="287" r="4" fill="#72d9c3"/>
+<text x="442.7" y="292" fill="#72d9c3" font-family="monospace" font-size="15">+1.334</text>
+<rect x="635.000" y="281" width="91.447" height="12" rx="2" fill="#95bfff"/>
+<circle cx="726.447" cy="287" r="4" fill="#95bfff"/>
+<text x="736.4" y="292" fill="#95bfff" font-family="monospace" font-size="15">+0.994</text>
+<text x="32" y="331" font-family="monospace" font-size="16">5d 6d 7d</text>
+<text x="252" y="331" fill="#c4d7e6" text-anchor="end" font-size="15">1,145,740</text>
+<rect x="310.000" y="320" width="159.210" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="469.210" cy="326" r="4" fill="#72d9c3"/>
+<text x="479.2" y="331" fill="#72d9c3" font-family="monospace" font-size="15">+1.731</text>
+<rect x="635.000" y="320" width="142.906" height="12" rx="2" fill="#95bfff"/>
+<circle cx="777.906" cy="326" r="4" fill="#95bfff"/>
+<text x="787.9" y="331" fill="#95bfff" font-family="monospace" font-size="15">+1.553</text>
+<path d="M32 352H922" stroke="#3c5162"/>
+<text x="32" y="384" font-family="monospace" font-size="16">Qh 7h 4s 9s</text>
+<text x="252" y="384" fill="#c4d7e6" text-anchor="end" font-size="15">38,080</text>
+<rect x="310.000" y="373" width="85.536" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="395.536" cy="379" r="4" fill="#72d9c3"/>
+<text x="405.5" y="384" fill="#72d9c3" font-family="monospace" font-size="15">+0.930</text>
+<rect x="635.000" y="373" width="23.925" height="12" rx="2" fill="#95bfff"/>
+<circle cx="658.925" cy="379" r="4" fill="#95bfff"/>
+<text x="668.9" y="384" fill="#95bfff" font-family="monospace" font-size="15">+0.260</text>
+<text x="32" y="423" font-family="monospace" font-size="16">Jc 7c 2d Ts</text>
+<text x="252" y="423" fill="#c4d7e6" text-anchor="end" font-size="15">44,004</text>
+<rect x="310.000" y="412" width="85.154" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="395.154" cy="418" r="4" fill="#72d9c3"/>
+<text x="405.2" y="423" fill="#72d9c3" font-family="monospace" font-size="15">+0.926</text>
+<rect x="635.000" y="412" width="214.285" height="12" rx="2" fill="#95bfff"/>
+<circle cx="849.285" cy="418" r="4" fill="#95bfff"/>
+<text x="859.3" y="423" fill="#95bfff" font-family="monospace" font-size="15">+2.329</text>
+<text x="32" y="462" font-family="monospace" font-size="16">Ah 8d 6h 4s</text>
+<text x="252" y="462" fill="#c4d7e6" text-anchor="end" font-size="15">44,004</text>
+<rect x="310.000" y="451" width="31.003" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="341.003" cy="457" r="4" fill="#72d9c3"/>
+<text x="351.0" y="462" fill="#72d9c3" font-family="monospace" font-size="15">+0.337</text>
+<rect x="635.000" y="451" width="46.419" height="12" rx="2" fill="#95bfff"/>
+<circle cx="681.419" cy="457" r="4" fill="#95bfff"/>
+<text x="691.4" y="462" fill="#95bfff" font-family="monospace" font-size="15">+0.505</text>
+<text x="32" y="501" font-family="monospace" font-size="16">Tc 9h 8s 7d</text>
+<text x="252" y="501" fill="#c4d7e6" text-anchor="end" font-size="15">44,004</text>
+<rect x="310.000" y="490" width="49.891" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="359.891" cy="496" r="4" fill="#72d9c3"/>
+<text x="369.9" y="501" fill="#72d9c3" font-family="monospace" font-size="15">+0.542</text>
+<rect x="634.268" y="490" width="0.732" height="12" rx="2" fill="#ff9875"/>
+<circle cx="634.268" cy="496" r="4" fill="#ff9875"/>
+<text x="645.0" y="501" fill="#ff9875" font-family="monospace" font-size="15">-0.008</text>
+<text x="32" y="540" font-family="monospace" font-size="16">Th 9d 4h Qd</text>
+<text x="252" y="540" fill="#c4d7e6" text-anchor="end" font-size="15">106,274</text>
+<rect x="310.000" y="529" width="98.508" height="12" rx="2" fill="#72d9c3"/>
+<circle cx="408.508" cy="535" r="4" fill="#72d9c3"/>
+<text x="418.5" y="540" fill="#72d9c3" font-family="monospace" font-size="15">+1.071</text>
+<rect x="635.000" y="529" width="31.207" height="12" rx="2" fill="#95bfff"/>
+<circle cx="666.207" cy="535" r="4" fill="#95bfff"/>
+<text x="676.2" y="540" fill="#95bfff" font-family="monospace" font-size="15">+0.339</text>
+<text x="32" y="589" font-size="15" fill="#cadeed">32 flop or 56 turn iterations. One timed trial per game at 20, 30 or 45 seconds. Both solvers used one worker.</text>
+</g></svg>

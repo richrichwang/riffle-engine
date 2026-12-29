@@ -72,6 +72,7 @@ try {
       assert.equal(data.runoutsEvaluated, 2352);
     }
     if (mode === 'wide-turn') {
+      assert.equal(data.averaging, 'predictive');
       assert.equal(data.selected.board.length, 5);
       assert.equal(data.selected.player, 0);
       assert.equal(data.backend, 'wasm');
@@ -102,7 +103,7 @@ try {
    import spot from '@riffle/engine/compress-example.json' with {type:'json'};
    import assert from 'node:assert/strict';
    const binary=buildNative('./batch');
-   const [a,b]=solveRiverBatchNative([toSpot(spot),toSpot(spot)],spot.iterations,{binary,threads:2,averaging:'predictive',targetExploitability:spot.targetExploitability});
+   const [a,b]=solveRiverBatchNative([toSpot(spot),toSpot(spot)],spot.iterations,{binary,threads:2,averaging:'tapered',targetExploitability:spot.targetExploitability});
    assert.deepEqual(a.ev,b.ev);assert.deepEqual(a.ev,solveConfig(spot).ev);
    console.log('Native consumer parity passed');
   `,

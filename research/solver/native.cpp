@@ -135,8 +135,11 @@ struct Job {
   }
 
   void run(const Config& cfg) {
-    const bool predictive = cfg.accelerated == 4;
-    const U32 vectors = cfg.adaptive || predictive ? 4 : 3;
+    // Same padded cell threshold as river.ts, applied per job in a mixed batch.
+    const bool predictive = cfg.accelerated >= 4;
+    const bool tapered = cfg.accelerated == 5 && cells <= 4096;
+    const U32 mode = tapered ? 5 : predictive ? 4 : cfg.accelerated;
+    const U32 vectors = tapered ? 5 : cfg.adaptive || predictive ? 4 : 3;
     std::vector<F> storage(cells * vectors + temporary);
     for (U32 u = 0; u < 2; ++u) {
       auto& r = ranges[u];
@@ -148,7 +151,8 @@ struct Job {
       d->policy = p;
       d->regret = p + n;
       d->sums = p + 2 * n;
-      d->recent = vectors == 4 ? p + 3 * n : nullptr;
+      d->recent = cfg.adaptive || tapered ? p + 3 * n : nullptr;
+      d->forecast = predictive ? p + (vectors - 1) * n : nullptr;
       p += n * vectors;
     }
     lastPositive = 1;
@@ -158,10 +162,10 @@ struct Job {
     U32 t = 0, mask = 0;
     const bool refined = cfg.accelerated >= 2, stable = cfg.accelerated == 3;
     std::vector<F> snapshot;
-    U32 saved = 0;
+    U32 saved = 0, savedMask = 0;
     F bestA = 0, bestB = 0;
     for (const auto& d : cfg.schedule) {
-      step(d.avg, d.rec, d.positive, stable && t ? 2 : cfg.accelerated, predictive ? 0.3 : 0,
+      step(d.avg, d.rec, d.positive, stable && t ? 2 : mode, predictive ? 0.3 : 0,
            predictive ? 0.95
            : refined  ? 0.25
                       : 0.5);
@@ -175,7 +179,7 @@ struct Job {
       policy(0);
       a = evaluate(0, 1);
       b = evaluate(1, 1);
-      if (cfg.adaptive) {
+      if (cfg.adaptive || tapered) {
         policy(3);
         const F ra = evaluate(0, 1), rb = evaluate(1, 1);
         mask = (rb - b < cfg.budget ? 1 : 0) | (ra - a < cfg.budget ? 2 : 0);
@@ -190,18 +194,19 @@ struct Job {
         bestA = a;
         bestB = b;
         saved = t;
+        savedMask = mask;
         snapshot.resize(cells);
         F* dest = snapshot.data();
         for (Node* d : decisions)
           dest = std::copy_n(d->policy, d->actions * seats[d->actor].width, dest);
       }
     }
-    // Adaptive stores two seat flags. Refined uses the same slot for the
-    // complete policy's source iteration, keeping the packet length stable.
+    // Up to 1M iterations fit in 20 bits. Keep the two alternate-average
+    // flags above them when the saved strategy can use both powers.
     if (refined) {
-      mask = t;
+      mask = t + (mask << 20);
       if (saved && bestA + bestB < a + b) {
-        mask = saved;
+        mask = saved + (savedMask << 20);
         a = bestA;
         b = bestB;
         const F* src = snapshot.data();
@@ -235,7 +240,7 @@ int main() try {
   const U32 threads = integer(64, 1);
   Config cfg{};
   cfg.every = integer(1000000, 1);
-  const U32 mode = integer(5);
+  const U32 mode = integer(6);
   cfg.adaptive = mode == 1;
   cfg.accelerated = mode >= 2 ? mode - 1 : 0;
   cfg.budget = number();

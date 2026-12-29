@@ -89,6 +89,8 @@ test(
       { averaging: 'refined' },
       { averaging: 'stable' },
       { averaging: 'predictive' },
+      { averaging: 'tapered' },
+      { averaging: 'tapered', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'predictive', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'stable', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'refined', targetExploitability: 0, checkEvery: 3 },
@@ -118,6 +120,27 @@ test(
       raiseSizes: [1],
       maxRaises: 1,
     });
+    const mixed = [
+      fixture('6c 6d 6h 2c Qs', 'AA,QQ,AKs,87s,T9s,76s', 'KK,QQ,JJ,KJs,98s,A7s'),
+      unstable,
+      fixture('Ks 7h 7d 4c 2s', 'AA,QQ,AKs,87s,T9s,76s', 'KK,QQ,JJ,KJs,98s,A7s'),
+    ];
+    for (const spot of [mixed[0], mixed[2]])
+      Object.assign(spot, {
+        pot: 100,
+        stack: 200,
+        betSizes: [
+          [0.5, 1],
+          [0.5, 1],
+        ],
+        raiseSizes: [1],
+        maxRaises: 1,
+      });
+    const jobs = solveRiverBatchNative(mixed, 500, { binary, threads: 1, averaging: 'tapered' });
+    for (const [i, g] of jobs.entries())
+      compare(g, solveRiverWasm(mixed[i], 500, { averaging: 'tapered' }));
+    assert.deepEqual(jobs[2].averageExponents, [7, 6]);
+    assert.equal(jobs[0].policyIteration, 256);
     const [predicted] = solveRiverBatchNative([unstable], 390, { binary, averaging: 'predictive' });
     compare(predicted, solveRiverWasm(unstable, 390, { averaging: 'predictive' }));
     const [stable] = solveRiverBatchNative([unstable], 390, { binary, averaging: 'stable' });

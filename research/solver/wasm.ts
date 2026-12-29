@@ -3,6 +3,7 @@ import { rankHand } from '../../shared/analyzer.js';
 import {
   buildTree,
   riverSchedule,
+  taperCellLimit,
   guardIteration,
   validateSpot,
   type Hand,
@@ -80,7 +81,6 @@ export function runRiverSchedule(
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options;
   const { adaptive, accelerated, refined, predictive, recencyBudget, exponent, alpha } = schedule;
-  const vectors = adaptive || predictive ? 4 : 3;
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -109,6 +109,9 @@ export function runRiverSchedule(
     return (count + 1) * vectorBytes + below;
   }
   const scratchBytes = vectorBytes + measure(root);
+  const tapered = schedule.tapered && strategyBytes <= taperCellLimit * 8;
+  const vectors = tapered ? 5 : adaptive || predictive ? 4 : 3;
+  const alternate = tapered ? 6 : 5;
   const handBytes = hands.reduce(
     (s, list, i) => s + aligned(list.length * sizeOfCombo) + widths[i] * 8,
     0,
@@ -184,7 +187,9 @@ export function runRiverSchedule(
     u32(at, node.player);
     u32(at + 4, count);
     u32(at + 8, first);
-    for (let i = 0; i < vectors; i++) u32(at + 12 + 4 * i, nextPolicy + i * strategyBytes);
+    for (let i = 0; i < 3; i++) u32(at + 12 + 4 * i, nextPolicy + i * strategyBytes);
+    if (adaptive || tapered) u32(at + 24, nextPolicy + 3 * strategyBytes);
+    if (predictive) u32(at + 28, nextPolicy + (vectors - 1) * strategyBytes);
     nextPolicy += widths[node.player] * count * 8;
     node.children.forEach((child, i) => encode(child, first + i * sizeOfNode));
   }
@@ -197,7 +202,16 @@ export function runRiverSchedule(
   // Retain one complete strategy at geometric checkpoints. Looking at a peer
   // or replacing individual actions here would invalidate the reported floor.
   const rows = new Float64Array(memory, policyStart, strategyBytes / 8);
-  let best: { t: number; gap: number; a: number; b: number; policy: Float64Array } | undefined;
+  let best:
+    | {
+        t: number;
+        gap: number;
+        a: number;
+        b: number;
+        powers: [number, number];
+        policy: Float64Array;
+      }
+    | undefined;
   let completed = 0,
     exploitability = Infinity;
   const averageExponents: [number, number] = [exponent, exponent];
@@ -206,9 +220,9 @@ export function runRiverSchedule(
       factor = Math.pow(t, alpha);
     wasm.step(
       discountAt ? discountAt(t) : Math.pow(ratio, exponent),
-      adaptive ? Math.pow(ratio, 5) : 0,
+      adaptive || tapered ? Math.pow(ratio, alternate) : 0,
       factor / (factor + 1),
-      predictive ? 4 : schedule.stable && t === 1 ? 3 : refined ? 2 : +accelerated,
+      tapered ? 5 : predictive ? 4 : schedule.stable && t === 1 ? 3 : refined ? 2 : +accelerated,
       schedule.prediction,
       schedule.negativeRetention,
     );
@@ -219,14 +233,14 @@ export function runRiverSchedule(
     wasm.policy(0);
     let a = wasm.evaluate(0, 1),
       b = wasm.evaluate(1, 1);
-    if (adaptive) {
+    if (adaptive || tapered) {
       wasm.policy(3);
       const ra = wasm.evaluate(0, 1),
         rb = wasm.evaluate(1, 1);
       // Seat 0 protects against BR1 and vice versa. Keep each seat intact.
       const mask = (rb - b < recencyBudget ? 1 : 0) | (ra - a < recencyBudget ? 2 : 0);
-      averageExponents[0] = rb - b < recencyBudget ? 5 : 2;
-      averageExponents[1] = ra - a < recencyBudget ? 5 : 2;
+      averageExponents[0] = rb - b < recencyBudget ? alternate : exponent;
+      averageExponents[1] = ra - a < recencyBudget ? alternate : exponent;
       if (mask !== 3) wasm.policy(mask);
       if (mask & 2) a = ra;
       if (mask & 1) b = rb;
@@ -244,7 +258,7 @@ export function runRiverSchedule(
     if (checkpoint && (!best || exploitability < best.gap)) {
       const policy: Float64Array = best?.policy ?? new Float64Array(rows.length);
       policy.set(rows);
-      best = { t, gap: exploitability, a, b, policy };
+      best = { t, gap: exploitability, a, b, powers: [...averageExponents], policy };
     }
   }
   let policyIteration = completed;
@@ -254,6 +268,7 @@ export function runRiverSchedule(
     floorEV[0] = spot.pot / 2 - best.b;
     floorEV[1] = spot.pot / 2 - best.a;
     policyIteration = best.t;
+    [averageExponents[0], averageExponents[1]] = best.powers;
   }
   const value = wasm.evaluate(0, 0);
   const policies = rows.slice();

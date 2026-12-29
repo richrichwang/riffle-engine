@@ -1,0 +1,62 @@
+{
+  "board": "Qh 8h 3h",
+  "pot": 256,
+  "stack": 640,
+  "oop": "88+,ATs+,A5s:0.5,A4s:0.5,KTs+,QTs+,JTs,T9s,98s:0.5,AQo+,KQo:0.5",
+  "ip": "77+,ATs+,A5s,A4s,KTs+,QTs+,JTs,T9s,98s,87s:0.5,AQo+,KQo:0.5,KK+:0.5",
+  "betSizes": [
+    [
+      0.25,
+      0.5,
+      1
+    ],
+    [
+      0.25,
+      0.5,
+      1
+    ]
+  ],
+  "raiseSizes": [
+    0.5,
+    1
+  ],
+  "maxRaises": 2,
+  "turn": {
+    "betSizes": [
+      [
+        0.25,
+        0.5,
+        1
+      ],
+      [
+        0.25,
+        0.5,
+        1
+      ]
+    ],
+    "raiseSizes": [
+      0.5,
+      1
+    ],
+    "maxRaises": 2
+  },
+  "river": {
+    "betSizes": [
+      [
+        0.25,
+        0.5,
+        1
+      ],
+      [
+        0.25,
+        0.5,
+        1
+      ]
+    ],
+    "raiseSizes": [
+      0.5,
+      1
+    ],
+    "maxRaises": 2
+  }
+}

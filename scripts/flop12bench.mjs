@@ -149,6 +149,7 @@ function timeCurrent() {
       ...c,
       backend: 'wasm',
       openingPrior: 'uniform',
+      ...(mode === 'baseline' ? {} : { averaging: 'refined' }),
       iterations: frozen?.current.iterations ?? iterations,
       timeBudgetMs: budgetMs,
     }),

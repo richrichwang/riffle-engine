@@ -6,9 +6,10 @@ import { ActionKind, NodeKind, comboIndex, formatCard, defineSpot } from 'poker-
 import { cardId, cardName } from '../shared/analyzer.ts';
 import { rangeFromText, buildTree } from '../research/solver/river.ts';
 
-export function audit(c, other, current, checkSelf = true) {
+export function audit(c, other, current, checkSelf = true, allowJamOnly = false) {
   const { board, pot, stack, oop, ip } = c;
-  const menus = [c, c.turn, c.river];
+  const menus = c.turn ? [c, c.turn, c.river] : [c, c.river];
+  const initial = c.turn ? 3 : 4;
   // Keep exact symmetry on during training. Resolve each physical deal and
   // both hole cards back to the peer's canonical board only when querying it.
   const expanded = defineSpot({ ...other.spot.source, isomorphism: false });
@@ -36,28 +37,28 @@ export function audit(c, other, current, checkSelf = true) {
   let deals = 0;
   for (const x of ranges[0])
     for (const y of ranges[1]) if (!y.hand.some((k) => x.hand.includes(k))) deals++;
-  assert.deepEqual(runouts.counts, [1, 49, 2352]);
+  assert.deepEqual(runouts.counts, c.turn ? [1, 49, 2352] : [1, 48]);
   const index = new Map();
   for (const [s, cards] of runouts.cards.entries()) {
-    const w = 3 + s;
+    const w = initial + s;
     for (let i = 0; i < runouts.counts[s]; i++) {
       const ids = Array.from(cards.subarray(i * w, (i + 1) * w), (x) => cardId(formatCard(x)));
       assert.equal(new Set(ids).size, w);
-      assert.equal(ids.slice(0, 3).map(cardName).join(' '), board);
+      assert.equal(ids.slice(0, initial).map(cardName).join(' '), board);
       const resolved = other.spot.resolveBoard(Array.from(cards.subarray(i * w, (i + 1) * w)));
       assert.equal(resolved.round, s);
       index.set(ids.join('.'), { b: i, resolved });
     }
   }
-  assert.equal(index.size, 2402);
+  assert.equal(index.size, c.turn ? 2402 : 49);
   const nodes = new Map();
   const street = (s, amount) =>
     buildTree({ ...menus[s], board: cards, pot: amount, stack: stack - (amount - pot) / 2, ranges })
       .root;
-  const decisions = [0, 0, 0],
-    raises = [0, 0, 0],
-    nonAllInRaises = [0, 0, 0],
-    actionBranches = [0, 0, 0];
+  const decisions = menus.map(() => 0),
+    raises = menus.map(() => 0),
+    nonAllInRaises = menus.map(() => 0),
+    actionBranches = menus.map(() => 0);
   function compare(node, n, s, line, paid) {
     const edge = t.firstEdge[n],
       count = t.numEdges[n];
@@ -92,7 +93,7 @@ export function audit(c, other, current, checkSelf = true) {
     } else if (node.kind === 'fold') {
       assert.equal(t.kind[n], NodeKind.TerminalFold);
       assert.equal(t.payoff[n] / chipScale, node.folder === 0 ? -node.loss : node.loss);
-    } else if (s < 2) {
+    } else if (s < menus.length - 1) {
       assert.equal(t.kind[n], NodeKind.Chance);
       assert.equal(t.pot[n] / chipScale, 2 * node.amount);
       const next = node.amount - pot / 2 < stack ? street(s + 1, 2 * node.amount) : node;
@@ -115,7 +116,7 @@ export function audit(c, other, current, checkSelf = true) {
     const { n, labels, visited } = nodes.get(line.join('/'));
     const { b, resolved } = index.get(board.join('.'));
     assert.equal(t.player[n], player);
-    assert.equal(t.round[n], board.length - 3);
+    assert.equal(t.round[n], board.length - initial);
     assert.deepEqual(labels, actions);
     assert.equal(visited[b], 0);
     visited[b] = 1;
@@ -144,7 +145,9 @@ export function audit(c, other, current, checkSelf = true) {
     decisions.reduce((x, y) => x + y),
   );
   assert.equal(probabilities * 8, current.strategyBytes);
-  assert.ok(nonAllInRaises.every((v) => v > 0));
+  // Some fixtures allow only a shove, so record the actual raise counts.
+  assert.ok(raises.every((v, i) => v >= nonAllInRaises[i]));
+  if (!allowJamOnly) assert.ok(nonAllInRaises.every((v) => v > 0));
   const tolerance = 1e-4;
   const edge = (versus[0] + versus[1] - pot) / 2;
   assert.ok(

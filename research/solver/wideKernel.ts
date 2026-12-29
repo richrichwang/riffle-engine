@@ -17,6 +17,7 @@ interface Kernel {
     positive: number,
     discount: number,
     negativeRetention: number,
+    prediction: number,
   ): void;
 }
 let compiled: WebAssembly.Module | null | undefined;
@@ -86,7 +87,7 @@ export function makeWideKernel(
   initial: Frame,
   swaps: number[][],
   width: number,
-  negativeRetention: number,
+  prediction: number,
 ) {
   if (!hasWideWasm() || !compiled) throw new Error('WebAssembly SIMD unavailable');
   const wasm = new WebAssembly.Instance(compiled).exports as unknown as Kernel;
@@ -103,7 +104,7 @@ export function makeWideKernel(
   const alloc = (bytes: number) => {
     const start = cursor;
     cursor += Math.ceil(bytes / 16) * 16;
-    if (cursor > 2 ** 31 - 1) throw new RangeError('Wide kernel memory limit');
+    if (cursor > 2 ** 31 - 1) throw new RangeError('Wide kernel memory limits exceeded');
     return start;
   };
   // Plan before growing so typed views remain live throughout the solve.
@@ -158,7 +159,8 @@ export function makeWideKernel(
       }
     });
   }
-  let scratch = 0;
+  let scratch = 0,
+    sumBytes = 0;
   function encode(t: Node, ptr: number, depth: number) {
     while (t.kind === 'decision' && t.children.length === 1) t = t.children[0];
     if (t.kind === 'chance') throw new Error('Unexpected chance after river');
@@ -176,9 +178,13 @@ export function makeWideKernel(
       bytes = offsets[player] * a * 4;
     const next = alloc(32 * a),
       regret = alloc(bytes),
-      sum = alloc(bytes);
+      sum = alloc(bytes),
+      forecast = prediction ? alloc(bytes) : 0;
     sums.set(t, sum);
-    populate.push((buf) => new Uint32Array(buf, ptr, 5).set([player, a, next, regret, sum]));
+    sumBytes += bytes;
+    populate.push((buf) =>
+      new Uint32Array(buf, ptr, 6).set([player, a, next, regret, sum, forecast]),
+    );
     const layer = depth + 1 + 2 * a;
     scratch = Math.max(scratch, layer);
     children.forEach((node, i) => encode(node, next + i * 32, layer));
@@ -206,6 +212,7 @@ export function makeWideKernel(
   return {
     representatives: turns.reduce((n, { f }) => n + f.groups!.length, 0),
     bytes: buf.byteLength,
+    sumBytes,
     holds: (d: Decision) => sums.has(d),
     run(
       t: Node,
@@ -228,7 +235,8 @@ export function makeWideKernel(
         stride,
         turn.positive,
         turn.discount,
-        negativeRetention,
+        turn.negative,
+        prediction,
       );
       out.set(v);
     },

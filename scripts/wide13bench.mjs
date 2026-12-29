@@ -234,7 +234,7 @@ function match(key) {
       ...c,
       backend: 'wasm',
       // Hold the candidate fixed across boards. This deliberately opts in on flops.
-      ...(key === 'v13' ? { openingPrior: 'balanced' } : {}),
+      ...(key === 'v13' ? { openingPrior: 'balanced', averaging: 'refined' } : {}),
       iterations: frozen?.[key].iterations ?? iterations,
       timeBudgetMs: budgetMs,
     }),

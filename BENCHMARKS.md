@@ -1,4 +1,31 @@
-# Riffle 1.4 benchmark report
+# Riffle 1.5 benchmarks
+
+**Riffle earned positive expected chips against poker-flopsolve on all ten games at equal iterations and nine at equal time.** Five flop and five turn starts use complete public runouts. The largest games reached 1,145,740 flop and 106,274 turn decisions. Results apply to the selected synthetic ranges, menus and budgets.
+
+| Opponent and metric | Fixed iterations | Equal time budget |
+|---|---:|---:|
+| poker-flopsolve f32, positive Riffle edge | 10/10 | 9/10 |
+| poker-flopsolve f32, mean Riffle edge per 256-chip pot | +0.830 | +0.715 |
+| poker-flopsolve f32, lower Riffle exploitability | 9/10 | 9/10 |
+| GTO Lab Rust WASM, lower Riffle exploitability | 5/6 | 6/6 |
+| GTO Lab NumPy, lower Riffle exploitability | 2/2 | 2/2 |
+| GTO Lab NumPy, positive Riffle edge | 1/2 | 2/2 |
+
+![Riffle's expected return for both seats against poker-flopsolve on ten games](research/solver/wide15.svg)
+
+The [wide report](research/solver/wide15.md) includes every time, loss and matchup. Riffle completed more steps on just four of ten poker-flopsolve clocks. The new schedule beat the previous one on exploitability on three of six fixed-step controls. Its forecast vector costs 50% more training-vector space. Clocked comparisons use one trial and stop after a complete update.
+
+The [GTO Lab audit](research/solver/wide15lab.md) separates its Rust app from its NumPy reference. The Rust build exports only starting-street strategies, so we can report whole-game exploitability but cannot play out a full match. NumPy exported complete policies on two different games. Riffle’s fixed-step mean edge there was −0.00109 chips. The slow reference completed just three and four timed updates. Its large timed losses say little about the app.
+
+## Small rivers
+
+In the [small-game regression suite](research/solver/small15.md), the mean gap fell from 0.4943 to 0.1762 basis points of the pot on the eight original games at 500 updates. Two still trail 1.3. On 36 new boards the mean fell from 1.4784 to 1.0286 bp, with a −0.0264 bp average direct edge versus 1.4. One stalled 50 ms run dominated the short-clock average. All runs, including that result, are published.
+
+## MIT Pokerbots
+
+[Public 2026 bot matches and transfer tests](research/solver/modern15.md) cover three published policies and a separate experiment on 18 Hold’em turn openings. The competition player won 20/20 against James, 12/20 against Camello 3.1 and 13/20 against Camello CFR. The two Camello chip-rate intervals include zero. A lookup issue prevented the published CFR player from reaching its post-discard betting strategy. Neither championship bot was available to play.
+
+## Archived 1.4 benchmark report
 
 **Riffle reversed the 23 losses against GTO Lab at equal iterations.** We reproduced the exact original EVs, then tested the new solver on fresh boards. The main improvement came on opening bets and first responses. Keeping negative regrets longer worked when combined with a forecast of the next update. Either change alone lost ground on the controlled comparison.
 

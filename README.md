@@ -1,16 +1,18 @@
-# Riffle Engine 1.4
+# Riffle Engine 1.5
 
 **Turn a heads-up Hold’em strategy into a smaller playbook and measure exactly what it costs in the game you solved.** Run everything offline from JavaScript, TypeScript, Python or the command line.
 
-[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle-engine-1.4.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle_engine-1.4.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.4.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
+[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.5.0/downloads/riffle-engine-1.5.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.5.0/downloads/riffle_engine-1.5.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.5.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
 
-## What changed in 1.4
+## What changed in 1.5
 
-At 500 iterations, Riffle went from **1/24 to 24/24 positive river boards against GTO Lab NumPy**. On 24 new boards it also finished ahead on every board, averaging **+0.680 basis points of the pot** after swapping seats. Mean exploitability fell 42% versus 1.3. The advantage is small and specific to these games. The [river report](research/solver/river14.md) includes the original losses, controlled experiments, fresh boards, clocks and a small-game regression.
+[Full turns and flops](research/solver/wide15.md) now forecast regret changes on trees with multiple bet sizes or raises. Ten games tested both seats against poker-flopsolve. Riffle had positive expected returns on **10/10 at equal iterations and 9/10 on the clock**. On six matched trees against GTO Lab’s Rust WebAssembly engine it had lower exploitability on **5/6 at equal iterations and 6/6 on the clock**. The Rust build exports only the starting street. We played both seats against its NumPy reference on two separate games and split those at equal iterations.
 
-The new `predictive` mode remembers losing actions longer and uses the latest counterfactual values to anticipate the next update. It is the default for `solveConfig`, `--solve` and Python's `solve_river`. Use `averaging: 'stable'` for 1.3 behavior. If you use native C++, rebuild your binary.
+[Small river games](research/solver/small15.md) use two averages from the same solve and keep the safer one for each seat. On the original eight games, mean exploitability fell 64% versus 1.4. On 36 new games it fell 30%, with a small direct EV cost against 1.4. Rebuild any optional native binary.
 
-Three [historical Pokerbots match suites](competition/winners/README.md) run published opponents under their own variants. They cover the author-identified 2017 winner, a 2023 prize entrant and GTO Wizard AI’s 2024 sponsor bot. Each report separates match records from chips, documents the source evidence and includes instructions for replay. The [2026 competition player](competition/README.md) and these adapters are separate from the Hold’em solver.
+[2026 Pokerbots research](research/solver/modern15.md) covers 90,000 hands against public entries, what we could verify about the champions, and a strategy compression experiment. With 16 groups for a single turn opening, grouping by solved frequencies retained 99% of both measured values on all 18 boards. Whole-tree compression remains a separate problem.
+
+Earlier reports cover the [1.4 river comparison](research/solver/river14.md) and [historical Pokerbots matches](competition/winners/README.md). The [competition player](competition/README.md) plays the MIT variant separately from the Hold’em solver.
 
 ## Other tools
 
@@ -45,7 +47,7 @@ On K♠ 7♥ 7♦ 4♣ 2♠, two groups cover 85 starting hands and keep 99% of 
 Use Node.js 24 or later. The prebuilt archive needs no compiler and has no runtime package dependencies.
 
 ```sh
-npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle-engine-1.4.0.tgz
+npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.5.0/downloads/riffle-engine-1.5.0.tgz
 npx riffle-engine --compress --html rules.html
 npx riffle-engine --playbook --example > spot.json
 npx riffle-engine --playbook spot.json > strategy.json
@@ -58,7 +60,7 @@ Open `rules.html` and choose **Save playbook**. To compare policies in both seat
 The wheel includes the engine, and calls a local Node 24+ runtime. Python 3.10+ works without npm. SciPy is optional for exact compression.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.4.0/downloads/riffle_engine-1.4.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.5.0/downloads/riffle_engine-1.5.0-py3-none-any.whl
 ```
 
 ```python
@@ -81,7 +83,7 @@ import { solveRiverAuto, toSpot, cardName } from '@riffle/engine';
 import input from '@riffle/engine/arena-example.json' with { type: 'json' };
 
 const game = solveRiverAuto(toSpot(input), 1000, {
-  averaging: 'predictive',
+  averaging: 'tapered',
   targetExploitability: 0.001,
 });
 console.log('EV by seat', game.ev);
@@ -129,7 +131,7 @@ Opponent examples are synthetic. A report generated from your own history includ
 
 ## Earlier measurements from 1.0 and 1.1
 
-For the latest tests under both clock and iteration limits, see the [1.4 benchmark report](BENCHMARKS.md).
+For the latest tests under both clock and iteration limits, see the [1.5 benchmark report](BENCHMARKS.md).
 
 [![Riffle completed more passes per second than the peer on five of six flops](docs/flop-timing.svg)](research/solver/flop11.md)
 

@@ -1,0 +1,28 @@
+{
+  "8": {
+    "repo": "fabianruiz3/pokerbots-2026",
+    "commit": "eb214d7cd821313c40a9353ddebf6d80f5d74174",
+    "files": {
+      "Camello_3.1.0/player.py": "ad85dc8f67bdebd76bbabf6532f8ee45b96b68c2fc0a90cf6373482c3ffa5943",
+      "Camello_3.1.0/preflop_scores.pkl": "7973a728d2eb85b4cee969e78064852ad42fc98a3081a85c8c1b7f0bd9d9635e"
+    }
+  },
+  "9": {
+    "repo": "nathangpu/pokerbots-2026",
+    "commit": "ef3fdfdb0dcbd667f63ed519614c52de23af3cd8",
+    "files": {
+      "python_skeleton/player.py": "76986a01934697c1c46c2c22e00a86cc952afe156ced66e7ba165c49f5a39ab9"
+    }
+  },
+  "10": {
+    "repo": "fabianruiz3/pokerbots-2026",
+    "commit": "eb214d7cd821313c40a9353ddebf6d80f5d74174",
+    "files": {
+      "Camello_cfr/player.py": "798d8e5449141f27aca30c8910728557b3577c2286f26e9c37b1562e2f386eec",
+      "Camello_cfr/abstraction.py": "8290fa8dce47744e9cf3f78bba62366c97841498fd723747a70d64b22b4a74b7",
+      "Camello_cfr/cpp_cfr.py": "30048f15117289ddb2bb1e79f5ec509f03e7d305e4092e83ed2a4ad5c7ba5f36",
+      "Camello_cfr/preflop_scores.pkl": "7973a728d2eb85b4cee969e78064852ad42fc98a3081a85c8c1b7f0bd9d9635e",
+      "Camello_cfr/cfr_strategy.bin": "7dc01597e6744bbce51a4b745b05bc414ad8d1f7cc1d5c4705ebf1585d824f1a"
+    }
+  }
+}

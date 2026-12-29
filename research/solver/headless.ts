@@ -40,7 +40,7 @@ export function solveConfig(
     return solveRiverEnsemble(toSpot(c), c.iterations);
   }
   return solveRiverAuto(toSpot(c), c.iterations, {
-    averaging: c.averaging ?? (c.recencyBudget === undefined ? 'predictive' : 'adaptive'),
+    averaging: c.averaging ?? (c.recencyBudget === undefined ? 'tapered' : 'adaptive'),
     targetExploitability: c.targetExploitability,
     checkEvery: c.checkEvery,
     recencyBudget: c.recencyBudget,

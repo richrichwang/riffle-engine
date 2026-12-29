@@ -23,7 +23,7 @@ struct Node {
   U32 actor, actions;
   Node* children;
   float *regret, *sums;
-  U32 reserved;
+  float* forecast;
   F amount;
 };
 static_assert(sizeof(Node) == 32 && sizeof(Board) == 52 && sizeof(Combo) == 12);
@@ -31,7 +31,7 @@ extern "C" unsigned char __heap_base;
 extern "C" U32 base() { return (U32)&__heap_base; }
 static Seat* seats;
 static U32 width;
-static F discount, positiveFactor, negativeFactor;
+static F discount, positiveFactor, negativeFactor, forecastWeight;
 
 // Preserve original range order for every scalar reduction in the TS reference.
 // The second sweep starts at the *strongest* hand. Leave tied ranks out of both.
@@ -108,13 +108,17 @@ static inline V probability(V x, V y) {
   return wasm_v128_bitselect(wasm_f64x2_div(positive(x), total), splat(.5),
                              wasm_f64x2_gt(total, splat(0)));
 }
-static inline void update(float* r, float* s, V before, V action, V result, V mass) {
+static inline void update(float* r, float* s, float* forecast, V action, V result, V mass) {
   auto delta = sub(action, result);
   auto tiny =
       mul(splat(0x1p-44), wasm_f64x2_pmax(wasm_f64x2_abs(action), wasm_f64x2_abs(result)));
-  auto next = add(before, wasm_v128_and(delta, wasm_f64x2_gt(wasm_f64x2_abs(delta), tiny)));
-  write(r, mul(next, wasm_v128_bitselect(splat(positiveFactor), splat(negativeFactor),
-                                         wasm_f64x2_gt(next, splat(0)))));
+  delta = wasm_v128_and(delta, wasm_f64x2_gt(wasm_f64x2_abs(delta), tiny));
+  auto next = add(read(r), delta);
+  auto value = mul(next, wasm_v128_bitselect(splat(positiveFactor), splat(negativeFactor),
+                                             wasm_f64x2_gt(next, splat(0))));
+  write(r, value);
+  // Only the next strategy sees the extrapolation. Keep the accumulator clean.
+  if (forecastWeight > 0) write(forecast, add(value, mul(splat(forecastWeight), delta)));
   write(s, mul(add(read(s), mass), splat(discount)));
 }
 enum Mode { Train, Average, Best };
@@ -130,11 +134,12 @@ static inline void trainMenu(Node& d, U32 u, const F* own, const F* opp, F* out,
   const bool mine = d.actor == u;
   const U32 n = seats[u].width, m = seat.width;
   float *r = d.regret + A * seat.offset, *s = d.sums + A * seat.offset;
+  float* source = d.forecast ? d.forecast + A * seat.offset : r;
   F *policy = layer + width, *values = policy + A * width, *child = values + A * width;
   for (U32 k = 0; k < m; k += 2) {
     V x[A], sum = splat(0);
     for (U32 j = 0; j < A; ++j) {
-      x[j] = positive(read(r + j * m + k));
+      x[j] = positive(read(source + j * m + k));
       sum = add(sum, x[j]);
     }
     V valid = wasm_f64x2_gt(sum, splat(0));
@@ -168,7 +173,7 @@ static inline void trainMenu(Node& d, U32 u, const F* own, const F* opp, F* out,
     store(out + k, v);
     for (U32 j = 0; j < A; ++j) {
       U32 i = j * n + k;
-      update(r + i, s + i, read(r + i), x[j], v, mul(load(own + k), w[j]));
+      update(r + i, s + i, source + i, x[j], v, mul(load(own + k), w[j]));
     }
   }
 }
@@ -191,7 +196,7 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   const auto size = seat.width;
   float* r = d.regret + seat.offset * a;
   float* s = d.sums + seat.offset * a;
-  float* source = mode == Train ? r : s;
+  float* source = mode == Train ? (d.forecast ? d.forecast + seat.offset * a : r) : s;
   F *next = layer, *policy = next + width, *values = policy + width * a,
     *child = values + width * a;
   if (a == 2) {
@@ -230,8 +235,8 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
       store(out + k, v);
       if (mode == Train) {
         auto reach = load(own + k);
-        update(r + k, s + k, x, l, v, mul(w, reach));
-        update(r + n + k, s + n + k, y, h, v, mul(z, reach));
+        update(r + k, s + k, source + k, l, v, mul(w, reach));
+        update(r + n + k, s + n + k, source + n + k, h, v, mul(z, reach));
       }
     }
     return;
@@ -267,7 +272,7 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
     for (U32 j = 0; j < a; ++j)
       for (U32 k = 0; k < n; k += 2) {
         auto i = j * n + k;
-        update(r + i, s + i, read(r + i), load(values + j * width + k), load(out + k),
+        update(r + i, s + i, source + i, load(values + j * width + k), load(out + k),
                mul(load(own + k), load(policy + j * width + k)));
       }
 }
@@ -277,16 +282,17 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
 // SIMD lanes identify different terminal actions during the sweeps and
 // adjacent private hands in the two policy updates.
 struct Binary {
-  float *r, *s;
+  float *r, *s, *source;
   U32 n;
   Binary(Node& node, const Seat& seat)
-      : r(node.regret + 2 * seat.offset), s(node.sums + 2 * seat.offset), n(seat.width) {}
-  V mix(U32 k) const { return probability(read(r + k), read(r + n + k)); }
+      : r(node.regret + 2 * seat.offset), s(node.sums + 2 * seat.offset),
+        source(node.forecast ? node.forecast + 2 * seat.offset : r), n(seat.width) {}
+  V mix(U32 k) const { return probability(read(source + k), read(source + n + k)); }
   V apply(U32 k, V w, V reach, V l, V h) const {
     V z = sub(splat(1), w);
     V v = add(mul(w, l), mul(z, h));
-    update(r + k, s + k, read(r + k), l, v, mul(w, reach));
-    update(r + n + k, s + n + k, read(r + n + k), h, v, mul(z, reach));
+    update(r + k, s + k, source + k, l, v, mul(w, reach));
+    update(r + n + k, s + n + k, source + n + k, h, v, mul(z, reach));
     return v;
   }
 };
@@ -388,7 +394,8 @@ static void fused(Node& d, const F* own, const F* opp, F* out, F* layer) {
 }
 
 extern "C" void batch(Node* root, Board* boards, U32 count, U32 u, U32 mode, F* data, U32 stride,
-                      F pos, F avg, F neg) {
+                      F pos, F avg, F neg, F prediction) {
+  forecastWeight = prediction;
   width = stride;
   positiveFactor = pos;
   discount = avg;

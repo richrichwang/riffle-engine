@@ -28,14 +28,22 @@ export type WideFlopConfig = Pick<
   samples?: number;
   /** Unsigned 32-bit seed for the shuffled sampling schedule. */
   seed?: number;
-  /** First-pass policy on the initial street. Balanced by default for refined turns with split sizes or raises. */
+  /** First-pass policy on the initial street. Balanced by default for multi-action turns. */
   openingPrior?: 'balanced' | 'uniform';
-  averaging?: 'refined' | 'accelerated' | 'cubic';
-  /** Fraction of each negative cumulative regret to retain per update. */
+  averaging?: 'predictive' | 'refined' | 'accelerated' | 'cubic';
+  /** Extrapolate the latest regret change in predictive mode. */
+  prediction?: number;
+  /** Power for own-reach strategy averaging in predictive mode. */
+  averagePower?: number;
+  /** Discount exponent for positive regrets in predictive mode. */
+  positivePower?: number;
+  /** Override the predictive ramp with fixed retention, or choose a fixed value in legacy modes. */
   negativeRetention?: number;
   backend?: 'auto' | 'typescript' | 'wasm';
   /** Include validation, construction and scoring. Stop only at a complete iteration. */
   timeBudgetMs?: number;
+  /** Soft setup + training deadline. Excludes final scoring and export. */
+  trainingBudgetMs?: number;
   /** Use exact suit permutations on full-tree WASM runs. Default true. */
   suitIsomorphism?: boolean;
 };
@@ -60,14 +68,21 @@ export type WideFlopResult = WideDecision & {
   iterations: number;
   backend: 'wasm' | 'typescript';
   openingPrior: 'balanced' | 'uniform';
-  averaging: 'refined' | 'accelerated' | 'cubic';
+  averaging: 'predictive' | 'refined' | 'accelerated' | 'cubic';
+  /** Retention cap. When retentionRamp > 0 the rate at visit t is min(cap,t/(t+retentionRamp)). */
   negativeRetention: number;
+  retentionRamp: number;
+  positivePower: number;
+  prediction: number;
+  averagePower: number;
+  /** Actual bytes reserved for cumulative regrets, averages and forecasts, with padding. */
+  trainingBytes: number;
   representatives: number;
   timingMs: { setup: number; training: number; scoring: number; export: number; total: number };
   samples: number;
   seed: number;
   hands: Pair<number>;
-  /** Dense capacity of the two training tables, before suit equivalence. */
+  /** Dense bytes for base regrets and averages, before suit equivalence, excluding forecasts. */
   strategyBytes: number;
   /** Bytes retained for raw action sums after export (excludes indices and board data). */
   policyBytes: number;
@@ -77,7 +92,11 @@ export type WideFlopResult = WideDecision & {
   floorEV: Pair<number>;
   exploitability: number;
   /** Re-evaluate the exported strategy in TypeScript with all physical boards. */
-  replay: () => { ev: Pair<number>; floorEV: Pair<number>; exploitability: number };
+  replay: (profile?: WidePolicy) => {
+    ev: Pair<number>;
+    floorEV: Pair<number>;
+    exploitability: number;
+  };
   inspect: (line?: readonly string[]) => WideDecision;
   /** Return our EV by seat against a fixed external policy over every legal deal. */
   versus: (policy: WidePolicy) => Pair<number>;
@@ -90,6 +109,7 @@ export type Decision = {
   children: Node[];
   line: string[];
   regrets: Float32Array;
+  forecast?: Float32Array;
   sums: Float32Array;
   depth: number;
 };
@@ -108,6 +128,7 @@ export type Frame = {
   children: Frame[];
   deck: Frame[];
   visits: number;
+  negative: number;
   positive: number;
   discount: number;
 };
@@ -154,6 +175,7 @@ function makeFrames(board: number[], hands: Pair<Hand[]>, lazy: boolean) {
       children,
       deck: children.slice(),
       visits: 0,
+      negative: 0,
       positive: 1,
       discount: 1,
     };
@@ -180,9 +202,14 @@ export function solveWideTurn(config: WideTurnConfig): WideFlopResult {
 
 function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   const started = performance.now();
-  const { timeBudgetMs, backend = 'auto', suitIsomorphism = true } = config;
+  const { timeBudgetMs, trainingBudgetMs, backend = 'auto', suitIsomorphism = true } = config;
   if (timeBudgetMs !== undefined && !(Number.isFinite(timeBudgetMs) && timeBudgetMs > 0))
     throw new RangeError('timeBudgetMs must be positive and finite');
+  if (
+    trainingBudgetMs !== undefined &&
+    (!(Number.isFinite(trainingBudgetMs) && trainingBudgetMs > 0) || timeBudgetMs !== undefined)
+  )
+    throw new RangeError('Use a positive finite trainingBudgetMs without timeBudgetMs');
   if (!['auto', 'typescript', 'wasm'].includes(backend))
     throw new RangeError('Unknown wide backend');
   if (typeof suitIsomorphism !== 'boolean') throw new RangeError('suitIsomorphism must be boolean');
@@ -249,21 +276,57 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       (m) => m.betSizes.some((b) => b.length > 1) || (m.maxRaises > 0 && m.raiseSizes.length > 0),
     );
   const averaging =
-    config.averaging ?? (samples < 48 ? 'cubic' : multi ? 'refined' : 'accelerated');
-  if (averaging !== 'refined' && averaging !== 'accelerated' && averaging !== 'cubic')
+    config.averaging ?? (samples < 48 ? 'cubic' : multi ? 'predictive' : 'accelerated');
+  const predictive = averaging === 'predictive';
+  if (
+    !predictive &&
+    averaging !== 'refined' &&
+    averaging !== 'accelerated' &&
+    averaging !== 'cubic'
+  )
     throw new RangeError('Unknown wide averaging mode');
   const openingPrior =
     config.openingPrior ??
-    (boardLength === 4 && multi && averaging === 'refined' ? 'balanced' : 'uniform');
+    (boardLength === 4 && multi && (predictive || averaging === 'refined')
+      ? 'balanced'
+      : 'uniform');
   if (openingPrior !== 'balanced' && openingPrior !== 'uniform')
     throw new RangeError('Unknown wide opening prior');
   const negativeRetention =
     config.negativeRetention ??
-    (averaging === 'refined' ? 0.25 : averaging === 'accelerated' ? 0.5 : 0.2);
+    (predictive ? 0.95 : averaging === 'refined' ? 0.25 : averaging === 'accelerated' ? 0.5 : 0.2);
   if (!Number.isFinite(negativeRetention) || negativeRetention < 0 || negativeRetention > 1)
     throw new RangeError('negativeRetention must be between zero and one');
-  const alpha = averaging === 'refined' ? 1.4 : 1.5;
-  const exponent = averaging === 'refined' ? 5 : averaging === 'accelerated' ? 4 : 3;
+  // Pre-river counterfactual values move as downstream strategies are learned.
+  // Grow negative memory gradually, using local visits for sampled rivers.
+  const retentionRamp =
+    predictive && config.negativeRetention === undefined ? (boardLength === 3 ? 16 : 32) : 0;
+  const alpha = predictive
+    ? (config.positivePower ?? (boardLength === 3 ? 1.4 : 1.2))
+    : averaging === 'refined'
+      ? 1.4
+      : 1.5;
+  if (
+    !predictive &&
+    (config.prediction !== undefined ||
+      config.averagePower !== undefined ||
+      config.positivePower !== undefined)
+  )
+    throw new RangeError('prediction, positivePower and averagePower require predictive averaging');
+  const prediction = predictive ? (config.prediction ?? (boardLength === 3 ? 0.2 : 0.25)) : 0;
+  const exponent = predictive
+    ? (config.averagePower ?? 5)
+    : averaging === 'refined'
+      ? 5
+      : averaging === 'accelerated'
+        ? 4
+        : 3;
+  if (!Number.isFinite(alpha) || alpha < 0 || alpha > 3)
+    throw new RangeError('positivePower must be between 0 and 3');
+  if (!Number.isFinite(prediction) || prediction < 0 || prediction > 1)
+    throw new RangeError('prediction must be between 0 and 1');
+  if (!Number.isFinite(exponent) || exponent < 1 || exponent > 12)
+    throw new RangeError('averagePower must be between 1 and 12');
   const hands = pair((p) => ranges[p].map((x) => x.hand));
   const weights = pair((p) => Float64Array.from(ranges[p], (x) => x.weight));
   const width = Math.max(hands[0].length, hands[1].length);
@@ -295,7 +358,10 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     const a = t.actions.length;
     const cells = a === 1 ? 0 : hands[t.player].length * a * copies[street];
     bytes += cells * 8;
-    if (bytes > 1024 ** 3) throw tooBig();
+    // WebAssembly allocates only canonical rivers. Apply its physical limit in
+    // the kernel planner, before growing linear memory.
+    const limit = useWasm && multi ? 4 : 1;
+    if (bytes * (!useWasm && prediction ? 1.5 : 1) > limit * 1024 ** 3) throw tooBig();
     const depth = line.length;
     const node: Decision = {
       kind: 'decision',
@@ -325,13 +391,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   const mass = weights[0].reduce((s, w, k) => s + w * legal[k], 0);
   if (!(mass > 0)) throw new RangeError('Range weights outside numerical precision');
   let kernel = useWasm
-    ? makeWideKernel(
-        root,
-        initial,
-        suitIsomorphism ? suitSwaps(spot) : [],
-        width,
-        negativeRetention,
-      )
+    ? makeWideKernel(root, initial, suitIsomorphism ? suitSwaps(spot) : [], width, prediction)
     : undefined;
   const turns = boardLength === 3 ? initial.children : [initial];
   const runoutsEvaluated = turns.length * 48;
@@ -340,7 +400,11 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     if (kernel?.holds(node)) continue;
     node.regrets = new Float32Array(cells);
     node.sums = new Float32Array(cells);
+    if (prediction) node.forecast = new Float32Array(cells);
   }
+  const trainingBytes =
+    (prediction ? 3 : 2) *
+    (pending.reduce((s, { node }) => s + node.sums.byteLength, 0) + (kernel?.sumBytes ?? 0));
   let rng = seed;
   const random = () => {
     rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
@@ -349,6 +413,9 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   function visit(frame: Frame) {
     const t = ++frame.visits;
     const power = t ** alpha;
+    frame.negative = retentionRamp
+      ? Math.min(negativeRetention, t / (t + retentionRamp))
+      : negativeRetention;
     frame.positive = power / (power + 1);
     frame.discount = (t / (t + 1)) ** exponent;
   }
@@ -409,7 +476,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       }
       return;
     }
-    const source = train ? node.regrets : node.sums;
+    const source = train ? (node.forecast ?? node.regrets) : node.sums;
     if (useWasm && frame.board.length === 5) {
       // The kernel stores actions as sorted columns, with a single
       // mapping per physical river. Expand the requested row on read.
@@ -460,7 +527,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     own: Float64Array,
     other: Float64Array,
     out: Float64Array,
-    mode: 'train' | 'average' | 'best',
+    mode: 'train' | 'average' | 'best' | 'profile',
     external?: WidePolicy,
   ) {
     const q = opp(p),
@@ -471,6 +538,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       const s = frame.board.length - 3,
         c = chance[s];
       if (kernel && s === 1) {
+        if (mode === 'profile') throw new Error('External profile requires exported policy');
         kernel.run(node.next, frame, p, own, other, out, mode);
         return;
       }
@@ -526,6 +594,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     // reaches in one pass. Leaf children need no reach for the updating seat.
     if (train && a === 2 && !usePrior(frame)) {
       const { regrets, sums, children, player } = node;
+      const source = node.forecast ?? regrets;
       const start = frame.offset[player] * 2;
       const mine = player === p;
       const reach = mine ? own : other;
@@ -534,8 +603,8 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       if (!leaf)
         for (let k = 0; k < size; k++) {
           const i = start + 2 * k;
-          const x = Math.max(0, regrets[i]),
-            y = Math.max(0, regrets[i + 1]);
+          const x = Math.max(0, source[i]),
+            y = Math.max(0, source[i + 1]);
           const w = x + y > 0 ? x / (x + y) : 0.5;
           if (mine) policy[k] = w;
           next[k] = reach[k] * w;
@@ -557,8 +626,8 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
         const i = start + 2 * k;
         let w = policy[k];
         if (leaf) {
-          const x = Math.max(0, regrets[i]),
-            y = Math.max(0, regrets[i + 1]);
+          const x = Math.max(0, source[i]),
+            y = Math.max(0, source[i + 1]);
           w = x + y > 0 ? x / (x + y) : 0.5;
         }
         const id = orbit ? orbit[k] : k;
@@ -569,21 +638,32 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
         const dl = left - v,
           dr = right - v,
           abs = Math.abs(v);
-        const l =
-          regrets[i] +
-          (Math.abs(dl) <= 256 * Number.EPSILON * Math.max(Math.abs(left), abs) ? 0 : dl);
-        const r =
-          regrets[i + 1] +
-          (Math.abs(dr) <= 256 * Number.EPSILON * Math.max(Math.abs(right), abs) ? 0 : dr);
-        regrets[i] = l * (l > 0 ? positive : negativeRetention);
-        regrets[i + 1] = r * (r > 0 ? positive : negativeRetention);
+        const x = Math.abs(dl) <= 256 * Number.EPSILON * Math.max(Math.abs(left), abs) ? 0 : dl;
+        const y = Math.abs(dr) <= 256 * Number.EPSILON * Math.max(Math.abs(right), abs) ? 0 : dr;
+        const l = regrets[i] + x,
+          r = regrets[i + 1] + y;
+        const leftRegret = l * (l > 0 ? positive : frame.negative);
+        const rightRegret = r * (r > 0 ? positive : frame.negative);
+        regrets[i] = leftRegret;
+        regrets[i + 1] = rightRegret;
+        if (node.forecast) {
+          node.forecast[i] = leftRegret + prediction * x;
+          node.forecast[i + 1] = rightRegret + prediction * y;
+        }
         sums[i] = (sums[i] + own[k] * w) * discount;
         sums[i + 1] = (sums[i + 1] + own[k] * (1 - w)) * discount;
       }
       return;
     }
     const best = mode === 'best' && node.player === p;
-    if (!best) policyAt(frame, node, policy, train, node.player === q ? external : undefined);
+    if (!best)
+      policyAt(
+        frame,
+        node,
+        policy,
+        train,
+        mode === 'profile' || node.player === q ? external : undefined,
+      );
     out.fill(best ? -Infinity : 0, 0, n);
     if (node.player === q) {
       const v = values[0];
@@ -621,12 +701,18 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
         )
           d = 0;
         const r = regrets[i] + d;
-        regrets[i] = r * (r > 0 ? frame.positive : negativeRetention);
+        const discounted = r * (r > 0 ? frame.positive : frame.negative);
+        regrets[i] = discounted;
+        if (node.forecast) node.forecast[i] = discounted + prediction * d;
         sums[i] = (sums[i] + own[k] * policy[k * a + j]) * frame.discount;
       }
   }
   const value = vector();
-  const score = (p: Seat, mode: 'train' | 'average' | 'best', external?: WidePolicy) => {
+  const score = (
+    p: Seat,
+    mode: 'train' | 'average' | 'best' | 'profile',
+    external?: WidePolicy,
+  ) => {
     walk(root, initial, p, weights[p], weights[opp(p)], value, mode, external);
     return pot / 2 + weights[p].reduce((s, w, k) => s + w * value[k], 0) / mass;
   };
@@ -661,6 +747,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     score(0, 'train');
     score(1, 'train');
     completed++;
+    if (trainingBudgetMs !== undefined && performance.now() - started >= trainingBudgetMs) break;
     if (timeBudgetMs !== undefined) {
       const now = performance.now();
       const dt = now - last;
@@ -676,7 +763,10 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     }
   }
   const solved = performance.now();
-  for (const { node } of pending) node.regrets = new Float32Array(0);
+  for (const { node } of pending) {
+    node.regrets = new Float32Array(0);
+    node.forecast = undefined;
+  }
   const ev = score(0, 'average');
   const floors = pair((p) => pot - score(opp(p), 'best'));
   const scored = performance.now();
@@ -720,6 +810,11 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     averaging,
     openingPrior,
     negativeRetention,
+    retentionRamp,
+    positivePower: alpha,
+    prediction,
+    averagePower: exponent,
+    trainingBytes,
     backend: useWasm ? 'wasm' : 'typescript',
     representatives,
     timingMs: {
@@ -741,9 +836,11 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     floorEV: floors,
     exploitability: Math.max(0, (pot - floors[0] - floors[1]) / 2),
     inspect,
-    replay: () => {
-      const oop = score(0, 'average');
-      const floorEV = pair((p) => pot - score(opp(p), 'best'));
+    replay: (profile) => {
+      if (profile !== undefined && typeof profile !== 'function')
+        throw new TypeError('Supply a policy callback');
+      const oop = score(0, 'profile', profile);
+      const floorEV = pair((p) => pot - score(opp(p), 'best', profile));
       return {
         ev: [oop, pot - oop],
         floorEV,

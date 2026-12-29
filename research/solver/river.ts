@@ -344,9 +344,10 @@ export type Solution = {
   exploitability: number;
   /** Number of complete alternating updates performed, including any final partial checkpoint. */
   iterations: number;
-  /** Refined, stable and predictive. Source of the returned strategy, which can precede iterations. */
+  /** Refined, stable, predictive and tapered. Source of the returned strategy, which can precede iterations. */
   policyIteration?: number;
-  /** Discount exponents of the returned OOP and IP average strategies, respectively. */
+  /** Power exponents of the OOP and IP averages. A 6 includes a linear taper
+   * towards the final update, using t^6 × (1 − t/(T+1)) at checkpoint T. */
   averageExponents: [number, number];
 };
 
@@ -365,10 +366,12 @@ export type SolveOptions = Partial<StopCriteria> & {
    * Accelerated uses t^4, discounts at each seat update and reuses the resulting policy.
    * Refined uses the same fused update with alpha 1.4, negative retention 0.25 and t^5.
    * Predictive keeps a separate one-step regret forecast and weights by t^7.
+   * Tapered also tests t^6 × (1 − t/(T+1)) for each seat on small trees.
    * Stable adds an equity-based first strategy and earlier best-response checks.
    * Balanced uses t^5 with a 1.35 positive regret exponent.
    * Adaptive compares t^2 and t^5 against a best response separately for each seat. */
   averaging?:
+    | 'tapered'
     | 'predictive'
     | 'stable'
     | 'refined'
@@ -383,6 +386,10 @@ export type SolveOptions = Partial<StopCriteria> & {
   recencyBudget?: number;
 };
 
+// A second realization-plan accumulator costs at most 32 KiB. Count even-padded
+// hand columns in all backends, so the chosen policy never depends on SIMD support.
+export const taperCellLimit = 4096;
+
 export function riverSchedule(options: SolveOptions = {}) {
   const { averaging = 'standard', recencyBudget = 0 } = options;
   if (
@@ -396,10 +403,12 @@ export function riverSchedule(options: SolveOptions = {}) {
       'refined',
       'stable',
       'predictive',
+      'tapered',
     ].includes(averaging)
   )
     throw new RangeError('Unknown averaging mode');
-  const predictive = averaging === 'predictive';
+  const tapered = averaging === 'tapered';
+  const predictive = averaging === 'predictive' || tapered;
   const stable = averaging === 'stable';
   const refined = stable || averaging === 'refined';
   const adaptive = averaging === 'adaptive';
@@ -408,6 +417,7 @@ export function riverSchedule(options: SolveOptions = {}) {
   return {
     adaptive,
     predictive,
+    tapered,
     prediction: predictive ? 0.3 : 0,
     negativeRetention: predictive ? 0.95 : refined ? 0.25 : 0.5,
     accelerated: predictive || refined || averaging === 'accelerated',
@@ -448,6 +458,7 @@ export function solveRiver(
     safeguard,
     stable,
     predictive,
+    tapered: allowTaper,
     prediction,
     negativeRetention,
     recencyBudget,
@@ -463,6 +474,11 @@ export function solveRiver(
     spot.ranges[0].map((w) => w.hand),
     spot.ranges[1].map((w) => w.hand),
   ];
+  const tapered =
+    allowTaper &&
+    decisions.reduce((n, d) => n + ((hands[d.player].length + 1) & ~1) * d.actions.length, 0) <=
+      taperCellLimit;
+  const alternate = tapered ? 6 : 5;
   const weights = [
     Float64Array.from(spot.ranges[0], (w) => w.weight),
     Float64Array.from(spot.ranges[1], (w) => w.weight),
@@ -482,7 +498,7 @@ export function solveRiver(
       regrets: new Float64Array(length),
       sums: new Float64Array(length),
       forecast: predictive ? new Float64Array(length) : undefined,
-      recent: adaptive ? new Float64Array(length) : undefined,
+      recent: adaptive || tapered ? new Float64Array(length) : undefined,
       strategy: new Float64Array(length),
     };
   });
@@ -637,8 +653,15 @@ export function solveRiver(
           // term only proposes play. Never feed the prediction into cumulative regret.
           if (forecast) forecast[i] = regrets[i] + prediction * delta;
           const mass = reachOwn[k] * strategy[i];
-          sums[i] = (sums[i] + mass) * averageDiscount;
-          if (recent) recent[i] = (recent[i] + mass) * recentDiscount;
+          const accumulated = sums[i] + mass;
+          sums[i] = accumulated * averageDiscount;
+          if (recent) {
+            // Taper = sixth-power sum minus seventh-power sum. Accumulate
+            // their positive difference directly, avoiding cancellation.
+            recent[i] = tapered
+              ? recent[i] * recentDiscount + accumulated * (recentDiscount - averageDiscount)
+              : (recent[i] + mass) * recentDiscount;
+          }
         }
       }
     }
@@ -650,7 +673,15 @@ export function solveRiver(
     return weights[u].reduce((sum, w, k) => sum + values[k] * w, 0) / deals;
   };
 
-  let best: { t: number; gap: number; floor: [number, number]; rows: Float64Array[] } | undefined;
+  let best:
+    | {
+        t: number;
+        gap: number;
+        floor: [number, number];
+        powers: [number, number];
+        rows: Float64Array[];
+      }
+    | undefined;
   let completed = 0;
   let exploitability = Infinity;
   const floorEV: [number, number] = [0, 0];
@@ -658,7 +689,7 @@ export function solveRiver(
   for (let t = 1; t <= iterations; t++) {
     // Average discounts can be fused into the single update of each row.
     averageDiscount = Math.pow(t / (t + 1), exponent);
-    recentDiscount = adaptive ? Math.pow(t / (t + 1), 5) : 0;
+    recentDiscount = adaptive || tapered ? Math.pow(t / (t + 1), alternate) : 0;
     const power = Math.pow(t, alpha);
     positiveDiscount = power / (power + 1);
     walk(root, 0, weights[0], weights[1], values, 0, 'train');
@@ -680,19 +711,19 @@ export function solveRiver(
       for (const node of decisions) normalize(node, policies[node.id].sums);
       let br0 = total(0, true);
       let br1 = total(1, true);
-      if (adaptive) {
+      if (adaptive || tapered) {
         for (const node of decisions) normalize(node, policies[node.id].recent!);
         const recentBr0 = total(0, true);
         const recentBr1 = total(1, true);
         // BR0 only faces player 1's policy, and BR1 only faces player 0's.
         // Select an entire policy per seat. Mixing individual nodes would invalidate the bound.
-        averageExponents[0] = recentBr1 - br1 < recencyBudget ? 5 : 2;
-        averageExponents[1] = recentBr0 - br0 < recencyBudget ? 5 : 2;
+        averageExponents[0] = recentBr1 - br1 < recencyBudget ? alternate : exponent;
+        averageExponents[1] = recentBr0 - br0 < recencyBudget ? alternate : exponent;
         for (const node of decisions) {
-          if (averageExponents[node.player] === 2) normalize(node, policies[node.id].sums);
+          if (averageExponents[node.player] === exponent) normalize(node, policies[node.id].sums);
         }
-        if (averageExponents[1] === 5) br0 = recentBr0;
-        if (averageExponents[0] === 5) br1 = recentBr1;
+        if (averageExponents[1] === alternate) br0 = recentBr0;
+        if (averageExponents[0] === alternate) br1 = recentBr1;
       }
       exploitability = (br0 + br1) / 2;
       floorEV[0] = spot.pot / 2 - br1;
@@ -704,7 +735,7 @@ export function solveRiver(
         const rows: Float64Array[] =
           best?.rows ?? policies.map((p) => new Float64Array(p.strategy.length));
         policies.forEach((p, i) => rows[i].set(p.strategy));
-        best = { t, gap: exploitability, floor: [...floorEV], rows };
+        best = { t, gap: exploitability, floor: [...floorEV], powers: [...averageExponents], rows };
       }
     }
   }
@@ -715,6 +746,7 @@ export function solveRiver(
     policies.forEach((p, i) => p.strategy.set(saved.rows[i]));
     exploitability = best.gap;
     [floorEV[0], floorEV[1]] = best.floor;
+    [averageExponents[0], averageExponents[1]] = best.powers;
     policyIteration = best.t;
   }
   const value0 = total(0, false);

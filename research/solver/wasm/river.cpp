@@ -26,9 +26,8 @@ struct Seat {
 struct Node {
   U32 actor, actions;
   Node* children;
-  // The fourth vector holds an adaptive average or a one-step forecast, never both.
-  F *policy, *regret, *sums, *recent;
-  U32 reserved;
+  // recent is the optional second average. The forecast never enters an average.
+  F *policy, *regret, *sums, *recent, *forecast;
   F amount;
 };
 #ifndef RIFFLE_NATIVE
@@ -199,9 +198,11 @@ static void normalize(Node& d, F* source) {
   }
 }
 
-enum Mode { Train, Accelerated, Predictive, Best, Average };
+enum Mode { Train, Accelerated, Predictive, Tapered, Best, Average };
 template <Mode mode>
 static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
+  constexpr bool predicts = mode == Predictive || mode == Tapered;
+  constexpr bool training = mode == Train || mode == Accelerated || predicts;
   const U32 n = seats[u].width;
   const U32 a = d.actions;
   if (!a) {
@@ -221,9 +222,9 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   // With the discount fused into the actor's own update, only the
   // opponent's rows have changed since the previous half-step. Seat 0
   // also needs fresh rows on entry and after reading an average policy.
-  if ((mode == Accelerated || mode == Predictive) && !(opening && u == 0) &&
+  if ((mode == Accelerated || predicts) && !(opening && u == 0) &&
       (d.actor != u || (refresh && u == 0)))
-    normalize<false>(d, mode == Predictive ? d.recent : d.regret);
+    normalize<false>(d, predicts ? d.forecast : d.regret);
   F* next = layer;
   F* values = next + width;
   F* deeper = values + a * width;
@@ -241,7 +242,7 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   for (U32 j = 0; j < a; ++j) {
     Node& child = d.children[j];
     const F* p = d.policy + j * n;
-    if ((mode == Train || mode == Accelerated || mode == Predictive) && child.actions)
+    if (training && child.actions)
       for (U32 k = 0; k < n; k += 2) store(next + k, mul(load(own + k), load(p + k)));
     walk<mode>(child, u, next, opp, values + j * width, deeper);
   }
@@ -256,19 +257,23 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
     }
     store(out + k, result);
   }
-  if (mode == Train || mode == Accelerated || mode == Predictive) {
+  if (training) {
     for (U32 j = 0; j < a; ++j) {
       for (U32 k = 0; k < n; k += 2) {
         U32 i = j * n + k;
         V change = wasm_f64x2_sub(load(values + j * width + k), load(out + k));
         V updated = add(load(d.regret + i), change);
-        if (mode == Accelerated || mode == Predictive)
+        if (mode == Accelerated || predicts)
           updated = mul(updated, wasm_v128_bitselect(splat(lastPositive), splat(negativeFactor),
                                                      wasm_f64x2_gt(updated, splat(0))));
         store(d.regret + i, updated);
-        if (mode == Predictive) store(d.recent + i, add(updated, mul(splat(prediction), change)));
+        if (predicts) store(d.forecast + i, add(updated, mul(splat(prediction), change)));
         V mass = mul(load(own + k), load(d.policy + i));
-        store(d.sums + i, mul(add(load(d.sums + i), mass), splat(averageDiscount)));
+        const V accumulated = add(load(d.sums + i), mass);
+        store(d.sums + i, mul(accumulated, splat(averageDiscount)));
+        if (mode == Tapered)
+          store(d.recent + i, add(mul(load(d.recent + i), splat(recentDiscount)),
+                                  mul(accumulated, splat(recentDiscount - averageDiscount))));
         if (mode == Train && d.recent)
           store(d.recent + i, mul(add(load(d.recent + i), mass), splat(recentDiscount)));
       }
@@ -294,7 +299,9 @@ extern "C" void step(F average, F recent, F positiveFactor, U32 accelerated, F h
     negativeFactor = negative;
     lastPositive = positiveFactor;
     for (U32 u = 0; u < 2; ++u) {
-      if (accelerated == 4)
+      if (accelerated == 5)
+        walk<Tapered>(*root, u, seats[u].weights, seats[1 - u].weights, scratch, scratch + width);
+      else if (accelerated == 4)
         walk<Predictive>(*root, u, seats[u].weights, seats[1 - u].weights, scratch,
                          scratch + width);
       else

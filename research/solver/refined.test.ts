@@ -66,7 +66,7 @@ test('Refined uses the fifth-power average and accepts the final iterate when it
   }
 });
 
-test('Multi-size turns default to refined while explicit legacy settings still work', () => {
+test('Multi-size turns can still select the refined schedule with or without WASM', () => {
   const menu = {
     betSizes: [
       [0.25, 0.5, 1],
@@ -85,7 +85,7 @@ test('Multi-size turns default to refined while explicit legacy settings still w
     ...menu,
     river: menu,
   };
-  const g = solveWideTurn(spot);
+  const g = solveWideTurn({ ...spot, averaging: 'refined' });
   const ts = solveWideTurn({ ...spot, backend: 'typescript', averaging: 'refined' });
   assert.equal(g.averaging, 'refined');
   assert.equal(g.negativeRetention, 0.25);

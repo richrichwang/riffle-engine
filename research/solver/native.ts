@@ -117,6 +117,9 @@ function decode(
   const { spot, root, decisions, columns } = job;
   const [iterations, a, b, mask, value] = data.subarray(start, start + 5);
   const half = spot.pot / 2;
+  // The native cap of 1M updates reserves the low 20 bits for the checkpoint.
+  const flags = refined ? mask >>> 20 : mask;
+  const alternate = refined ? 6 : 5;
   const hands: [Hand[], Hand[]] = [
     spot.ranges[0].map(({ hand }) => hand),
     spot.ranges[1].map(({ hand }) => hand),
@@ -129,10 +132,8 @@ function decode(
     decisions,
     hands,
     iterations,
-    ...(refined ? { policyIteration: mask } : {}),
-    averageExponents: refined
-      ? [exponent, exponent]
-      : [mask & 1 ? 5 : exponent, mask & 2 ? 5 : exponent],
+    ...(refined ? { policyIteration: mask & 0xfffff } : {}),
+    averageExponents: [flags & 1 ? alternate : exponent, flags & 2 ? alternate : exponent],
     ev: [half + value, half - value],
     floorEV: [half - b, half - a],
     exploitability: (a + b) / 2,
@@ -157,7 +158,8 @@ export function solveRiverBatchNative(
     checkEvery = 25,
     targetExploitability: target,
   } = options;
-  const { adaptive, accelerated, refined, recencyBudget, exponent, alpha } = riverSchedule(options);
+  const { adaptive, accelerated, refined, tapered, predictive, recencyBudget, exponent, alpha } =
+    riverSchedule(options);
   if (!binary) throw new RangeError('Specify a trusted native binary path');
   if (!Number.isSafeInteger(threads) || threads < 1 || threads > 64)
     throw new RangeError('threads must be an integer between 1 and 64');
@@ -187,15 +189,17 @@ export function solveRiverBatchNative(
     spots.length,
     threads,
     Math.min(checkEvery, iterations),
-    options.averaging === 'predictive'
-      ? 5
-      : options.averaging === 'stable'
-        ? 4
-        : refined
-          ? 3
-          : accelerated
-            ? 2
-            : +adaptive,
+    tapered
+      ? 6
+      : predictive
+        ? 5
+        : options.averaging === 'stable'
+          ? 4
+          : refined
+            ? 3
+            : accelerated
+              ? 2
+              : +adaptive,
     recencyBudget,
     target ?? -1,
     iterations,
@@ -206,7 +210,7 @@ export function solveRiverBatchNative(
     const ratio = t / (t + 1),
       factor = Math.pow(t, alpha);
     packet[cursor++] = Math.pow(ratio, exponent);
-    packet[cursor++] = adaptive ? Math.pow(ratio, 5) : 0;
+    packet[cursor++] = tapered ? Math.pow(ratio, 6) : adaptive ? Math.pow(ratio, 5) : 0;
     packet[cursor++] = factor / (factor + 1);
   }
   for (const job of jobs) cursor = encode(packet, cursor, job);
@@ -222,6 +226,6 @@ export function solveRiverBatchNative(
   return jobs.map((job) => {
     const start = cursor;
     cursor += 5 + job.rows;
-    return decode(job, data, start, exponent, refined || options.averaging === 'predictive');
+    return decode(job, data, start, exponent, refined || predictive);
   });
 }
