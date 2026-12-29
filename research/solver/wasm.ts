@@ -56,9 +56,20 @@ export function solveRiverWasm(
     stopAfterIteration?: (iteration: number) => boolean;
   } = {},
 ): RiverResult {
+  return runRiverSchedule(spot, iterations, options, riverSchedule(options));
+}
+
+/** @internal Research harness for controlled comparisons using the identical kernel.
+ * Only solveRiverWasm and hasRiverWasm are part of the package API. */
+export function runRiverSchedule(
+  spot: RiverSpot,
+  iterations: number,
+  options: NonNullable<Parameters<typeof solveRiverWasm>[2]>,
+  schedule: ReturnType<typeof riverSchedule>,
+): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options;
-  const { adaptive, accelerated, recencyBudget, exponent, alpha } = riverSchedule(options);
+  const { adaptive, accelerated, refined, recencyBudget, exponent, alpha } = schedule;
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -173,6 +184,10 @@ export function solveRiverWasm(
     throw new RangeError('Range weights are outside numerical precision');
 
   const floorEV: [number, number] = [0, 0];
+  // Retain one complete strategy at geometric checkpoints. Looking at a peer
+  // or replacing individual actions here would invalidate the reported floor.
+  const rows = new Float64Array(memory, policyStart, strategyBytes / 8);
+  let best: { t: number; gap: number; a: number; b: number; policy: Float64Array } | undefined;
   let completed = 0,
     exploitability = Infinity;
   const averageExponents: [number, number] = [exponent, exponent];
@@ -183,10 +198,12 @@ export function solveRiverWasm(
       Math.pow(ratio, exponent),
       adaptive ? Math.pow(ratio, 5) : 0,
       factor / (factor + 1),
-      +accelerated,
+      refined ? 2 : +accelerated,
     );
     const stop = options.stopAfterIteration?.(t);
-    if (!stop && t !== iterations && (target === undefined || t % checkEvery !== 0)) continue;
+    const checkpoint = schedule.safeguard && t >= 1024 && (t & (t - 1)) === 0;
+    const test = target !== undefined && t % checkEvery === 0;
+    if (!stop && !test && !checkpoint && t !== iterations) continue;
     wasm.policy(0);
     let a = wasm.evaluate(0, 1),
       b = wasm.evaluate(1, 1);
@@ -206,10 +223,28 @@ export function solveRiverWasm(
     floorEV[1] = spot.pot / 2 - a;
     exploitability = (a + b) / 2;
     completed = t;
-    if (stop || (target !== undefined && exploitability <= target)) break;
+    if (
+      stop ||
+      t === iterations ||
+      (test && Math.min(exploitability, best?.gap ?? Infinity) <= target!)
+    )
+      break;
+    if (checkpoint && (!best || exploitability < best.gap)) {
+      const policy: Float64Array = best?.policy ?? new Float64Array(rows.length);
+      policy.set(rows);
+      best = { t, gap: exploitability, a, b, policy };
+    }
+  }
+  let policyIteration = completed;
+  if (best && best.gap < exploitability) {
+    rows.set(best.policy);
+    exploitability = best.gap;
+    floorEV[0] = spot.pot / 2 - best.b;
+    floorEV[1] = spot.pot / 2 - best.a;
+    policyIteration = best.t;
   }
   const value = wasm.evaluate(0, 0);
-  const policies = new Float64Array(memory, policyStart, strategyBytes / 8).slice();
+  const policies = rows.slice();
   return {
     spot,
     root,
@@ -220,6 +255,7 @@ export function solveRiverWasm(
     exploitability,
     floorEV,
     iterations: completed,
+    ...(refined ? { policyIteration } : {}),
     averageExponents,
   };
 }

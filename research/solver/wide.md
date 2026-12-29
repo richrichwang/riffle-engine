@@ -1,4 +1,13 @@
-# Wide flop solves
+# Wide flop and turn solves
+
+Start with `solveWideTurn` for four public cards and `solveWideFlop` for three. The turn API takes the opening menu at the top level and a nested `river` menu. It integrates all 48 public rivers with blocker-aware payoffs. There are 44 legal rivers per fixed pair of hands. Training, scoring, inspection, replay and optional time budgets use the same API as the wide flop solver. See the [turn comparison](turn12.md) and [large flop trees](flop12.md).
+
+```js
+import { solveWideTurn } from '@riffle/engine';
+import config from '@riffle/engine/wide-turn-example.json' with { type: 'json' };
+const game = solveWideTurn(config);
+console.log(game.inspect(config.line).actions, game.exploitability);
+```
 
 Use `solveWideFlop` for hundreds of combinations per seat. Riffle keeps a separate strategy for each private combination, betting history and ordered public board. It trains both players from the flop through the river. Each street can have its own bet menu and raise cap.
 
@@ -47,7 +56,7 @@ Symmetry changes the order of floating-point sums. A near-zero regret at a tie c
 ## How the memory and time budgets work
 
 - `iterations` sets the hard cap. `timeBudgetMs` is an optional positive, soft wall-clock budget. It starts before setup. The solver completes at least one full alternating update and estimates the remaining work for scoring and restoring hand order. A single long update, export or scheduling delay can exceed the requested time. Inspect `timingMs` and the returned iteration count. Cross-play and optional replay are separate.
-- Full runs default to `averaging: 'accelerated'` with fourth-power iteration weights and a 0.5 multiplier on negative regrets. Sampled runs default to `'cubic'` and 0.2. Both use own reach and a 1.5 exponent for positive regrets. Set `negativeRetention` in [0, 1] to override the multiplier. For v1.0 arithmetic choose `backend: 'typescript'` and `averaging: 'cubic'`.
+- Full runs with multiple sizes for either seat on any street, or with raises enabled, use [refined](refined.md) by default. This weights by own reach and the fifth power of the iteration, using 1.4 for positive regrets and retaining 25% of negative regrets. The wide solvers retain only the final average. Other full trees default to `'accelerated'` with fourth-power weights and 50% retention. Sampled runs default to `'cubic'` and 20%. The latter two modes use 1.5 for positive regrets. Set `negativeRetention` in [0, 1] to override the multiplier. For v1.0 arithmetic choose `backend: 'typescript'` and `averaging: 'cubic'`.
 
 - `samples: 48` is the API default. Every training pass integrates all 49 public turns and 48 possible public rivers per turn. Removing four private cards leaves 45 × 44 legal ordered completions for each compatible private deal.
 - Values from 1 to 47 enable sampled training. Each turn has its own shuffled river deck. Riffle rotates through equal-size batches, reshuffling at the boundaries of complete cycles. Batches contain distinct cards. Within a turn, visit counts differ by at most one. Both player updates use the same batch. At chance, Riffle multiplies each surviving contribution by 48 divided by the batch size before the usual division by 44. Local discounts advance only when a board is visited. Sampling trades training accuracy for time. The default seed is 1947.

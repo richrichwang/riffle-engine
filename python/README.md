@@ -3,7 +3,7 @@
 Install Python 3.10 or later and Node.js 24 or later. The wheel bundles the same JavaScript and WebAssembly as the release CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.1.0/downloads/riffle_engine-1.1.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.2.0/downloads/riffle_engine-1.2.0-py3-none-any.whl
 ```
 
 ```python
@@ -23,7 +23,7 @@ print(riffle.solve_preflop(10)["jamFrequency"])
 print(riffle.run("chart", {"stackBB": 10, "maxLossBB": 0.005})["jam"])
 ```
 
-`run(mode, config=None, timeout=None)` sends one JSON request over stdin to a local Node subprocess. If config is omitted the bundled example runs. Use `example(mode)` to inspect input fields. Available user modes are `solve`, `playbook`, `verify`, `compress`, `preflop`, `chart`, `track`, `wide`, `river`, `turn`, `flop`, `arena`, `sizing`, `menu` and `opponent`. A full wide solve may take minutes. The first eight are described in the [engine guide](../research/solver/README.md). The subprocess runs offline. Keep tracker snapshots private.
+`run(mode, config=None, timeout=None)` sends one JSON request over stdin to a local Node subprocess. If config is omitted the bundled example runs. Use `example(mode)` to inspect input fields. Available user modes are `solve`, `playbook`, `verify`, `compress`, `preflop`, `chart`, `track`, `wide`, `wide-turn`, `river`, `turn`, `flop`, `arena`, `sizing`, `menu` and `opponent`. A full wide solve may take minutes. The first nine are described in the [engine guide](../research/solver/README.md). The subprocess runs offline. Keep tracker snapshots private.
 
 ## Minimum protected river rules
 
@@ -48,12 +48,17 @@ A proof refers to contiguous river hand groups in showdown order with one common
 
 From the repository root run `npm ci`, `npm run build`, `npm run python:pack`, then `npm run test:python` in a POSIX shell. The wheel is written to `build/`. Optional optimizer tests require SciPy. Each invocation starts a subprocess, so use the JavaScript API for repeated operations on a single live tree.
 
-## Version 1.1
+## Version 1.2
 
-`solve_river` uses the accelerated average by default. Set `spot["averaging"] = "adaptive"` for the earlier behavior. Playbooks keep their adaptive source. For a timed wide flop use the bundled engine as follows.
+`solve_river` now defaults to `"refined"`. The result distinguishes the work performed in `iterations` from the selected `policyIteration`. Select `"accelerated"` for v1.1 behavior or `"adaptive"` for v1.0. Playbooks keep their adaptive source.
+
+Use `wide-turn` to train from a four-card board. The example includes a raise and a specific river in `line`. The returned `selected` object gives the strategy at that decision. The wide solvers use a soft time limit.
 
 ```python
 import riffle_engine as riffle
+
+turn = riffle.run("wide-turn", riffle.example("wide-turn"))
+print(turn["runoutsEvaluated"], turn["selected"]["actions"])
 
 spot = riffle.example("wide")
 spot.update(iterations=10000, timeBudgetMs=20000, samples=48)

@@ -107,7 +107,13 @@ function encode(packet: Float64Array, offset: number, job: Plan) {
   return offset;
 }
 
-function decode(job: Plan, data: Float64Array, start: number, exponent: number): RiverResult {
+function decode(
+  job: Plan,
+  data: Float64Array,
+  start: number,
+  exponent: number,
+  refined: boolean,
+): RiverResult {
   const { spot, root, decisions, columns } = job;
   const [iterations, a, b, mask, value] = data.subarray(start, start + 5);
   const half = spot.pot / 2;
@@ -123,7 +129,8 @@ function decode(job: Plan, data: Float64Array, start: number, exponent: number):
     decisions,
     hands,
     iterations,
-    averageExponents: [mask & 1 ? 5 : exponent, mask & 2 ? 5 : exponent],
+    ...(refined ? { policyIteration: mask } : {}),
+    averageExponents: refined ? [5, 5] : [mask & 1 ? 5 : exponent, mask & 2 ? 5 : exponent],
     ev: [half + value, half - value],
     floorEV: [half - b, half - a],
     exploitability: (a + b) / 2,
@@ -148,7 +155,7 @@ export function solveRiverBatchNative(
     checkEvery = 25,
     targetExploitability: target,
   } = options;
-  const { adaptive, accelerated, recencyBudget, exponent, alpha } = riverSchedule(options);
+  const { adaptive, accelerated, refined, recencyBudget, exponent, alpha } = riverSchedule(options);
   if (!binary) throw new RangeError('Specify a trusted native binary path');
   if (!Number.isSafeInteger(threads) || threads < 1 || threads > 64)
     throw new RangeError('threads must be an integer between 1 and 64');
@@ -178,7 +185,7 @@ export function solveRiverBatchNative(
     spots.length,
     threads,
     Math.min(checkEvery, iterations),
-    accelerated ? 2 : +adaptive,
+    refined ? 3 : accelerated ? 2 : +adaptive,
     recencyBudget,
     target ?? -1,
     iterations,
@@ -205,6 +212,6 @@ export function solveRiverBatchNative(
   return jobs.map((job) => {
     const start = cursor;
     cursor += 5 + job.rows;
-    return decode(job, data, start, exponent);
+    return decode(job, data, start, exponent, refined);
   });
 }

@@ -5,8 +5,23 @@ import { copyFile, writeFile, readFile, mkdir } from 'node:fs/promises';
 const root = new URL('../../build/river/', import.meta.url);
 const folder = 'research/solver/';
 const entry = './' + folder + 'index';
-const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'track'];
+const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track'];
 const notes = [
+  'refined.md',
+  'refined-study.ndjson',
+  'river12.md',
+  'river12-stress.ndjson',
+  'river12-old-fixed.ndjson',
+  'river12-old-time.ndjson',
+  'river12-old-unguarded.ndjson',
+  'river12-large-fixed.ndjson',
+  'river12-large-time.ndjson',
+  'river12-large-unguarded.ndjson',
+  'turn12.md',
+  'turn12.ndjson',
+  'flop12.md',
+  'flop12.ndjson',
+  'flop12-v11.ndjson',
   'packed.md',
   'packed-study.ndjson',
   'river11.md',
@@ -54,7 +69,7 @@ const notes = [
 ];
 const manifest = {
   name: '@riffle/engine',
-  version: '1.1.0',
+  version: '1.2.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,

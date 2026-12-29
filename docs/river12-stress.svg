@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="502" viewBox="0 0 1100 502" role="img" aria-labelledby="title desc">
+<title id="title">Two river games in which Riffle lost ground during training</title>
+<desc id="desc">On the paired board Riffle 1.2 drops from a positive edge at 368 updates to minus 7.47 basis points at 448, then approaches zero. The three-bet spot turns negative between 768 and 896 updates. Both opponents train equally long at each point.</desc>
+<rect width="1100" height="502" fill="#f7faf8"/>
+<g font-family="Arial,Helvetica,sans-serif">
+<text x="36" y="46" font-size="30" font-weight="700" fill="#112d36" text-anchor="start">When more iterations hurt</text>
+<text x="36" y="77" font-size="18" font-weight="400" fill="#496470" text-anchor="start">Seat-swapped edge against poker-flopsolve f32, in basis points of the starting pot</text>
+<line x1="809" x2="838" y1="39" y2="39" stroke="#bd572b" stroke-width="4"/>
+<text x="846" y="45" font-size="16" font-weight="600" fill="#112d36" text-anchor="start">Riffle 1.1</text>
+<line x1="941" x2="970" y1="39" y2="39" stroke="#00796b" stroke-width="4"/>
+<text x="978" y="45" font-size="16" font-weight="600" fill="#112d36" text-anchor="start">Riffle 1.2</text>
+<text x="80" y="126" font-size="23" font-weight="700" fill="#112d36" text-anchor="start">2c 2h 3s 7c 5s</text>
+<text x="525" y="126" font-size="18" font-weight="500" fill="#496470" text-anchor="end">BB vs BTN</text>
+<line x1="80" x2="525" y1="378" y2="378" stroke="#d7e3df" stroke-width="1"/>
+<text x="67" y="383" font-size="15" font-weight="400" fill="#496470" text-anchor="end">-8</text>
+<line x1="80" x2="525" y1="334.4" y2="334.4" stroke="#d7e3df" stroke-width="1"/>
+<text x="67" y="339.4" font-size="15" font-weight="400" fill="#496470" text-anchor="end">-6</text>
+<line x1="80" x2="525" y1="290.8" y2="290.8" stroke="#d7e3df" stroke-width="1"/>
+<text x="67" y="295.8" font-size="15" font-weight="400" fill="#496470" text-anchor="end">-4</text>
+<line x1="80" x2="525" y1="247.2" y2="247.2" stroke="#d7e3df" stroke-width="1"/>
+<text x="67" y="252.2" font-size="15" font-weight="400" fill="#496470" text-anchor="end">-2</text>
+<line x1="80" x2="525" y1="203.6" y2="203.6" stroke="#58737d" stroke-width="1.7"/>
+<text x="67" y="208.6" font-size="15" font-weight="400" fill="#496470" text-anchor="end">0</text>
+<line x1="80" x2="525" y1="160" y2="160" stroke="#d7e3df" stroke-width="1"/>
+<text x="67" y="165" font-size="15" font-weight="400" fill="#496470" text-anchor="end">+2</text>
+<text x="80" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">368</text>
+<text x="181.39240506329114" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">512</text>
+<text x="271.5189873417721" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">640</text>
+<text x="361.6455696202532" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">768</text>
+<text x="525" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">1000</text>
+<polyline points="80.00,182.28 113.80,188.59 136.33,217.39 158.86,228.62 181.39,220.30 271.52,206.46 361.65,204.29 525.00,202.87" fill="none" stroke="#bd572b" stroke-width="3.2" stroke-linejoin="round"/>
+<circle cx="80.00" cy="182.28" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="113.80" cy="188.59" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="136.33" cy="217.39" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="158.86" cy="228.62" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="181.39" cy="220.30" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="271.52" cy="206.46" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="361.65" cy="204.29" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="525.00" cy="202.87" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<polyline points="80.00,165.98 113.80,202.17 136.33,366.42 158.86,366.04 181.39,323.39 271.52,235.44 361.65,212.73 525.00,203.77" fill="none" stroke="#00796b" stroke-width="3.2" stroke-linejoin="round"/>
+<circle cx="80.00" cy="165.98" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="113.80" cy="202.17" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="136.33" cy="366.42" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="158.86" cy="366.04" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="181.39" cy="323.39" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="271.52" cy="235.44" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="361.65" cy="212.73" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="525.00" cy="203.77" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<text x="302.5" y="435" font-size="16" font-weight="500" fill="#496470" text-anchor="middle">Iterations per solver</text>
+<text x="606" y="126" font-size="23" font-weight="700" fill="#112d36" text-anchor="start">6d Ks 8c 3s Td</text>
+<text x="1051" y="126" font-size="18" font-weight="500" fill="#496470" text-anchor="end">3-bet pot</text>
+<line x1="606" x2="1051" y1="378" y2="378" stroke="#d7e3df" stroke-width="1"/>
+<text x="593" y="383" font-size="15" font-weight="400" fill="#496470" text-anchor="end">-1.5</text>
+<line x1="606" x2="1051" y1="341.6666666666667" y2="341.6666666666667" stroke="#d7e3df" stroke-width="1"/>
+<text x="593" y="346.6666666666667" font-size="15" font-weight="400" fill="#496470" text-anchor="end">-1</text>
+<line x1="606" x2="1051" y1="305.3333333333333" y2="305.3333333333333" stroke="#d7e3df" stroke-width="1"/>
+<text x="593" y="310.3333333333333" font-size="15" font-weight="400" fill="#496470" text-anchor="end">-0.5</text>
+<line x1="606" x2="1051" y1="269" y2="269" stroke="#58737d" stroke-width="1.7"/>
+<text x="593" y="274" font-size="15" font-weight="400" fill="#496470" text-anchor="end">0</text>
+<line x1="606" x2="1051" y1="232.66666666666666" y2="232.66666666666666" stroke="#d7e3df" stroke-width="1"/>
+<text x="593" y="237.66666666666666" font-size="15" font-weight="400" fill="#496470" text-anchor="end">+0.5</text>
+<line x1="606" x2="1051" y1="196.33333333333334" y2="196.33333333333334" stroke="#d7e3df" stroke-width="1"/>
+<text x="593" y="201.33333333333334" font-size="15" font-weight="400" fill="#496470" text-anchor="end">+1</text>
+<line x1="606" x2="1051" y1="160" y2="160" stroke="#d7e3df" stroke-width="1"/>
+<text x="593" y="165" font-size="15" font-weight="400" fill="#496470" text-anchor="end">+1.5</text>
+<text x="606" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">512</text>
+<text x="680.1666666666666" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">768</text>
+<text x="747.3802083333334" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">1000</text>
+<text x="828.5" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">1280</text>
+<text x="902.6666666666667" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">1536</text>
+<text x="1051" y="407" font-size="15" font-weight="400" fill="#496470" text-anchor="middle">2048</text>
+<polyline points="606.00,241.55 680.17,253.27 717.25,256.50 747.38,258.10 754.33,258.43 791.42,260.55 902.67,264.51 1051.00,266.88" fill="none" stroke="#bd572b" stroke-width="3.2" stroke-linejoin="round"/>
+<circle cx="606.00" cy="241.55" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="680.17" cy="253.27" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="717.25" cy="256.50" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="747.38" cy="258.10" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="754.33" cy="258.43" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="791.42" cy="260.55" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="902.67" cy="264.51" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="1051.00" cy="266.88" r="4.7" fill="#bd572b" stroke="#fff" stroke-width="1.5"/>
+<polyline points="606.00,182.51 680.17,228.95 717.25,335.86 747.38,367.98 754.33,360.32 791.42,323.28 902.67,278.88 1051.00,269.83" fill="none" stroke="#00796b" stroke-width="3.2" stroke-linejoin="round"/>
+<circle cx="606.00" cy="182.51" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="680.17" cy="228.95" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="717.25" cy="335.86" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="747.38" cy="367.98" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="754.33" cy="360.32" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="791.42" cy="323.28" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="902.67" cy="278.88" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<circle cx="1051.00" cy="269.83" r="4.7" fill="#00796b" stroke="#fff" stroke-width="1.5"/>
+<text x="828.5" y="435" font-size="16" font-weight="500" fill="#496470" text-anchor="middle">Iterations per solver</text>
+<text x="36" y="479" font-size="16" font-weight="400" fill="#496470" text-anchor="start">Different vertical scales. Points show full policy replays at selected checkpoints on two losing boards.</text>
+</g></svg>

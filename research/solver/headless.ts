@@ -2,7 +2,7 @@ import { solveRiverEnsemble } from './ensemble.js';
 import { cardName, rankHand } from '../../shared/analyzer.js';
 import { solveRiverAuto, riverBackend } from './backend.js';
 import { toSpot } from './lab.js';
-import { solveWideFlop } from './wide.js';
+import { solveWideFlop, solveWideTurn } from './wide.js';
 import { solvePreflop, compressPreflop } from './preflop.js';
 import { runTracker } from './tracker.js';
 import { runPlaybook, auditPlaybook } from './playbook.js';
@@ -12,6 +12,7 @@ import type { SolveOptions } from './river.js';
 export const modes = [
   'solve',
   'wide',
+  'wide-turn',
   'preflop',
   'chart',
   'playbook',
@@ -32,7 +33,7 @@ export function solveConfig(c: CompressionConfig & SolveOptions & { ensemble?: b
     return solveRiverEnsemble(toSpot(c), c.iterations);
   }
   return solveRiverAuto(toSpot(c), c.iterations, {
-    averaging: c.averaging ?? (c.recencyBudget === undefined ? 'accelerated' : 'adaptive'),
+    averaging: c.averaging ?? (c.recencyBudget === undefined ? 'refined' : 'adaptive'),
     targetExploitability: c.targetExploitability,
     checkEvery: c.checkEvery,
     recencyBudget: c.recencyBudget,
@@ -44,6 +45,11 @@ export function engineRequest(mode: Mode, input: unknown) {
       return solvePreflop(input as Parameters<typeof solvePreflop>[0]);
     case 'chart':
       return compressPreflop(input as Parameters<typeof compressPreflop>[0]);
+    case 'wide-turn': {
+      const c = input as Parameters<typeof solveWideTurn>[0] & { line?: string[] };
+      const g = solveWideTurn(c);
+      return { ...g, selected: g.inspect(c.line ?? []) };
+    }
     case 'wide': {
       const c = input as Parameters<typeof solveWideFlop>[0] & { line?: string[] };
       const g = solveWideFlop(c);
@@ -89,6 +95,7 @@ export function engineRequest(mode: Mode, input: unknown) {
         exploitability,
         iterations,
         averageExponents,
+        ...(sol.policyIteration === undefined ? {} : { policyIteration: sol.policyIteration }),
         backend: riverBackend(),
         board: spot.board.map(cardName),
         pot: spot.pot,

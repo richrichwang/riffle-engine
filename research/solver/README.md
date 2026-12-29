@@ -11,7 +11,13 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
-## New in 1.1
+## New in 1.2
+
+- [River training](refined.md) now discounts past regrets more quickly. For longer solves the engine saves the safest complete strategy seen at powers of two from iteration 1,024. Read `iterations` for actual work and `policyIteration` for the selected policy.
+- [Wide turn](turn12.md) starts from four cards and considers all 48 possible public river cards. Use `solveWideTurn` or `--wide-turn`. A JSON example is exported as `@riffle/engine/wide-turn-example.json`.
+- [Full flops](flop12.md) and turns with multiple opening sizes or raises now select refined averaging. Full one-size trees without raises and sampled flop defaults are unchanged. Compare [larger river trees](river12.md) at matched iterations and under a common time budget.
+
+## Introduced in 1.1
 
 - [Wide flop](wide.md) uses a SIMD WebAssembly kernel for full passes. Set `timeBudgetMs` for a soft time budget. Call `game.replay()` for a separate physical-board check.
 - [River solving](river11.md) uses a fourth-power average for the high-level solver. Low-level defaults stay compatible. See the [timed flop results](flop11.md) and [river decision breakdown](river11.md#which-decisions-cost-ev).
@@ -37,16 +43,18 @@ npx riffle-engine --chart
 npx riffle-engine --preflop
 npx riffle-engine --track
 npx riffle-engine --wide
+npx riffle-engine --wide-turn --example > turn-spot.json
+npx riffle-engine --wide-turn turn-spot.json
 ```
 
-`--solve` and `solveConfig` use accelerated averaging by default. Supplying a recency budget without a mode selects adaptive. The command accepts explicit `averaging` settings and returns all action rows indexed by seat range. The low-level `solveRiver` and `solveRiverAuto` keep their standard averaging default. An experimental `averaging: 'balanced'` sets the positive regret exponent to 1.35 and uses fifth-power averaging. It can converge poorly on some boards. Another experiment, `solveRiverEnsemble(spot, totalIterations)`, splits a fixed budget in half and takes the better floor per seat. It performed worse than one uninterrupted solve at the same total update count. To try it with `--solve`, set `ensemble` to true and omit all stopping and averaging settings except iterations. See the [measurements](https://github.com/richrichwang/riffle-engine/blob/v1.0.0/BENCHMARKS.md). Neither experiment changes the default.
+`--solve` and `solveConfig` use refined averaging by default. Pass `averaging: 'accelerated'` for the v1.1 update. Supplying a recency budget without a mode selects adaptive. The command accepts explicit `averaging` settings and returns all action rows indexed by seat range. The low-level `solveRiver` and `solveRiverAuto` keep their standard averaging default. An experimental `averaging: 'balanced'` sets the positive regret exponent to 1.35 and uses fifth-power averaging. It can converge poorly on some boards. Another experiment, `solveRiverEnsemble(spot, totalIterations)`, splits a fixed budget in half and takes the better floor per seat. It performed worse than one uninterrupted solve at the same total update count. To try it with `--solve`, set `ensemble` to true and omit all stopping and averaging settings except iterations. See the [measurements](https://github.com/richrichwang/riffle-engine/blob/v1.0.0/BENCHMARKS.md). Neither experiment changes the default.
 
 ## Try it
 
 Use Node.js 24 or newer. The local package contains the ESM entry point, TypeScript declarations, a CLI and the offline viewer. It has no runtime dependencies. To install a downloaded tarball in a new project, run these commands from the folder containing it.
 
 ```sh
-npm install ./riffle-engine-1.1.0.tgz
+npm install ./riffle-engine-1.2.0.tgz
 npx riffle-engine --arena --html arena.html
 npx riffle-engine --menu --json > sizes-report.json
 npx riffle-engine --sizing --json > bet-report.json
@@ -80,7 +88,7 @@ npm run solver:opponent
 npm run solver:flop
 npm run solver:turn -- --html turn.html
 npm run solver:lab -- --html queens.html
-npm run solver:pack             # creates build/riffle-engine-1.1.0.tgz
+npm run solver:pack             # creates build/riffle-engine-1.2.0.tgz
 npm run solver:test
 npm run solver -- 500           # original text report, fixed iteration budget
 ```

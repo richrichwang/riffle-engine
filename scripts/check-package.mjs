@@ -43,7 +43,7 @@ try {
     if (mode === 'opponent') assert.equal(result.config.history, undefined);
     console.log(mode, result.iterations, result.exploitability);
   }
-  for (const mode of ['preflop', 'chart', 'playbook', 'verify', 'solve', 'wide', 'track']) {
+  for (const mode of ['preflop', 'chart', 'playbook', 'verify', 'solve', 'wide', 'wide-turn', 'track']) {
     const input = JSON.parse(node(cli, '--' + mode, '--example'));
     if (mode === 'wide')
       Object.assign(input, { iterations: 1, samples: 48, oop: 'AA,TT,KQs', ip: 'JJ,AQs,98s' });
@@ -56,6 +56,12 @@ try {
       assert.equal(data.selected.player, 1);
       assert.equal(data.backend, 'wasm');
       assert.equal(data.runoutsEvaluated, 2352);
+    }
+    if (mode === 'wide-turn') {
+      assert.equal(data.selected.board.length, 5);
+      assert.equal(data.selected.player, 0);
+      assert.equal(data.backend, 'wasm');
+      assert.equal(data.runoutsEvaluated, 48);
     }
     console.log(mode, 'ok');
   }
@@ -82,7 +88,7 @@ try {
    import spot from '@riffle/engine/compress-example.json' with {type:'json'};
    import assert from 'node:assert/strict';
    const binary=buildNative('./batch');
-   const [a,b]=solveRiverBatchNative([toSpot(spot),toSpot(spot)],spot.iterations,{binary,threads:2,averaging:'accelerated',targetExploitability:spot.targetExploitability});
+   const [a,b]=solveRiverBatchNative([toSpot(spot),toSpot(spot)],spot.iterations,{binary,threads:2,averaging:'refined',targetExploitability:spot.targetExploitability});
    assert.deepEqual(a.ev,b.ev);assert.deepEqual(a.ev,solveConfig(spot).ev);
    console.log('Native consumer parity passed');
   `,

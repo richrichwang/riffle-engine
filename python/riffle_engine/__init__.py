@@ -5,9 +5,9 @@ from pathlib import Path
 import shutil
 import subprocess
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 _MODES = {"solve", "arena", "flop", "turn", "opponent", "compress", "playbook",
-          "verify", "model", "preflop", "chart", "track", "wide", "menu", "sizing", "river"}
+          "verify", "model", "preflop", "chart", "track", "wide", "wide-turn", "menu", "sizing", "river"}
 
 
 def run(mode, config=None, *, timeout=None, example=False):

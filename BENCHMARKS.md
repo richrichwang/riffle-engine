@@ -1,4 +1,34 @@
-# Riffle 1.1 benchmark report
+# Riffle 1.2 benchmark report
+
+**At equal work, Riffle reversed its mean river deficit against poker-flopsolve f32.** The result repeated on larger trees, but uncertainty across those 12 boards is substantial. The new schedule also lost ground to v1.1 under a one-second deadline on those trees. Two turns and three flops extend the comparison to earlier streets.
+
+## Results against poker-flopsolve 0.5.0 f32
+
+An edge is expected chips per hand, scaled to a 100-chip starting pot. We switch seats, evaluate the complete policies across legal deals and average both seats. Positive boards count board means above zero, even for tiny values. Each board gets equal weight. Turn results below are halved from the published 200-chip fixtures. Timing tests use the same target for both engines and allow a complete iteration to finish.
+
+| Test | Public decisions per board | Iterations each | Edge | Positive boards | Clock each | Edge | Positive boards |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Original rivers](research/solver/refined.md) | 12–14 | 1,000 | +0.000240 | 22/24 | 160 ms | +0.000781 | 23/24 |
+| [Larger rivers](research/solver/river12.md) | 96–156 | 1,000 | +0.000814 | 9/12 | 1 s | +0.009684 | 11/12 |
+| [Turns](research/solver/turn12.md) | 16,838 | 64 | +0.17456 | 2/2 | 15 s | +0.00567 | 1/2 |
+| [Flops](research/solver/flop12.md) | 327,232 | 40 | +0.05791 | 2/3 | 60 s | +0.16988 | 2/3 |
+
+River clocks include setup and training, with final EV and best responses reported separately. Turn and flop clocks include final scoring and strategy export. The river timings use three runs per board, turns one and flops two in reversed order. Five of six timed flop pairings were positive. On T♣ 5♣ 3♣ the slight loss in the second pairing outweighed the first win. The largest difference between actual flop clocks was 2.26%. Exact replay removes dealt-hand variance, while the sample of boards, chosen ranges and system load still matter. These synthetic ranges model partial frequencies. Commercial products and MIT tournament bots were outside this test.
+
+## What improved and where it breaks
+
+- **At 1,000 iterations**, the old panel's edge moved from −0.000019 to +0.000240 chips against f32 and from −0.000074 to +0.000213 against GTO Lab NumPy. The [eight controlled combinations](research/solver/refined.md) show why discounting both signs of regret mattered. Those 24 boards were used during development.
+- **On the 12 new rivers**, both seats have seven opening sizes and three raise sizes, with up to three raises. The mean f32 edge moved from −0.001261 to +0.000814, with a board bootstrap interval of −0.001666 to +0.003034 for v1.2. Mean exploitability fell 14.8% versus v1.1. Under the one-second clock, the v1.2 edge was positive with an interval of +0.002677 to +0.014208 but smaller than v1.1’s +0.010285. Against GTO Lab NumPy at equal iterations the mean was positive and the median negative.
+- **The connected turn reversed.** Riffle won on J♥ 8♥ 5♠ 7♠ at 64 iterations and lost under the clock. Replaying both solvers at 136 iterations confirmed the loss. The largest change versus the old update came from hands with three of a kind.
+- **More flop decisions expose two costs.** J♥ 8♥ 5♠ turned from a small fixed-pass win into a small loss despite a better best-response gap than the peer. On T♣ 5♣ 3♣, expanding the strategy for export took 4.62 seconds. The [flop report](research/solver/flop12.md) separates training from that cost.
+
+[![The two selected river games show sharp temporary losses at different iteration counts](docs/river12-stress.svg)](research/solver/river12.md#what-happened-on-larger-trees)
+
+These two boards were chosen after the initial runs to investigate losses. The [recorded checkpoints](research/solver/river12-stress.ndjson) show why a single endpoint can mislead. Rebuild this image with `node scripts/river12-chart.mjs`. The new river safeguard remembers a complete policy at powers of two from iteration 1,024. Earlier fluctuations and the wide games remain unprotected.
+
+---
+
+# Historical results for Riffle 1.1
 
 **Riffle 1.1 earned positive seat-swapped EV on all six timed flops and all 24 river board averages against poker-flopsolve f32.** The improvements are specific to the matched games and clocks. Riffle still lost some river runs, and its mean river edge was negative when the solvers received equal iteration counts.
 

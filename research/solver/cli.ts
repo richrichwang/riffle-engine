@@ -13,7 +13,7 @@ function run() {
       'riffle-engine [--flop | --turn | --opponent | --compress | --arena | --menu | --sizing] [input.json] [--history hands.csv] [--html report.html | --json | --example]',
     );
     console.log(
-      'JSON commands: --solve | --playbook | --verify | --wide | --preflop | --chart | --track [input.json or -] [--json | --example]. Keep --track snapshots private.',
+      'JSON commands: --solve | --playbook | --verify | --wide | --wide-turn | --preflop | --chart | --track [input.json or -] [--json | --example]. Keep --track snapshots private.',
     );
     return;
   }

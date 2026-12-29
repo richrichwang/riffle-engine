@@ -34,6 +34,7 @@ function compare(actual: RiverResult, ref: RiverResult) {
   assert.deepEqual(actual.floorEV, ref.floorEV);
   assert.equal(actual.exploitability, ref.exploitability);
   assert.equal(actual.iterations, ref.iterations);
+  assert.equal(actual.policyIteration, ref.policyIteration);
   assert.deepEqual(actual.averageExponents, ref.averageExponents);
   for (const node of actual.decisions)
     assert.deepEqual(actual.strategy(node), ref.strategy(ref.decisions[node.id]));
@@ -85,6 +86,8 @@ test(
       { averaging: 'recent' },
       { averaging: 'balanced' },
       { averaging: 'accelerated' },
+      { averaging: 'refined' },
+      { averaging: 'refined', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'accelerated', targetExploitability: 0, checkEvery: 3 },
       { averaging: 'adaptive' },
       { averaging: 'adaptive', targetExploitability: 0.1, recencyBudget: 0.01, checkEvery: 3 },
@@ -98,6 +101,22 @@ test(
         runs.forEach((result, i) => compare(result, references[i]));
       }
     }
+    const unstable = fixture(
+      'Ks 7c 3c Ah 4c',
+      '77+,A8s+,A2s:0.5,A3s:0.5,A4s,A5s,K9s+,QTs+,JTs,T9s,98s:0.5,87s:0.5,AJo+,KQo,ATo:0.5,KJo:0.5',
+      '44+,A8s+,A5s,A4s,K9s+,Q9s+,J9s+,T8s+,98s,87s,76s,65s,AJo+,KQo,AA:0.25,KK:0.25,AKs:0.25,AKo:0.5,44:0.5',
+    );
+    const bets = [0.25, 0.75, 1.25];
+    Object.assign(unstable, {
+      pot: 100,
+      stack: 125,
+      betSizes: [bets, bets],
+      raiseSizes: [1],
+      maxRaises: 1,
+    });
+    const [guarded] = solveRiverBatchNative([unstable], 2000, { binary, averaging: 'refined' });
+    compare(guarded, solveRiverWasm(unstable, 2000, { averaging: 'refined' }));
+    assert.equal(guarded.policyIteration, 1024);
     const wide = fixture('Ad 9h 3s 8h 4c', 'random', 'random');
     wide.betSizes = [[1], [0.5]];
     wide.maxRaises = 0;

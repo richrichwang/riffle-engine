@@ -14,6 +14,15 @@ class OfflineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.solve_river({**spot, "board": "As As As As As"})
 
+    def test_wide_turn(self):
+        spot = r.example("wide-turn")
+        result = r.run("wide-turn", dict(spot, iterations=2))
+        self.assertEqual(result["runoutsEvaluated"], 48)
+        self.assertEqual(result["averaging"], "refined")
+        self.assertEqual(len(result["selected"]["board"]), 5)
+        river = r.solve_river(dict(r.example(), iterations=30))
+        self.assertEqual(river["policyIteration"], 30)
+
     def test_resume(self):
         config = r.example("track")
         result = r.run("track", config)

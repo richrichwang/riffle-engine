@@ -34,7 +34,8 @@ struct Discount {
 };
 struct Config {
   U32 every;
-  bool adaptive, accelerated;
+  bool adaptive;
+  U32 accelerated;
   F budget, target;
   std::vector<Discount> schedule;
 };
@@ -153,10 +154,16 @@ struct Job {
     require(total > 0 && std::isfinite(total), "Range weights are outside numerical precision");
     F a = 0, b = 0;
     U32 t = 0, mask = 0;
+    const bool refined = cfg.accelerated == 2;
+    std::vector<F> snapshot;
+    U32 saved = 0;
+    F bestA = 0, bestB = 0;
     for (const auto& d : cfg.schedule) {
       step(d.avg, d.rec, d.positive, cfg.accelerated);
       ++t;
-      if (t != cfg.schedule.size() && (cfg.target < 0 || t % cfg.every != 0)) continue;
+      const bool checkpoint = refined && t >= 1024 && !(t & (t - 1));
+      const bool test = cfg.target >= 0 && t % cfg.every == 0;
+      if (t != cfg.schedule.size() && !test && !checkpoint) continue;
       policy(0);
       a = evaluate(0, 1);
       b = evaluate(1, 1);
@@ -168,7 +175,34 @@ struct Job {
         if (mask & 2) a = ra;
         if (mask & 1) b = rb;
       }
-      if (cfg.target >= 0 && (a + b) / 2 <= cfg.target) break;
+      if (t == cfg.schedule.size() ||
+          (test && ((a + b) / 2 <= cfg.target || (saved && (bestA + bestB) / 2 <= cfg.target))))
+        break;
+      if (checkpoint && (!saved || a + b < bestA + bestB)) {
+        bestA = a;
+        bestB = b;
+        saved = t;
+        snapshot.resize(cells);
+        F* dest = snapshot.data();
+        for (Node* d : decisions)
+          dest = std::copy_n(d->policy, d->actions * seats[d->actor].width, dest);
+      }
+    }
+    // Adaptive stores two seat flags. Refined uses the same slot for the
+    // complete policy's source iteration, keeping the packet length stable.
+    if (refined) {
+      mask = t;
+      if (saved && bestA + bestB < a + b) {
+        mask = saved;
+        a = bestA;
+        b = bestB;
+        const F* src = snapshot.data();
+        for (Node* d : decisions) {
+          const auto n = d->actions * seats[d->actor].width;
+          std::copy_n(src, n, d->policy);
+          src += n;
+        }
+      }
     }
     answer.reserve(rows + 5);
     answer = {F(t), a, b, F(mask), evaluate(0, 0)};
@@ -193,9 +227,9 @@ int main() try {
   const U32 threads = integer(64, 1);
   Config cfg{};
   cfg.every = integer(1000000, 1);
-  const U32 mode = integer(2);
+  const U32 mode = integer(3);
   cfg.adaptive = mode == 1;
-  cfg.accelerated = mode == 2;
+  cfg.accelerated = mode >= 2 ? mode - 1 : 0;
   cfg.budget = number();
   cfg.target = number();
   cfg.schedule.resize(integer(1000000, 1));
@@ -217,7 +251,8 @@ int main() try {
   }
   for (auto& worker : workers) worker.get();
   for (const auto& job : jobs)
-    std::cout.write(reinterpret_cast<const char*>(job.answer.data()), job.answer.size() * sizeof(F));
+    std::cout.write(reinterpret_cast<const char*>(job.answer.data()),
+                    job.answer.size() * sizeof(F));
   return std::cout ? 0 : 1;
 } catch (const std::exception& e) {
   std::cerr << e.what() << '\n';

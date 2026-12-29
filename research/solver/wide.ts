@@ -28,7 +28,7 @@ export type WideFlopConfig = Pick<
   samples?: number;
   /** Unsigned 32-bit seed for the shuffled sampling schedule. */
   seed?: number;
-  averaging?: 'accelerated' | 'cubic';
+  averaging?: 'refined' | 'accelerated' | 'cubic';
   /** Fraction of each negative cumulative regret to retain per update. */
   negativeRetention?: number;
   backend?: 'auto' | 'typescript' | 'wasm';
@@ -37,6 +37,7 @@ export type WideFlopConfig = Pick<
   /** Use exact suit permutations on full-tree WASM runs. Default true. */
   suitIsomorphism?: boolean;
 };
+export type WideTurnConfig = Omit<WideFlopConfig, 'turn' | 'samples' | 'seed'>;
 export type WideDecision = {
   board: number[];
   player: Seat;
@@ -56,7 +57,7 @@ export type WidePolicy = (state: {
 export type WideFlopResult = WideDecision & {
   iterations: number;
   backend: 'wasm' | 'typescript';
-  averaging: 'accelerated' | 'cubic';
+  averaging: 'refined' | 'accelerated' | 'cubic';
   negativeRetention: number;
   representatives: number;
   timingMs: { setup: number; training: number; scoring: number; export: number; total: number };
@@ -161,6 +162,16 @@ function makeFrames(board: number[], hands: Pair<Hand[]>, lazy: boolean) {
  * Reports always integrate every legal remaining turn and river, with maximization
  * at the information set after summing future cards and hidden opposing hands. */
 export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
+  return solveWide(config, 3);
+}
+
+/** Start on four public cards. All 48 physical rivers are integrated each iteration. */
+export function solveWideTurn(config: WideTurnConfig): WideFlopResult {
+  const { betSizes, raiseSizes, maxRaises } = config;
+  return solveWide({ ...config, turn: { betSizes, raiseSizes, maxRaises }, samples: 48 }, 4);
+}
+
+function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   const started = performance.now();
   const { timeBudgetMs, backend = 'auto', suitIsomorphism = true } = config;
   if (timeBudgetMs !== undefined && !(Number.isFinite(timeBudgetMs) && timeBudgetMs > 0))
@@ -184,13 +195,6 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     throw new RangeError('samples must be an integer from 1 to 48');
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
     throw new RangeError('seed must be an unsigned 32-bit integer');
-  const averaging = config.averaging ?? (samples === 48 ? 'accelerated' : 'cubic');
-  if (averaging !== 'accelerated' && averaging !== 'cubic')
-    throw new RangeError('Unknown wide averaging mode');
-  const negativeRetention = config.negativeRetention ?? (averaging === 'accelerated' ? 0.5 : 0.2);
-  if (!Number.isFinite(negativeRetention) || negativeRetention < 0 || negativeRetention > 1)
-    throw new RangeError('negativeRetention must be between zero and one');
-  const exponent = averaging === 'accelerated' ? 4 : 3;
   if (backend === 'wasm' && samples !== 48)
     throw new RangeError('Wide WebAssembly requires samples: 48');
   const useWasm = backend === 'wasm' || (backend === 'auto' && samples === 48 && hasWideWasm());
@@ -212,10 +216,10 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
   };
   const menus = [spot, turn, river];
   const tooBig = () => new RangeError('Wide tree exceeds limits. Reduce sizes, raises or hands.');
-  for (const menu of menus) {
+  for (const menu of menus.slice(boardLength - 3)) {
     if (!menu) throw new RangeError('Supply flop, turn and river menus');
     const { betSizes, raiseSizes, maxRaises } = menu;
-    validateSpot({ ...spot, betSizes, raiseSizes, maxRaises }, iterations, 3);
+    validateSpot({ ...spot, betSizes, raiseSizes, maxRaises }, iterations, boardLength);
     let width = betSizes[0].length + betSizes[1].length,
       nodes = 2;
     for (let r = 0; r <= maxRaises && width; r++) {
@@ -231,6 +235,23 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     ranges.some((r) => r.some((x) => x.weight < 1e-12))
   )
     throw new RangeError('Amounts, iterations or weights outside compact solver limits');
+  // Preserve v1.1 on single-size, no-raise games and on sampled traversals.
+  const multi = menus
+    .slice(boardLength - 3)
+    .some(
+      (m) => m.betSizes.some((b) => b.length > 1) || (m.maxRaises > 0 && m.raiseSizes.length > 0),
+    );
+  const averaging =
+    config.averaging ?? (samples < 48 ? 'cubic' : multi ? 'refined' : 'accelerated');
+  if (averaging !== 'refined' && averaging !== 'accelerated' && averaging !== 'cubic')
+    throw new RangeError('Unknown wide averaging mode');
+  const negativeRetention =
+    config.negativeRetention ??
+    (averaging === 'refined' ? 0.25 : averaging === 'accelerated' ? 0.5 : 0.2);
+  if (!Number.isFinite(negativeRetention) || negativeRetention < 0 || negativeRetention > 1)
+    throw new RangeError('negativeRetention must be between zero and one');
+  const alpha = averaging === 'refined' ? 1.4 : 1.5;
+  const exponent = averaging === 'refined' ? 5 : averaging === 'accelerated' ? 4 : 3;
   const hands = pair((p) => ranges[p].map((x) => x.hand));
   const weights = pair((p) => Float64Array.from(ranges[p], (x) => x.weight));
   const width = Math.max(hands[0].length, hands[1].length);
@@ -244,6 +265,9 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
   const pending: { node: Decision; cells: number }[] = [];
   let bytes = 0,
     nodeCount = 0;
+  // A single private hand blocks two cards. The opponent's blockers
+  // are accounted for in the chance payoff, not the storage layout.
+  const copies = boardLength === 3 ? [1, 47, 47 * 46] : [0, 1, 46];
   function compile(t: TreeNode, street: number, line: string[]): Node {
     if (++nodeCount > 50000) throw tooBig();
     if (t.kind === 'fold') return t;
@@ -257,8 +281,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
       return { kind: 'chance', next: compile(after, street + 1, line) };
     }
     const a = t.actions.length;
-    // Every hole hand survives exactly 47 turns and 47*46 ordered runouts.
-    const cells = a === 1 ? 0 : hands[t.player].length * a * [1, 47, 47 * 46][street];
+    const cells = a === 1 ? 0 : hands[t.player].length * a * copies[street];
     bytes += cells * 8;
     if (bytes > 1024 ** 3) throw tooBig();
     const depth = line.length;
@@ -284,15 +307,23 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     node.children = t.children.map((c, j) => compile(c, street, [...line, t.actions[j]]));
     return node;
   }
-  const root = compile(buildTree(spot).root, 0, []);
-  const flop = makeFrames(board, hands, useWasm);
-  const legal = flop.match.compatible(0, weights[1]);
+  const root = compile(buildTree(spot).root, boardLength - 3, []);
+  const initial = makeFrames(board, hands, useWasm);
+  const legal = initial.match.compatible(0, weights[1]);
   const mass = weights[0].reduce((s, w, k) => s + w * legal[k], 0);
   if (!(mass > 0)) throw new RangeError('Range weights outside numerical precision');
   let kernel = useWasm
-    ? makeWideKernel(root, flop, suitIsomorphism ? suitSwaps(spot) : [], width, negativeRetention)
+    ? makeWideKernel(
+        root,
+        initial,
+        suitIsomorphism ? suitSwaps(spot) : [],
+        width,
+        negativeRetention,
+      )
     : undefined;
-  const representatives = kernel?.representatives ?? 49 * 48;
+  const turns = boardLength === 3 ? initial.children : [initial];
+  const runoutsEvaluated = turns.length * 48;
+  const representatives = kernel?.representatives ?? runoutsEvaluated;
   for (const { node, cells } of pending) {
     if (kernel?.holds(node)) continue;
     node.regrets = new Float32Array(cells);
@@ -305,7 +336,8 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
   };
   function visit(frame: Frame) {
     const t = ++frame.visits;
-    frame.positive = t ** 1.5 / (t ** 1.5 + 1);
+    const power = t ** alpha;
+    frame.positive = power / (power + 1);
     frame.discount = (t / (t + 1)) ** exponent;
   }
 
@@ -538,7 +570,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
   }
   const value = vector();
   const score = (p: Seat, mode: 'train' | 'average' | 'best', external?: WidePolicy) => {
-    walk(root, flop, p, weights[p], weights[opp(p)], value, mode, external);
+    walk(root, initial, p, weights[p], weights[opp(p)], value, mode, external);
     return pot / 2 + weights[p].reduce((s, w, k) => s + w * value[k], 0) / mass;
   };
   const ready = performance.now();
@@ -547,8 +579,8 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     mean = 0,
     last = ready;
   for (let t = 0; t < iterations; t++) {
-    visit(flop);
-    for (const frame of flop.children) {
+    if (boardLength === 3) visit(initial);
+    for (const frame of turns) {
       visit(frame);
       const deck = frame.deck;
       // Shuffle independently for each turn, then rotate through the deck.
@@ -579,7 +611,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
       last = now;
       // Reserve one average profile traversal, two best responses and
       // the public hand-order conversion of the average policy.
-      const reserve = mean * (kernel ? 1.3 : (1.2 * 48) / samples) + (kernel ? bytes / 4.8e5 : 0);
+      const reserve = mean * (kernel ? 1.3 : (1.2 * 48) / samples) + (kernel ? bytes / 3.3e5 : 0);
       if (now - started + reserve + 0.5 * mean >= timeBudgetMs) break;
     }
   }
@@ -598,7 +630,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     if (!Array.isArray(line) || !line.every((step) => typeof step === 'string'))
       throw new RangeError('Use an array of actions and card names');
     let node: Node = root,
-      frame = flop;
+      frame = initial;
     for (const step of line) {
       if (node.kind === 'chance') {
         const id = cardId(step);
@@ -644,7 +676,7 @@ export function solveWideFlop(config: WideFlopConfig): WideFlopResult {
     hands: pair((p) => hands[p].length),
     strategyBytes: bytes,
     runoutsTrained: trained,
-    runoutsEvaluated: 49 * 48,
+    runoutsEvaluated,
     ev: [ev, pot - ev],
     floorEV: floors,
     exploitability: Math.max(0, (pot - floors[0] - floors[1]) / 2),

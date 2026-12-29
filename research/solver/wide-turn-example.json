@@ -1,0 +1,17 @@
+{
+  "board": "Jh 8h 5s 7s",
+  "pot": 200,
+  "stack": 1000,
+  "oop": "JJ:25%,88,77,55,AQs:50%,JTs,98s,T9s",
+  "ip": "QQ+,TT,AJs,KJs,QJs,98s,76s:75%",
+  "betSizes": [[0.25, 0.5, 1], [0.25, 0.5, 1]],
+  "raiseSizes": [0.5, 1],
+  "maxRaises": 2,
+  "river": {
+    "betSizes": [[0.25, 0.5, 1], [0.25, 0.5, 1]],
+    "raiseSizes": [0.5, 1],
+    "maxRaises": 2
+  },
+  "iterations": 32,
+  "line": ["check", "bet 50", "raise to 200", "call", "2c"]
+}

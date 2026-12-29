@@ -72,15 +72,16 @@ function groups(frame: Frame, swaps: number[][]) {
 
 export function makeWideKernel(
   root: Node,
-  flop: Frame,
+  initial: Frame,
   swaps: number[][],
   width: number,
   negativeRetention: number,
 ) {
   if (!hasWideWasm() || !compiled) throw new Error('WebAssembly SIMD unavailable');
   const wasm = new WebAssembly.Instance(compiled).exports as unknown as Kernel;
-  const turns = groups(flop, swaps);
-  flop.groups = turns;
+  const fromFlop = initial.board.length === 3;
+  const turns = fromFlop ? groups(initial, swaps) : [{ f: initial, extra: [] as Deal[] }];
+  if (fromFlop) initial.groups = turns;
   const decisions: Decision[][] = [[], [], []];
   const roots = new Map<Node, number>(),
     boards = new Map<Frame, number>();
@@ -99,7 +100,7 @@ export function makeWideKernel(
   for (const { f: turn } of turns) {
     const list = (turn.groups = groups(
       turn,
-      swaps.filter((s) => recolor(turn.board[3], s) === turn.board[3]),
+      fromFlop ? swaps.filter((s) => recolor(turn.board[3], s) === turn.board[3]) : swaps,
     ));
     const head = alloc(52 * list.length);
     boards.set(turn, head);
@@ -182,7 +183,7 @@ export function makeWideKernel(
       t.children.forEach((c) => visit(c, street));
     }
   }
-  visit(root, 0);
+  visit(root, initial.board.length - 3);
   const data = alloc((6 + scratch) * stride * 8);
   const grow = Math.ceil((cursor - wasm.memory.buffer.byteLength) / 65536);
   if (grow > 0) wasm.memory.grow(grow);
@@ -244,7 +245,7 @@ export function makeWideKernel(
           for (const deal of other)
             expand(f, child(turn, deal.card), deal.suits, decisions, dest, remap);
         for (const deal of extra)
-          expand(turn, child(flop, deal.card), deal.suits, decisions, dest, remap);
+          expand(turn, child(initial, deal.card), deal.suits, decisions, dest, remap);
       }
     },
   };

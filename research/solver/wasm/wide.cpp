@@ -119,6 +119,61 @@ static inline void update(float* r, float* s, V before, V action, V result, V ma
 }
 enum Mode { Train, Average, Best };
 template <Mode mode>
+static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer);
+
+// A check with two or three bet sizes, or a fold/call with one or two
+// raises. Keep the full row in registers, propagate all opponent reaches
+// in the same pass and update every action while the row EV is live.
+template <U32 A>
+static inline void trainMenu(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
+  const Seat& seat = seats[d.actor];
+  const bool mine = d.actor == u;
+  const U32 n = seats[u].width, m = seat.width;
+  float *r = d.regret + A * seat.offset, *s = d.sums + A * seat.offset;
+  F *policy = layer + width, *values = policy + A * width, *child = values + A * width;
+  for (U32 k = 0; k < m; k += 2) {
+    V x[A], sum = splat(0);
+    for (U32 j = 0; j < A; ++j) {
+      x[j] = positive(read(r + j * m + k));
+      sum = add(sum, x[j]);
+    }
+    V valid = wasm_f64x2_gt(sum, splat(0));
+    for (U32 j = 0; j < A; ++j) {
+      V w = wasm_v128_bitselect(wasm_f64x2_div(x[j], sum), splat(1. / A), valid);
+      store(policy + j * width + k, mine ? w : mul(load(opp + k), w));
+    }
+  }
+  if (!mine) {
+    for (U32 j = 0; j < A; ++j) {
+      walk<Train>(d.children[j], u, own, policy + j * width, j ? values : out, child);
+      if (j)
+        for (U32 k = 0; k < n; k += 2) store(out + k, add(load(out + k), load(values + k)));
+    }
+    return;
+  }
+  for (U32 j = 0; j < A; ++j) {
+    if (d.children[j].actions)
+      for (U32 k = 0; k < n; k += 2)
+        store(layer + k, mul(load(own + k), load(policy + j * width + k)));
+    walk<Train>(d.children[j], u, layer, opp, values + j * width, child);
+  }
+  for (U32 k = 0; k < n; k += 2) {
+    V x[A], w[A], v = splat(0);
+    for (U32 j = 0; j < A; ++j) {
+      x[j] = load(values + j * width + k);
+      w[j] = load(policy + j * width + k);
+      V term = mul(x[j], w[j]);
+      v = j ? add(v, term) : term;
+    }
+    store(out + k, v);
+    for (U32 j = 0; j < A; ++j) {
+      U32 i = j * n + k;
+      update(r + i, s + i, read(r + i), x[j], v, mul(load(own + k), w[j]));
+    }
+  }
+}
+
+template <Mode mode>
 static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   const auto n = seats[u].width;
   const auto a = d.actions;
@@ -181,6 +236,8 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
     }
     return;
   }
+  if (mode == Train && a == 3) return trainMenu<3>(d, u, own, opp, out, layer);
+  if (mode == Train && a == 4) return trainMenu<4>(d, u, own, opp, out, layer);
   // Arbitrary menus, including raises. Only the updating player needs
   // separate child values for regret matching.
   if (!maximize)

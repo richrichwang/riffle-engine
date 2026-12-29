@@ -40,7 +40,7 @@ static RIFFLE_LOCAL Node* root;
 static RIFFLE_LOCAL F* scratch;
 static RIFFLE_LOCAL U32 width;
 static RIFFLE_LOCAL bool refresh;
-static RIFFLE_LOCAL F deals, averageDiscount, recentDiscount, lastPositive = 1.0;
+static RIFFLE_LOCAL F negativeFactor, deals, averageDiscount, recentDiscount, lastPositive = 1.0;
 
 extern "C" void seat(U32 u, U32 n, F* w, Combo* data) { seats[u] = {n, (n + 1) & ~1u, w, data}; }
 
@@ -161,8 +161,8 @@ static void normalize(Node& d, F* source) {
       for (U32 j = k; j < n * a; j += n) sum = add(sum, read<Discount>(source + j));
       V valid = wasm_f64x2_gt(sum, splat(0));
       for (U32 j = k; j < n * a; j += n)
-        store(dest + j,
-              wasm_v128_bitselect(wasm_f64x2_div(positive(load(source + j)), sum), uniform, valid));
+        store(dest + j, wasm_v128_bitselect(wasm_f64x2_div(positive(load(source + j)), sum),
+                                            uniform, valid));
     }
   }
 }
@@ -189,8 +189,7 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
   // With the discount fused into the actor's own update, only the
   // opponent's rows have changed since the previous half-step. Seat 0
   // also needs fresh rows on entry and after reading an average policy.
-  if (mode == Accelerated && (d.actor != u || (refresh && u == 0)))
-    normalize<false>(d, d.regret);
+  if (mode == Accelerated && (d.actor != u || (refresh && u == 0))) normalize<false>(d, d.regret);
   F* next = layer;
   F* values = next + width;
   F* deeper = values + a * width;
@@ -230,8 +229,8 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
         V change = wasm_f64x2_sub(load(values + j * width + k), load(out + k));
         V updated = add(load(d.regret + i), change);
         if (mode == Accelerated)
-          updated = mul(updated, wasm_v128_bitselect(splat(lastPositive), splat(0.5),
-                                                      wasm_f64x2_gt(updated, splat(0))));
+          updated = mul(updated, wasm_v128_bitselect(splat(lastPositive), splat(negativeFactor),
+                                                     wasm_f64x2_gt(updated, splat(0))));
         store(d.regret + i, updated);
         V mass = mul(load(own + k), load(d.policy + i));
         store(d.sums + i, mul(add(load(d.sums + i), mass), splat(averageDiscount)));
@@ -248,9 +247,12 @@ extern "C" void step(F average, F recent, F positiveFactor, U32 accelerated) {
   averageDiscount = average;
   recentDiscount = recent;
   if (accelerated) {
+    // 1 = accelerated (v1.1), 2 = refined (v1.2). Same traversal and storage.
+    negativeFactor = accelerated == 2 ? 0.25 : 0.5;
     lastPositive = positiveFactor;
     for (U32 u = 0; u < 2; ++u)
-      walk<Accelerated>(*root, u, seats[u].weights, seats[1 - u].weights, scratch, scratch + width);
+      walk<Accelerated>(*root, u, seats[u].weights, seats[1 - u].weights, scratch,
+                        scratch + width);
     refresh = false;
     return;
   }

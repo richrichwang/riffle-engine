@@ -8,7 +8,7 @@ export * from './turnLab.js';
 export * from './shortcuts.js';
 export * from './practice.js';
 export * from './backend.js';
-export * from './wasm.js';
+export { solveRiverWasm, hasRiverWasm } from './wasm.js';
 export * from './flop.js';
 export * from './opponent.js';
 export * from './compression.js';
@@ -20,6 +20,8 @@ export * from './playbook.js';
 export * from './tracker.js';
 export {
   solveWideFlop,
+  solveWideTurn,
+  type WideTurnConfig,
   type WideFlopConfig,
   type WideFlopResult,
   type WidePolicy,

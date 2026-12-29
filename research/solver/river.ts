@@ -344,6 +344,8 @@ export type Solution = {
   exploitability: number;
   /** Number of complete alternating updates performed, including any final partial checkpoint. */
   iterations: number;
+  /** Refined only. Source of the returned strategy, which can precede iterations. */
+  policyIteration?: number;
   /** Discount exponents of the returned OOP and IP average strategies, respectively. */
   averageExponents: [number, number];
 };
@@ -361,9 +363,10 @@ export type StopCriteria = {
 export type SolveOptions = Partial<StopCriteria> & {
   /** Weight by own reach and t^2 (standard), t^3 (cubic), or t^5 (recent).
    * Accelerated uses t^4, discounts at each seat update and reuses the resulting policy.
+   * Refined uses the same fused update with alpha 1.4, negative retention 0.25 and t^5.
    * Balanced uses t^5 with a 1.35 positive regret exponent.
    * Adaptive compares t^2 and t^5 against a best response separately for each seat. */
-  averaging?: 'accelerated' | 'balanced' | 'standard' | 'adaptive' | 'cubic' | 'recent';
+  averaging?: 'refined' | 'accelerated' | 'balanced' | 'standard' | 'adaptive' | 'cubic' | 'recent';
   /** Adaptive only. Permit this many extra chips of worst-case loss per seat
    * to prefer the more recent policy at the same training checkpoint. Default 0. */
   recencyBudget?: number;
@@ -371,20 +374,27 @@ export type SolveOptions = Partial<StopCriteria> & {
 
 export function riverSchedule(options: SolveOptions = {}) {
   const { averaging = 'standard', recencyBudget = 0 } = options;
-  if (!['standard', 'adaptive', 'cubic', 'recent', 'balanced', 'accelerated'].includes(averaging))
+  if (
+    !['standard', 'adaptive', 'cubic', 'recent', 'balanced', 'accelerated', 'refined'].includes(
+      averaging,
+    )
+  )
     throw new RangeError('Unknown averaging mode');
+  const refined = averaging === 'refined';
   const adaptive = averaging === 'adaptive';
   if (!Number.isFinite(recencyBudget) || recencyBudget < 0 || (!adaptive && recencyBudget !== 0))
     throw new RangeError('Use a finite nonnegative recencyBudget with adaptive averaging');
   return {
     adaptive,
-    accelerated: averaging === 'accelerated',
+    accelerated: refined || averaging === 'accelerated',
+    refined,
+    safeguard: refined,
     recencyBudget,
-    alpha: averaging === 'balanced' ? 1.35 : 1.5,
+    alpha: refined ? 1.4 : averaging === 'balanced' ? 1.35 : 1.5,
     exponent:
       averaging === 'accelerated'
         ? 4
-        : averaging === 'balanced' || averaging === 'recent'
+        : refined || averaging === 'balanced' || averaging === 'recent'
           ? 5
           : averaging === 'cubic'
             ? 3
@@ -400,7 +410,7 @@ export function solveRiver(
 ): RiverResult {
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options ?? {};
-  const { adaptive, accelerated, recencyBudget, exponent, alpha } = riverSchedule(options);
+  const { adaptive, accelerated, refined, recencyBudget, exponent, alpha } = riverSchedule(options);
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -544,7 +554,7 @@ export function solveRiver(
           const i = k * A + a;
           // Opponent reach is already included in child payoffs. Own reach weights the average.
           regrets[i] += child[k] - out[k];
-          if (accelerated) regrets[i] *= regrets[i] > 0 ? positiveDiscount : 0.5;
+          if (accelerated) regrets[i] *= regrets[i] > 0 ? positiveDiscount : refined ? 0.25 : 0.5;
           const mass = reachOwn[k] * strategy[i];
           sums[i] = (sums[i] + mass) * averageDiscount;
           if (recent) recent[i] = (recent[i] + mass) * recentDiscount;
@@ -559,6 +569,7 @@ export function solveRiver(
     return weights[u].reduce((sum, w, k) => sum + values[k] * w, 0) / deals;
   };
 
+  let best: { t: number; gap: number; floor: [number, number]; rows: Float64Array[] } | undefined;
   let completed = 0;
   let exploitability = Infinity;
   const floorEV: [number, number] = [0, 0];
@@ -571,7 +582,7 @@ export function solveRiver(
     positiveDiscount = power / (power + 1);
     walk(root, 0, weights[0], weights[1], values, 0, 'train');
     walk(root, 1, weights[1], weights[0], values, 0, 'train');
-    // Discounted CFR (Brown and Sandholm 2019) with configurable alpha, beta 0, configurable gamma.
+    // Discounted CFR (Brown and Sandholm 2019) with configurable positive, negative and averaging discounts.
     if (!accelerated)
       for (const { regrets } of policies) {
         for (let i = 0; i < regrets.length; i++) {
@@ -579,7 +590,9 @@ export function solveRiver(
         }
       }
 
-    if (t === iterations || (target !== undefined && t % checkEvery === 0)) {
+    const checkpoint = refined && t >= 1024 && (t & (t - 1)) === 0;
+    const test = target !== undefined && t % checkEvery === 0;
+    if (t === iterations || test || checkpoint) {
       // Check the same average policy we would return at this iteration.
       // The next training walk refreshes every policy from regrets before use.
       for (const node of decisions) normalize(node, policies[node.id].sums);
@@ -603,10 +616,25 @@ export function solveRiver(
       floorEV[0] = spot.pot / 2 - br1;
       floorEV[1] = spot.pot / 2 - br0;
       completed = t;
-      if (target !== undefined && exploitability <= target) break;
+      if (t === iterations || (test && Math.min(exploitability, best?.gap ?? Infinity) <= target!))
+        break;
+      if (checkpoint && (!best || exploitability < best.gap)) {
+        const rows: Float64Array[] =
+          best?.rows ?? policies.map((p) => new Float64Array(p.strategy.length));
+        policies.forEach((p, i) => rows[i].set(p.strategy));
+        best = { t, gap: exploitability, floor: [...floorEV], rows };
+      }
     }
   }
 
+  let policyIteration = completed;
+  if (best && best.gap < exploitability) {
+    const saved = best;
+    policies.forEach((p, i) => p.strategy.set(saved.rows[i]));
+    exploitability = best.gap;
+    [floorEV[0], floorEV[1]] = best.floor;
+    policyIteration = best.t;
+  }
   const value0 = total(0, false);
   const averages = policies.map((policy) => policy.strategy);
   return {
@@ -624,6 +652,7 @@ export function solveRiver(
     exploitability,
     floorEV,
     iterations: completed,
+    ...(refined ? { policyIteration } : {}),
     averageExponents,
   };
 }
