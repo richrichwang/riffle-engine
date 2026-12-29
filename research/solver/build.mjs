@@ -7,6 +7,22 @@ const folder = 'research/solver/';
 const entry = './' + folder + 'index';
 const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track', 'exploit'];
 const notes = [
+  'wide16.md',
+  'wide16.ndjson',
+  'wide16speed.ndjson',
+  'wide16repeat.ndjson',
+  'wide16loss.ndjson',
+  'clock16.md',
+  'clock16.ndjson',
+  'clock16-peer.ndjson',
+  'clock16-pilot.ndjson',
+  'clock16-worker.ndjson',
+  'schedule16.md',
+  'schedule16.ndjson',
+  'schedule16fresh.ndjson',
+  'external16.md',
+  'coverage16.md',
+  'coverage16.ndjson',
   'modern15.md',
   'modern15-predictive.ndjson',
   'modern15-turn.ndjson',
@@ -106,10 +122,10 @@ const notes = [
   'menu.md',
   'offTree.md',
   'symmetry.md',
-].filter((f) => !f.endsWith('.ndjson') || f.includes('15'));
+].filter((f) => !f.endsWith('.ndjson') || f.includes('16'));
 const manifest = {
   name: '@riffle/engine',
-  version: '1.5.0',
+  version: '1.6.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,
@@ -117,6 +133,14 @@ const manifest = {
     'Heads-up Hold’em analysis with jam/fold, multi-street solving and replay-tested strategy compression',
   type: 'module',
   exports: {
+    './deadline': {
+      types: './' + folder + 'clock16-worker.d.ts',
+      import: './' + folder + 'clock16-worker.js',
+    },
+    './compare': {
+      types: './' + folder + 'external16.d.ts',
+      import: './' + folder + 'external16.js',
+    },
     './native': { types: './' + folder + 'native.d.ts', import: './' + folder + 'native.js' },
     '.': { types: entry + '.d.ts', import: entry + '.js' },
     ...Object.fromEntries(
@@ -174,7 +198,10 @@ for (const file of [
     // Keep packaged documentation navigable when the checkout's source,
     // examples and reproduction scripts are outside the tarball.
     const base =
-      'https://github.com/richrichwang/riffle-engine/blob/v' + manifest.version + '/' + folder;
+      'https://github.com/richrichwang/riffle-engine/blob/' +
+      (process.env.RIFFLE_DOC_REF || 'solver-1.6') +
+      '/' +
+      folder;
     const md = await readFile(from, 'utf8');
     const linked = md.replace(/\]\(([^)\s]+)\)/g, (match, href) => {
       if (/^(?:[a-z]+:|#|\/)/i.test(href)) return match;

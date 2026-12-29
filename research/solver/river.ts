@@ -5,6 +5,8 @@
 //
 // Payoffs are zero-sum and measured from the start of the river: each player is treated as
 // owning half of the starting pot, so the winner gains pot/2 plus what the loser put in.
+import { riverClock, type RiverTiming } from './riverClock.js';
+export { RiverTimeoutError, type RiverTiming } from './riverClock.js';
 import { rankHand } from '../../shared/analyzer.js';
 
 export type Hand = [number, number];
@@ -352,7 +354,7 @@ export type Solution = {
 };
 
 /** Value guaranteed to each seat against an exact best response in its tree. */
-export type RiverResult = Solution & { floorEV: [number, number] };
+export type RiverResult = Solution & { floorEV: [number, number]; timingMs?: RiverTiming };
 
 export type StopCriteria = {
   /** Absolute chips per deal in this tree, averaged over the two best responses. */
@@ -362,6 +364,13 @@ export type StopCriteria = {
 };
 
 export type SolveOptions = Partial<StopCriteria> & {
+  /** Soft single-river clock. Includes setup and reserves time for scoring.
+   * Check timingMs for overruns and catch RiverTimeoutError on a short solve. */
+  timeBudgetMs?: number;
+  /** If the clock (not a target or callback) stops training before this many
+   * updates, throw rather than hand out a weak policy. Defaults to min(2, iterations).
+   * Set to 1 to inspect an opening update even if clock setup exhausted the budget. */
+  minIterations?: number;
   /** Weight by own reach and t^2 (standard), t^3 (cubic), or t^5 (recent).
    * Accelerated uses t^4, discounts at each seat update and reuses the resulting policy.
    * Refined uses the same fused update with alpha 1.4, negative retention 0.25 and t^5.
@@ -450,6 +459,7 @@ export function solveRiver(
   iterations: number,
   options?: SolveOptions,
 ): RiverResult {
+  const clock = riverClock(options, iterations);
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options ?? {};
   const {
@@ -686,6 +696,7 @@ export function solveRiver(
   let exploitability = Infinity;
   const floorEV: [number, number] = [0, 0];
   const averageExponents: [number, number] = [exponent, exponent];
+  clock?.ready();
   for (let t = 1; t <= iterations; t++) {
     // Average discounts can be fused into the single update of each row.
     averageDiscount = Math.pow(t / (t + 1), exponent);
@@ -703,9 +714,10 @@ export function solveRiver(
         }
       }
 
+    const timedOut = clock?.tick(t);
     const checkpoint = safeguard && guardIteration(t, stable || predictive);
     const test = target !== undefined && t % checkEvery === 0;
-    if (t === iterations || test || checkpoint) {
+    if (timedOut || t === iterations || test || checkpoint) {
       // Check the same average policy we would return at this iteration.
       // The next training walk refreshes every policy from regrets before use.
       for (const node of decisions) normalize(node, policies[node.id].sums);
@@ -729,7 +741,11 @@ export function solveRiver(
       floorEV[0] = spot.pot / 2 - br1;
       floorEV[1] = spot.pot / 2 - br0;
       completed = t;
-      if (t === iterations || (test && Math.min(exploitability, best?.gap ?? Infinity) <= target!))
+      if (
+        timedOut ||
+        t === iterations ||
+        (test && Math.min(exploitability, best?.gap ?? Infinity) <= target!)
+      )
         break;
       if (checkpoint && (!best || exploitability < best.gap)) {
         const rows: Float64Array[] =
@@ -766,6 +782,7 @@ export function solveRiver(
     exploitability,
     floorEV,
     iterations: completed,
+    ...(clock ? { timingMs: clock.finish(completed, iterations) } : {}),
     ...(safeguard ? { policyIteration } : {}),
     averageExponents,
   };

@@ -155,7 +155,6 @@ struct Job {
       d->forecast = predictive ? p + (vectors - 1) * n : nullptr;
       p += n * vectors;
     }
-    lastPositive = 1;
     const F total = ::begin(&first, p);
     require(total > 0 && std::isfinite(total), "Range weights are outside numerical precision");
     F a = 0, b = 0;

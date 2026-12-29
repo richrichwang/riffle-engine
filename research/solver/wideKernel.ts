@@ -18,6 +18,7 @@ interface Kernel {
     discount: number,
     negativeRetention: number,
     prediction: number,
+    compact: number,
   ): void;
 }
 let compiled: WebAssembly.Module | null | undefined;
@@ -88,6 +89,7 @@ export function makeWideKernel(
   swaps: number[][],
   width: number,
   prediction: number,
+  compact: boolean,
 ) {
   if (!hasWideWasm() || !compiled) throw new Error('WebAssembly SIMD unavailable');
   const wasm = new WebAssembly.Instance(compiled).exports as unknown as Kernel;
@@ -237,6 +239,7 @@ export function makeWideKernel(
         turn.discount,
         turn.negative,
         prediction,
+        compact ? 1 : 0,
       );
       out.set(v);
     },

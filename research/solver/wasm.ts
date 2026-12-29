@@ -1,3 +1,4 @@
+import { riverClock, startRiverClock } from './riverClock.js';
 // Offline C++/WebAssembly backend for the same two-seat river API as river.ts.
 import { rankHand } from '../../shared/analyzer.js';
 import {
@@ -55,8 +56,14 @@ const sizeOfNode = 40,
 const aligned = (n: number) => Math.ceil(n / 16) * 16;
 const key = ([a, b]: Hand) => (a < b ? a * 52 + b : b * 52 + a);
 
-/** Train using a new, isolated WebAssembly memory and the shared JS card evaluator.
- * The only retained data are the normal JS result and final strategies. */
+// V8 gives each new memory a virtual address reservation. Reuse one small
+// idle arena per worker. Take it out of circulation before any callback and
+// recycle only after copying policies and clearing the entire used region.
+// A throw discards the active arena. Large solves never pin a large buffer.
+let idle: Kernel | undefined;
+const poolLimit = 512 * 1024;
+
+/** Train in isolated scratch storage. Only the exported strategy belongs to the returned solution. */
 export function solveRiverWasm(
   spot: RiverSpot,
   iterations: number,
@@ -65,7 +72,7 @@ export function solveRiverWasm(
     stopAfterIteration?: (iteration: number) => boolean;
   } = {},
 ): RiverResult {
-  return runRiverSchedule(spot, iterations, options, riverSchedule(options));
+  return runRiverSchedule(spot, iterations, startRiverClock(options), riverSchedule(options));
 }
 
 /** @internal Research harness for controlled comparisons using the identical kernel.
@@ -78,6 +85,7 @@ export function runRiverSchedule(
   // Diagnostic hook for replaying alternative averaging schedules only.
   discountAt?: (iteration: number) => number,
 ): RiverResult {
+  const clock = riverClock(options, iterations);
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options;
   const { adaptive, accelerated, refined, predictive, recencyBudget, exponent, alpha } = schedule;
@@ -87,7 +95,8 @@ export function runRiverSchedule(
     throw new RangeError('checkEvery must be a positive integer');
   const module = moduleForRiver();
   if (!module) throw new Error('WebAssembly SIMD unavailable. Use solveRiver instead.');
-  const wasm = new WebAssembly.Instance(module).exports as unknown as Kernel;
+  const wasm = idle ?? (new WebAssembly.Instance(module).exports as unknown as Kernel);
+  idle = undefined;
 
   const { root, decisions } = buildTree(spot);
   const hands: [Hand[], Hand[]] = [
@@ -215,6 +224,8 @@ export function runRiverSchedule(
   let completed = 0,
     exploitability = Infinity;
   const averageExponents: [number, number] = [exponent, exponent];
+  let callbackStop = false;
+  clock?.ready();
   for (let t = 1; t <= iterations; t++) {
     const ratio = t / (t + 1),
       factor = Math.pow(t, alpha);
@@ -226,7 +237,8 @@ export function runRiverSchedule(
       schedule.prediction,
       schedule.negativeRetention,
     );
-    const stop = options.stopAfterIteration?.(t);
+    callbackStop = options.stopAfterIteration?.(t) ?? false;
+    const stop = clock?.tick(t) || callbackStop;
     const checkpoint = schedule.safeguard && guardIteration(t, schedule.stable || predictive);
     const test = target !== undefined && t % checkEvery === 0;
     if (!stop && !test && !checkpoint && t !== iterations) continue;
@@ -272,6 +284,10 @@ export function runRiverSchedule(
   }
   const value = wasm.evaluate(0, 0);
   const policies = rows.slice();
+  if (memory.byteLength <= poolLimit) {
+    new Uint8Array(memory).fill(0, wasm.base(), bytes);
+    idle = wasm;
+  }
   return {
     spot,
     root,
@@ -282,6 +298,7 @@ export function runRiverSchedule(
     exploitability,
     floorEV,
     iterations: completed,
+    ...(clock ? { timingMs: clock.finish(completed, iterations, callbackStop) } : {}),
     ...(refined || predictive ? { policyIteration } : {}),
     averageExponents,
   };

@@ -25,7 +25,7 @@ test('Forecast kernels track reference on weighted ranges, asymmetric menus and 
     game.river,
     { ...off, betSizes: game.betSizes, raiseSizes: [0.5], maxRaises: 1 },
   ]) {
-    const c = { ...game, river, suitIsomorphism: false };
+    const c = { ...game, river, averaging: 'predictive' as const, suitIsomorphism: false };
     const a = solveWideTurn({ ...c, backend: 'wasm' }),
       b = solveWideTurn({ ...c, backend: 'typescript' });
     assert.equal(a.prediction, 0.25);
@@ -54,7 +54,7 @@ test('Replaying a replacement profile recomputes both seats, blocker payoffs and
 });
 test('Flop uses a faster memory ramp, sampled runs preserve cubic, explicit controls bypass defaults', () => {
   const c = { ...game, board: 'Js 8h 2s', turn: off, river: off, iterations: 2 };
-  const g = solveWideFlop(c);
+  const g = solveWideFlop({ ...c, averaging: 'predictive' });
   assert.equal(g.prediction, 0.2);
   assert.equal(g.retentionRamp, 16);
   assert.equal(g.runoutsTrained, 2352);

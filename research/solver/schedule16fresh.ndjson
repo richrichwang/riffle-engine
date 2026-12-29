@@ -1,0 +1,9 @@
+{"name":"BB vs BTN","board":"6h Qc 5c Ks","iterations":56,"hands":[515,455],"refined":0.49399720744349906,"ramp":0.5018607226588792,"predictive":0.5386632544286947,"compact":0.501860722572232}
+{"name":"3-bet","board":"3s Qc Jd 7d","iterations":56,"hands":[169,176],"refined":0.25754639233075594,"ramp":0.2375559075556808,"predictive":0.44207174749242384,"compact":0.2389706921801249}
+{"name":"BB vs CO","board":"Js Kh 2c 9h","iterations":56,"hands":[334,299],"refined":0.906485312583186,"ramp":0.8178180235995143,"predictive":0.9279723949599514,"compact":0.8106336825362881}
+{"name":"BB vs BTN","board":"7h Jc Kh Qd","iterations":56,"hands":[504,442],"refined":1.3574070425046791,"ramp":0.4166896144818715,"predictive":0.5477409080453093,"compact":0.4182335223561786}
+{"name":"3-bet","board":"3s 4h 8s 6h","iterations":56,"hands":[192,190],"refined":0.2736718837240417,"ramp":0.37900577653096335,"predictive":0.4509045621310932,"compact":0.37900577653096335}
+{"name":"BB vs CO","board":"3h Jc Qc 2s","iterations":56,"hands":[351,309],"refined":2.4179042006298985,"ramp":0.865591903327239,"predictive":1.067242754368106,"compact":0.865591903327239}
+{"name":"BB vs BTN","board":"Tc 7h Kd 5s","iterations":56,"hands":[514,454],"refined":0.5105371125457339,"ramp":0.6370676098080139,"predictive":0.6379601056090891,"compact":0.6370676098080139}
+{"name":"3-bet","board":"Ts 6s 5d 2s","iterations":56,"hands":[187,187],"refined":0.30642887750938996,"ramp":0.2666585935717123,"predictive":0.465336172297782,"compact":0.26665859889919474}
+{"name":"BB vs CO","board":"Td 3d 7s 6c","iterations":56,"hands":[355,318],"refined":1.5161351600219426,"ramp":0.9333253330234967,"predictive":1.2617729645213132,"compact":0.9274927042188175}

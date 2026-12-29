@@ -1,3 +1,21 @@
+# Riffle 1.6 preview benchmarks
+
+Riffle gained expected chips against poker-flopsolve on all ten games at equal iterations and nine at equal budgets. The [full report](research/solver/wide16.md) records every board, budget, policy replay and timing. The results depend on the game and the duration.
+
+| Test | Compact result | What it measures |
+|---|---:|---|
+| 20–45 second budgets | More updates on 9/10 | One paired solve per game, up from 4/10 in 1.5 |
+| 12–40 updates, four repeats | Faster on 7/10 | 5.5% lower median relative setup and training time vs poker-flopsolve |
+| 3–10 updates, three repeats | Faster on 3/10 | Setup cost remains high on the flop |
+| Training vectors | 33.3% smaller | Two float32 buffers instead of the three used in predictive mode |
+| Short-run peak memory | 17.5% lower | Median of the ten per-game ratios against 1.5 |
+| Fixed-iteration exploitability | Lower on 5/6 vs 1.4 | Lower on 3/10 vs 1.5, including zero of five flops |
+| Nine fresh turns | 20.4% lower mean gap | Lower on all nine vs 1.5 and six vs 1.4 |
+
+The [schedule test](research/solver/schedule16.md) separates the forecast from the other discount changes. Use predictive when the flop iteration count is fixed and memory permits.
+
+[Short clocks](research/solver/clock16.md) now detect an interrupted solve and offer a prepared Node fallback. Eight of 108 worker requests still took over 50 ms. The [commercial report](research/solver/external16.md) compares published numbers on two reconstructed flops. The [MIT report](research/solver/coverage16.md) covers 20,000 hands against two builds of a public entrant. These comparisons do not establish a commercial or championship ranking.
+
 # Riffle 1.5 benchmarks
 
 **Riffle earned positive expected chips against poker-flopsolve on all ten games at equal iterations and nine at equal time.** Five flop and five turn starts use complete public runouts. The largest games reached 1,145,740 flop and 106,274 turn decisions. Results apply to the selected synthetic ranges, menus and budgets.

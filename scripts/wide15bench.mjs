@@ -11,7 +11,8 @@ import { auditRust } from './wide15lab-audit.mjs';
 const [name, mode, ordered = 'peer,predictive,refined'] = process.argv.slice(2);
 assert.ok(['fixed', 'timed', 'smoke'].includes(mode));
 assert.ok(/^[a-z0-9-]+$/.test(name));
-const extra = /^rust-[ab]-/.test(name);
+const compact = ordered.split(',').includes('compact');
+const extra = !compact && /^rust-[ab]-/.test(name);
 const c =
   cases[name] ?? JSON.parse(readFileSync(new URL('./wide15/' + name + '.json', import.meta.url)));
 const flop = !!c.turn,
@@ -85,7 +86,7 @@ for (const key of order) {
     };
     run.close();
   } else {
-    assert.ok(['refined', 'predictive'].includes(key));
+    assert.ok(['refined', 'predictive', 'compact'].includes(key));
     const g = (flop ? solveWideFlop : solveWideTurn)({
       ...c,
       backend: 'wasm',
@@ -93,7 +94,7 @@ for (const key of order) {
       iterations: n,
       trainingBudgetMs: budget,
     });
-    if (key === 'predictive') game = g;
+    if (key === (compact ? 'compact' : 'predictive')) game = g;
     const {
       iterations,
       averaging,

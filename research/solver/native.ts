@@ -17,7 +17,7 @@ import {
   type TreeNode,
 } from './river.js';
 
-export type NativeOptions = SolveOptions & {
+export type NativeOptions = Omit<SolveOptions, 'timeBudgetMs' | 'minIterations'> & {
   /** Path to the trusted executable returned by buildNative. */
   binary: string;
   /** Parallel boards. Defaults to up to eight available threads. */
@@ -152,6 +152,11 @@ export function solveRiverBatchNative(
   iterations: number,
   options: NativeOptions,
 ): RiverResult[] {
+  if (
+    ('timeBudgetMs' in options && options.timeBudgetMs !== undefined) ||
+    ('minIterations' in options && options.minIterations !== undefined)
+  )
+    throw new RangeError('Use solveRiverAuto for a per-solve timeBudgetMs');
   const {
     binary,
     threads = Math.min(8, availableParallelism()),

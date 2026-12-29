@@ -1,3 +1,4 @@
+import { startRiverClock } from './riverClock.js';
 import { solveRiverPortfolio } from './portfolio.js';
 import { runSafeExploit } from './exploit13.js';
 import { solveRiverEnsemble } from './ensemble.js';
@@ -33,18 +34,23 @@ export function solveConfig(
       c.averaging !== undefined ||
       c.recencyBudget !== undefined ||
       c.targetExploitability !== undefined ||
-      c.checkEvery !== undefined
+      c.checkEvery !== undefined ||
+      c.timeBudgetMs !== undefined ||
+      c.minIterations !== undefined
     )
       throw new Error('Use an iteration budget alone with ensemble or portfolio.');
     if (c.portfolio) return solveRiverPortfolio(toSpot(c), c.iterations);
     return solveRiverEnsemble(toSpot(c), c.iterations);
   }
-  return solveRiverAuto(toSpot(c), c.iterations, {
+  const options = startRiverClock<SolveOptions>({
+    timeBudgetMs: c.timeBudgetMs,
+    minIterations: c.minIterations,
     averaging: c.averaging ?? (c.recencyBudget === undefined ? 'tapered' : 'adaptive'),
     targetExploitability: c.targetExploitability,
     checkEvery: c.checkEvery,
     recencyBudget: c.recencyBudget,
   });
+  return solveRiverAuto(toSpot(c), c.iterations, options);
 }
 export function engineRequest(mode: Mode, input: unknown) {
   switch (mode) {
@@ -107,6 +113,7 @@ export function engineRequest(mode: Mode, input: unknown) {
         iterations,
         averageExponents,
         ...(sol.policyIteration === undefined ? {} : { policyIteration: sol.policyIteration }),
+        ...('timingMs' in sol && sol.timingMs ? { timingMs: sol.timingMs } : {}),
         backend: riverBackend(),
         board: spot.board.map(cardName),
         pot: spot.pot,

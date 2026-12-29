@@ -32,6 +32,28 @@ try {
   assert.equal(Object.keys(manifest.dependencies || {}).length, 0);
   copyFileSync('examples/compare.mjs', join(tmp, 'compare.mjs'));
   console.log(node('compare.mjs'));
+  writeFileSync(
+    join(tmp, 'clock.mjs'),
+    `
+    import assert from 'node:assert/strict';
+    import {prepareRiverDeadline} from '@riffle/engine/deadline';
+    import {compareExternal} from '@riffle/engine/compare';
+    import {toSpot,RiverTimeoutError,solveConfig} from '@riffle/engine';
+    import c from '@riffle/engine/example.json' with {type:'json'};
+    assert.equal(typeof compareExternal,'function');
+    assert.throws(()=>solveConfig({...c,iterations:100,timeBudgetMs:1e-8}),RiverTimeoutError);
+    const runner=await prepareRiverDeadline(toSpot(c));
+    try {
+      const result=await runner.solve(0.01);
+      assert.equal(result.solution.exploitability,runner.baselineGap);
+      assert.equal(result.solution.iterations,125);
+      assert.equal(result.source,'deadline');
+      assert.ok(result.solution.strategy(result.solution.root).length);
+    } finally {await runner.close()}
+    console.log('Deadline and external comparator imports passed');
+  `,
+  );
+  console.log(node('clock.mjs'));
   const cli = join(pkg, manifest.bin['riffle-engine']);
   for (const mode of ['arena', 'menu', 'sizing', 'opponent', 'compress', 'turn', 'flop', 'river']) {
     const args = mode === 'river' ? [] : ['--' + mode];
@@ -72,7 +94,8 @@ try {
       assert.equal(data.runoutsEvaluated, 2352);
     }
     if (mode === 'wide-turn') {
-      assert.equal(data.averaging, 'predictive');
+      assert.equal(data.averaging, 'compact');
+      assert.equal(data.trainingBytes, 2 * data.policyBytes);
       assert.equal(data.selected.board.length, 5);
       assert.equal(data.selected.player, 0);
       assert.equal(data.backend, 'wasm');

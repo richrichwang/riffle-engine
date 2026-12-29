@@ -31,6 +31,7 @@ extern "C" unsigned char __heap_base;
 extern "C" U32 base() { return (U32)&__heap_base; }
 static Seat* seats;
 static U32 width;
+static bool compactMode;
 static F discount, positiveFactor, negativeFactor, forecastWeight;
 
 // Preserve original range order for every scalar reduction in the TS reference.
@@ -121,6 +122,72 @@ static inline void update(float* r, float* s, float* forecast, V action, V resul
   if (forecastWeight > 0) write(forecast, add(value, mul(splat(forecastWeight), delta)));
   write(s, mul(add(read(s), mass), splat(discount)));
 }
+// For a player facing a bet the first two actions are fold and call.
+// Fold mass and showdown share the same opponent reach on the player's
+// update. Finish the ascending sweep to obtain card removal for folds.
+// On the opponent update accumulate the two different reaches in SIMD.
+template <bool mine>
+static inline void response(Node& d, U32 u, const F* fold, const F* call, F* left, F* right) {
+  const Seat& hero = seats[u];
+  const Seat& villain = seats[1 - u];
+  const F loss = (mine ? -1. : 1.) * d.children[0].amount;
+  const F stake = d.children[1].amount;
+  F blocked[52] = {}, total = 0;
+  V paired[52], accum = splat(0);
+  if (!mine) __builtin_memset(paired, 0, sizeof(paired));
+  U32 j = 0;
+  auto advance = [&](U32 end) {
+    while (j < end) {
+      const Combo& o = villain.rows[j];
+      if (mine) {
+        const F w = call[j];
+        total += w;
+        blocked[o.a] += w;
+        blocked[o.b] += w;
+      } else {
+        const V v = wasm_f64x2_make(call[j], fold[j]);
+        accum = add(accum, v);
+        paired[o.a] = add(paired[o.a], v);
+        paired[o.b] = add(paired[o.b], v);
+      }
+      ++j;
+    }
+  };
+  for (U32 k = 0; k < hero.count; ++k) {
+    const auto& h = hero.rows[k];
+    advance(h.weakerEnd);
+    right[k] = mine ? total - blocked[h.a] - blocked[h.b]
+                    : wasm_f64x2_extract_lane(sub(sub(accum, paired[h.a]), paired[h.b]), 0);
+  }
+  advance(villain.count);
+  F high[52] = {}, stronger = 0;
+  for (U32 k = hero.count; k-- > 0;) {
+    const auto& h = hero.rows[k];
+    while (j > h.strongerStart) {
+      const Combo& o = villain.rows[--j];
+      const F w = call[j];
+      stronger += w;
+      high[o.a] += w;
+      high[o.b] += w;
+    }
+    const F compatible =
+        mine ? total - blocked[h.a] - blocked[h.b]
+             : wasm_f64x2_extract_lane(sub(sub(accum, paired[h.a]), paired[h.b]), 1);
+    const F f = (compatible + (h.twin == 65535 ? 0. : fold[h.twin])) * loss;
+    const F c = (right[k] - (stronger - high[h.a] - high[h.b])) * stake;
+    if (mine) {
+      left[k] = f;
+      right[k] = c;
+    } else
+      left[k] = f + c;
+  }
+  if (hero.width != hero.count) left[hero.count] = right[hero.count] = 0;
+}
+static inline bool facing(const Node& d) {
+  return !d.children[0].actions && d.children[0].actor == d.actor && !d.children[1].actions &&
+         d.children[1].actor == 2;
+}
+
 enum Mode { Train, Average, Best };
 template <Mode mode>
 static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer);
@@ -148,15 +215,18 @@ static inline void trainMenu(Node& d, U32 u, const F* own, const F* opp, F* out,
       store(policy + j * width + k, mine ? w : mul(load(opp + k), w));
     }
   }
+  const bool pair = facing(d) && compactMode;
   if (!mine) {
-    for (U32 j = 0; j < A; ++j) {
+    if (pair) response<false>(d, u, policy, policy + width, out, values);
+    for (U32 j = pair ? 2 : 0; j < A; ++j) {
       walk<Train>(d.children[j], u, own, policy + j * width, j ? values : out, child);
       if (j)
         for (U32 k = 0; k < n; k += 2) store(out + k, add(load(out + k), load(values + k)));
     }
     return;
   }
-  for (U32 j = 0; j < A; ++j) {
+  if (pair) response<true>(d, u, opp, opp, values, values + width);
+  for (U32 j = pair ? 2 : 0; j < A; ++j) {
     if (d.children[j].actions)
       for (U32 k = 0; k < n; k += 2)
         store(layer + k, mul(load(own + k), load(policy + j * width + k)));
@@ -214,14 +284,20 @@ static void walk(Node& d, U32 u, const F* own, const F* opp, F* out, F* layer) {
       }
     }
     F *lhs = values, *rhs = values + width;
+    const bool pair = mode == Train && compactMode && facing(d);
     if (!mine) {
+      if (pair) return response<false>(d, u, next, second, out, rhs);
       walk<mode>(d.children[0], u, own, next, out, child);
       walk<mode>(d.children[1], u, own, second, rhs, child);
       for (U32 k = 0; k < n; k += 2) store(out + k, add(load(out + k), load(rhs + k)));
       return;
     }
-    walk<mode>(d.children[0], u, next, opp, lhs, child);
-    walk<mode>(d.children[1], u, second, opp, rhs, child);
+    if (pair)
+      response<true>(d, u, opp, opp, lhs, rhs);
+    else {
+      walk<mode>(d.children[0], u, next, opp, lhs, child);
+      walk<mode>(d.children[1], u, second, opp, rhs, child);
+    }
     for (U32 k = 0; k < n; k += 2) {
       auto l = load(lhs + k), h = load(rhs + k);
       if (maximize) {
@@ -394,7 +470,8 @@ static void fused(Node& d, const F* own, const F* opp, F* out, F* layer) {
 }
 
 extern "C" void batch(Node* root, Board* boards, U32 count, U32 u, U32 mode, F* data, U32 stride,
-                      F pos, F avg, F neg, F prediction) {
+                      F pos, F avg, F neg, F prediction, U32 compact) {
+  compactMode = compact;
   forecastWeight = prediction;
   width = stride;
   positiveFactor = pos;

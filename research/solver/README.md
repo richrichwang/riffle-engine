@@ -11,7 +11,14 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
-## New in 1.5
+## New in the 1.6 preview
+
+- [Wide turns and flops](wide16.md) use `compact` for full multi-size and raise trees. For fixed-step flop accuracy also try `predictive`. The [controlled comparison](schedule16.md) reports both gains and regressions.
+- [River clocks](clock16.md) support `timeBudgetMs` and `minIterations`. Node callers can import `prepareRiverDeadline` from `@riffle/engine/deadline` for repeated calls on a prepared game.
+- [External comparisons](external16.md) include two published commercial examples. Import `compareExternal` from `@riffle/engine/compare` to replay a complete policy in a matching game.
+- [Public MIT opponent](coverage16.md) records how often a 2026 entrant could use its saved strategy before and after a lookup correction.
+
+## Introduced in 1.5
 
 - [Predictive wide solves](wide15.md) carry the river forecast to full turns and flops with multiple sizes or raises. For the previous schedule specify `averaging: 'refined'`. The [GTO Lab comparison](wide15lab.md) covers its Rust and NumPy engines.
 - [Small river games](small15.md) keep two averages along one training trajectory and select the safer candidate separately for each player. Rebuild optional native binaries.
@@ -74,7 +81,7 @@ For a separate offline comparison set `portfolio: true` on a river solve and sup
 Use Node.js 24 or newer. The local package contains the ESM entry point, TypeScript declarations, a CLI and the offline viewer. It has no runtime dependencies. To install a downloaded tarball in a new project, run these commands from the folder containing it.
 
 ```sh
-npm install ./riffle-engine-1.5.0.tgz
+npm install ./riffle-engine-1.6.0.tgz
 npx riffle-engine --arena --html arena.html
 npx riffle-engine --menu --json > sizes-report.json
 npx riffle-engine --sizing --json > bet-report.json
@@ -108,7 +115,7 @@ npm run solver:opponent
 npm run solver:flop
 npm run solver:turn -- --html turn.html
 npm run solver:lab -- --html queens.html
-npm run solver:pack             # creates build/riffle-engine-1.5.0.tgz
+npm run solver:pack             # creates build/riffle-engine-1.6.0.tgz
 npm run solver:test
 npm run solver -- 500           # original text report, fixed iteration budget
 ```
@@ -203,7 +210,7 @@ The river tree uses discounted counterfactual regret minimization (DCFR). The st
 
 A requested target turns the iteration count into a ceiling. Always inspect the returned exploitability to see if the solve reached it. The value is the mean gain from unilateral best responses in the specified tree. More actions or earlier streets change the game.
 
-The default River Lab and the compression and opponent reports choose [C++ compiled to SIMD WebAssembly](wasm.md) when supported. The headless `solveRiverAuto` function does the same. Use `solveRiver` for the TypeScript reference path or `solveRiverWasm` to require the native-source kernel. Flop and turn solves use separate TypeScript implementations. All runs stay local.
+The default River Lab and the compression and opponent reports choose [C++ compiled to SIMD WebAssembly](wasm.md) when supported. The headless `solveRiverAuto` function does the same. Use `solveRiver` for the TypeScript reference path or `solveRiverWasm` to require the native-source kernel. Full wide turns and flops can also use SIMD WebAssembly. All runs stay local.
 
 For the read test, each action's EV is linear in the share because the two conditional distributions stay fixed. Regret is the largest difference between a competing action's EV and your policy's EV, so its maximum over an interval occurs at an endpoint. The attainable pairs of endpoint losses form a convex polygon. Checking pure actions and two-action mixes that equalize endpoint losses gives an exact minimax solution for this model.
 

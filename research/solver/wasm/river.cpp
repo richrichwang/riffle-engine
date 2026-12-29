@@ -1,5 +1,5 @@
 // Freestanding wasm32 DCFR. The host validates cards, constructs the betting tree,
-// and allocates a private linear memory for this solve. Nothing crosses the JS
+// and leases private scratch memory for this solve. Nothing crosses the JS
 // boundary during a traversal. Player vectors are in stable showdown order.
 #ifdef RIFFLE_NATIVE
 #include "../nativeSimd.hpp"
@@ -143,6 +143,9 @@ static F weighted(U32 u, const F* values) {
 
 extern "C" F begin(Node* first, F* temp) {
   root = first;
+  // Reused kernels must start like a fresh module before the first normalize.
+  lastPositive = 1;
+  opening = false;
   refresh = true;
   scratch = temp;
   width = seats[0].width > seats[1].width ? seats[0].width : seats[1].width;

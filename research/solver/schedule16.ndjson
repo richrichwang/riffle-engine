@@ -1,0 +1,10 @@
+{"name":"turn","profile":"full","board":"Qh 7h 4s 9s","iterations":56,"hands":[175,174],"refined":7.405077303241541,"predictive":6.894650421717358,"noForecast":7.959357154570142,"fixed20":8.636859894340702,"fixed50":7.017010388351281,"ramp":6.933114834382664}
+{"name":"rust-turn","profile":"full","board":"Jc 7c 2d Ts","iterations":56,"hands":[344,305],"refined":7.608939430399985,"predictive":8.545232550525128,"fixed20":8.49873155010755,"fixed50":32.57411533977731,"noForecast":22.16960995857663,"ramp":6.8771725486662945}
+{"name":"deep-turn","profile":"full","board":"Th 9d 4h Qd","iterations":56,"hands":[168,171],"refined":11.033711927209751,"predictive":11.897792002887357,"noForecast":12.512863839608357,"ramp":9.559142093908065}
+{"name":"flop","profile":"full","board":"Kd 9d 5c","iterations":32,"hands":[176,179],"refined":1.074912085904458,"predictive":1.082296692475623,"noForecast":1.2186826727870539,"fixed20":1.107757648666606,"fixed50":1.245740258673976}
+{"name":"rust-flop","profile":"full","board":"As 9s 6s","iterations":32,"hands":[49,52],"refined":18.748831395306723,"predictive":14.976933874548124,"noForecast":15.049285959171087}
+{"name":"deep-flop","profile":"full","board":"Qh 8h 3h","iterations":32,"hands":[117,126],"refined":14.166155295672624,"predictive":13.182343560276394,"noForecast":13.777625792485452}
+{"name":"rust-a-turn","profile":"full","board":"Ah 8d 6h 4s","iterations":56,"hands":[114,123],"predictive":8.274941276422823,"ramp":8.523563314403319}
+{"name":"rust-b-turn","profile":"full","board":"Tc 9h 8s 7d","iterations":56,"hands":[172,176],"predictive":10.968667199791085,"ramp":13.214242371642598}
+{"name":"flop","profile":"small","board":"Kd 9d 5c","iterations":32,"refined":2.353505593669567,"hands":[69,74],"predictive":2.0146950409721995,"fixed20":2.268292107212659,"noForecast":1.8586165602374791,"fixed50":2.378060737547557}
+{"name":"rust-turn","profile":"small","board":"Jc 7c 2d Ts","iterations":56,"refined":12.357518728989632,"hands":[71,76],"predictive":9.283615476297399,"fixed20":8.927657199944704,"noForecast":10.600390930595154,"fixed50":8.414787254575359}

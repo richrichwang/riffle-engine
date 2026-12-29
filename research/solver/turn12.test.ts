@@ -89,9 +89,9 @@ test('wide turn validates board length and only stops after a full iteration', (
   close(game.replay().exploitability, game.exploitability);
 });
 
-test('wide turn selects predictive averaging for split sizes and raises', () => {
+test('wide turn selects compact averaging for split sizes and raises', () => {
   const game = solveWideTurn({ ...config, averaging: undefined });
-  assert.equal(game.averaging, 'predictive');
+  assert.equal(game.averaging, 'compact');
   assert.equal(game.retentionRamp, 32);
   assert.equal(game.negativeRetention, 0.95);
   close(game.replay().exploitability, game.exploitability);

@@ -45,7 +45,7 @@ const peer = run.snapshot();
 assert.equal(peer.iterations, peerSteps);
 run.close();
 for (const iterations of endpoints) {
-  const g = solveWideTurn({ ...c, backend: 'wasm', iterations });
+  const g = solveWideTurn({ ...c, averaging: 'predictive', backend: 'wasm', iterations });
 
   const { versus, edge } = audit(c, peer, g, false, true);
   if (iterations === row.predictive.iterations && peer.iterations === row.peer.iterations)

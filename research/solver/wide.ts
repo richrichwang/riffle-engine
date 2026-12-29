@@ -30,7 +30,7 @@ export type WideFlopConfig = Pick<
   seed?: number;
   /** First-pass policy on the initial street. Balanced by default for multi-action turns. */
   openingPrior?: 'balanced' | 'uniform';
-  averaging?: 'predictive' | 'refined' | 'accelerated' | 'cubic';
+  averaging?: 'compact' | 'predictive' | 'refined' | 'accelerated' | 'cubic';
   /** Extrapolate the latest regret change in predictive mode. */
   prediction?: number;
   /** Power for own-reach strategy averaging in predictive mode. */
@@ -68,7 +68,7 @@ export type WideFlopResult = WideDecision & {
   iterations: number;
   backend: 'wasm' | 'typescript';
   openingPrior: 'balanced' | 'uniform';
-  averaging: 'predictive' | 'refined' | 'accelerated' | 'cubic';
+  averaging: 'compact' | 'predictive' | 'refined' | 'accelerated' | 'cubic';
   /** Retention cap. When retentionRamp > 0 the rate at visit t is min(cap,t/(t+retentionRamp)). */
   negativeRetention: number;
   retentionRamp: number;
@@ -275,11 +275,20 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     .some(
       (m) => m.betSizes.some((b) => b.length > 1) || (m.maxRaises > 0 && m.raiseSizes.length > 0),
     );
+  // Preserve v1.5 when a caller has customized the forecast schedule.
+  const customized =
+    config.prediction !== undefined ||
+    config.averagePower !== undefined ||
+    config.positivePower !== undefined ||
+    config.negativeRetention !== undefined;
   const averaging =
-    config.averaging ?? (samples < 48 ? 'cubic' : multi ? 'predictive' : 'accelerated');
+    config.averaging ??
+    (samples < 48 ? 'cubic' : !multi ? 'accelerated' : customized ? 'predictive' : 'compact');
+  const compact = averaging === 'compact';
   const predictive = averaging === 'predictive';
   if (
     !predictive &&
+    !compact &&
     averaging !== 'refined' &&
     averaging !== 'accelerated' &&
     averaging !== 'cubic'
@@ -287,23 +296,33 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     throw new RangeError('Unknown wide averaging mode');
   const openingPrior =
     config.openingPrior ??
-    (boardLength === 4 && multi && (predictive || averaging === 'refined')
+    (boardLength === 4 && multi && (compact || predictive || averaging === 'refined')
       ? 'balanced'
       : 'uniform');
   if (openingPrior !== 'balanced' && openingPrior !== 'uniform')
     throw new RangeError('Unknown wide opening prior');
   const negativeRetention =
     config.negativeRetention ??
-    (predictive ? 0.95 : averaging === 'refined' ? 0.25 : averaging === 'accelerated' ? 0.5 : 0.2);
+    (compact || predictive
+      ? 0.95
+      : averaging === 'refined'
+        ? 0.25
+        : averaging === 'accelerated'
+          ? 0.5
+          : 0.2);
   if (!Number.isFinite(negativeRetention) || negativeRetention < 0 || negativeRetention > 1)
     throw new RangeError('negativeRetention must be between zero and one');
   // Pre-river counterfactual values move as downstream strategies are learned.
   // Grow negative memory gradually, using local visits for sampled rivers.
   const retentionRamp =
-    predictive && config.negativeRetention === undefined ? (boardLength === 3 ? 16 : 32) : 0;
+    (compact || predictive) && config.negativeRetention === undefined
+      ? boardLength === 3
+        ? 16
+        : 32
+      : 0;
   const alpha = predictive
     ? (config.positivePower ?? (boardLength === 3 ? 1.4 : 1.2))
-    : averaging === 'refined'
+    : compact || averaging === 'refined'
       ? 1.4
       : 1.5;
   if (
@@ -316,7 +335,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   const prediction = predictive ? (config.prediction ?? (boardLength === 3 ? 0.2 : 0.25)) : 0;
   const exponent = predictive
     ? (config.averagePower ?? 5)
-    : averaging === 'refined'
+    : compact || averaging === 'refined'
       ? 5
       : averaging === 'accelerated'
         ? 4
@@ -391,7 +410,14 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   const mass = weights[0].reduce((s, w, k) => s + w * legal[k], 0);
   if (!(mass > 0)) throw new RangeError('Range weights outside numerical precision');
   let kernel = useWasm
-    ? makeWideKernel(root, initial, suitIsomorphism ? suitSwaps(spot) : [], width, prediction)
+    ? makeWideKernel(
+        root,
+        initial,
+        suitIsomorphism ? suitSwaps(spot) : [],
+        width,
+        prediction,
+        compact,
+      )
     : undefined;
   const turns = boardLength === 3 ? initial.children : [initial];
   const runoutsEvaluated = turns.length * 48;

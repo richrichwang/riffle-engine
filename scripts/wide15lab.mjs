@@ -30,6 +30,7 @@ const solve = config.turn ? solveWideFlop : solveWideTurn;
 const mark = process.cpuUsage();
 const game = solve({
   ...config,
+  averaging: 'predictive',
   backend: 'wasm',
   ...(uniform ? { openingPrior: 'uniform' } : {}),
   ...(budgetMs ? { iterations: 1000000, trainingBudgetMs: budgetMs } : { iterations }),
