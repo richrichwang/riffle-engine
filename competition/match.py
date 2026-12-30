@@ -59,6 +59,26 @@ def worker(root, fd, index, mode, seed):
             agent.rng.seed(seed)
     with socket.socket(fileno=int(fd)) as sock, sock.makefile("rw") as io:
         Runner(agent, io).run()
+    # Outside play, only the harness reads these counters. Linux VmHWM
+    # excludes the engine and the other player's process.
+    if index == "riffle" and (root / "measure").exists():
+        status = Path("/proc/self/status").read_text().splitlines()
+        peak = next(int(x.split()[1]) for x in status if x.startswith("VmHWM:"))
+        metrics = dict(peak_kib=peak)
+        if getattr(agent, "river_risk", None):
+            metrics.update(agent.river_risk.summary())
+        if getattr(agent, "trained", None):
+            metrics["policy"] = agent.trained.stats
+            if hasattr(agent.trained,"skips"):
+                metrics["fallback"] = agent.trained.skips
+            metrics["deals_trained"] = agent.trained.hands
+            if getattr(agent,"switches",None):
+                metrics["switches"] = agent.switches
+        if getattr(agent, "belief", None):
+            metrics["belief"] = agent.belief.summary()
+        if getattr(agent, "horizon", None):
+            metrics["horizon"] = dict(tests=agent.horizon.tests, changed=agent.horizon.changed)
+        (root / "metrics.json").write_text(json.dumps(metrics))
 
 
 class RecordedIO:
@@ -168,23 +188,35 @@ def play(engine, root, opponent, mode, seed, seat, breakdown=False):
         pkrbot.Deck = original
 
 
-def build(root):
+def build(root, modes=()):
     command = json.loads((HERE / "commands.json").read_text())["build"]
+    if set(modes).intersection(("priced", "clustered", "calibrated", "cluster-safe", "ensemble", "field",
+                                "trained", "trained-chips", "hybrid", "selective")):
+        command[command.index("equity.cpp")] = "engine23/kernel.cpp"
+    elif "legacy" in modes:
+        command[command.index("equity.cpp")] = "train22/kernel.cpp"
+    elif set(modes).intersection(("line", "horizon", "blend")):
+        command[command.index("equity.cpp")] = "belief22/kernel.cpp"
     command[-1] = str(root / command[-1])
-    subprocess.run(command, cwd=HERE, check=True, timeout=10)
+    subprocess.run(command, cwd=HERE, check=True, timeout=90)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
     parser.add_argument("--ids", nargs="+", choices=["1", "2", "3", "4", "5"], default=["1"])
-    parser.add_argument("--modes", nargs="+", choices=["match", "chips", "lowest", "uniform", "guard"],
+    parser.add_argument("--modes", nargs="+", choices=["match", "finish", "chips", "lowest", "uniform", "guard",
+                                 "risk", "risk-chips", "reply", "reply-chips", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"],
                         default=["match"])
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--pairs", type=int, default=1)
     parser.add_argument("--breakdown", action="store_true",
                         help="attribute hands to the first Riffle commitment of half its stack")
+    parser.add_argument("--metrics", action="store_true",
+                        help="record Linux bot peak RSS and optional risk counters after each match")
     args = parser.parse_args()
+    if args.metrics and not Path("/proc/self/status").is_file():
+        parser.error("--metrics needs Linux /proc/self/status")
     if metadata.version("pkrbot") != "1.0.4":
         parser.error("install pkrbot==1.0.4 per engine-2026")
     if args.pairs < 1:
@@ -192,7 +224,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         prepare(args.cache, args.ids, stage=root)
-        build(root)
+        build(root, args.modes)
+        if args.metrics:
+            (root / "measure").touch()
         sys.path.insert(0, str(root / "0"))
         import engine
         for seed in range(args.seed, args.seed + args.pairs):
@@ -201,6 +235,10 @@ def main():
                 for opponent in args.ids:
                     for seat in (0, 1):
                         row = play(engine, root, opponent, mode, seed, seat, args.breakdown)
+                        if args.metrics:
+                            path = root / "metrics.json"
+                            row["metrics"] = json.loads(path.read_text())
+                            path.unlink()
                         if digest and row["deals"] != digest:
                             raise RuntimeError("duplicate hand sequence mismatch")
                         digest = row["deals"]

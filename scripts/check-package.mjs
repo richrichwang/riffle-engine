@@ -7,7 +7,8 @@ import { resolve, join } from 'node:path';
 const tmp = mkdtempSync(join(tmpdir(), 'riffle-consumer-'));
 const options = { cwd: tmp, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 };
 const node = (...args) => execFileSync(process.execPath, args, options);
-const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const source = JSON.parse(readFileSync('package.json', 'utf8'));
+const { version } = source;
 try {
   writeFileSync(
     join(tmp, 'package.json'),
@@ -28,8 +29,16 @@ try {
   );
   const pkg = join(tmp, 'node_modules/@riffle/engine');
   const manifest = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
+  assert.equal(manifest.name, '@riffle/engine');
   assert.equal(manifest.version, version);
+  assert.deepEqual(manifest.engines, source.engines);
+  assert.equal(manifest.license, source.license);
+  assert.equal(manifest.repository, source.repository);
   assert.equal(Object.keys(manifest.dependencies || {}).length, 0);
+  for (const value of Object.values(manifest.exports)) {
+    for (const path of typeof value === 'string' ? [value] : Object.values(value))
+      assert.ok(readFileSync(join(pkg, path)).length, path);
+  }
   copyFileSync('examples/compare.mjs', join(tmp, 'compare.mjs'));
   console.log(node('compare.mjs'));
   writeFileSync(
@@ -38,9 +47,11 @@ try {
     import assert from 'node:assert/strict';
     import {prepareRiverDeadline} from '@riffle/engine/deadline';
     import {compareExternal} from '@riffle/engine/compare';
+    import {tableInput} from '@riffle/engine/table';
     import {toSpot,RiverTimeoutError,solveConfig,solveFreshRiver,prepareFreshRiver} from '@riffle/engine';
     import c from '@riffle/engine/example.json' with {type:'json'};
     assert.equal(typeof compareExternal,'function');
+    assert.equal(typeof tableInput,'function');
     const options = {iterations:32,minIterations:32,timeBudgetMs:30000};
     const fresh = solveFreshRiver(c,options);
     const same = prepareFreshRiver(c).solve(options);
@@ -135,6 +146,7 @@ try {
     join(tmp, 'native.mjs'),
     `
    import {buildNative,solveRiverBatchNative,solveFreshRiverNative,solveWideNative} from '@riffle/engine/native';
+   import {buildTable,solveTable} from '@riffle/engine/table';
    import {toSpot,solveConfig} from '@riffle/engine';
    import spot from '@riffle/engine/compress-example.json' with {type:'json'};
    import assert from 'node:assert/strict';
@@ -156,6 +168,19 @@ try {
      assert.ok(r.exploitability>0 && Math.abs(r.ev[0]+r.ev[1]-100)<1e-6);
    }
    console.log('Native consumer parity passed');
+   const table = buildTable('./table');
+   const post = {sizes:[0.5],maxRaises:1,includeAllIn:false};
+   const result = solveTable({
+     stacks:[40,60,100], ranges:['random','random','random'],
+     preflop:{...post,sizes:[5]}, flop:post, turn:post, river:post,
+     deals:300, testDeals:100, seed:23, maxRows:10000,
+   },table);
+   assert.equal(result.seats.length,3);
+   assert.ok(Math.abs(result.seats.reduce((sum,seat)=>sum+seat.ev,0))<1e-6);
+   assert.equal(result.streets.length,4);
+   assert.ok(result.streets.every(street=>street.trainVisits>0));
+   assert.ok(result.policies.length>0);
+   console.log('Native three-seat solve passed');
   `,
   );
   if (process.platform !== 'win32' && process.env.RIFFLE_SKIP_NATIVE !== '1')

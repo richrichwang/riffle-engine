@@ -1,6 +1,20 @@
 # Riffle for MIT Pokerbots 2026
 
-Play full, offline duplicate matches against the three official reference bots, a public team entry and an independent CFR+ agent. This is a separate competition policy for the 2026 game. The [Riffle Hold’em solver](../research/solver) assumes different hole cards, runouts and payoffs. The [measured results](../research/solver/pokerbots13.md) include both tournament and chip objectives.
+Play full, offline duplicate matches against the three official reference bots, a public team entry and an independent CFR+ agent. This is a separate competition policy for the 2026 game. The [Riffle Hold’em solver](../research/solver) assumes different hole cards, runouts and payoffs. For v3.0.0, see the [328 matches](../UPGRADES.md#official-mit-game) and [ready-to-run examples](../README.md#try-one-decision). The [earlier benchmarks](../research/solver/pokerbots13.md) include both tournament and chip objectives.
+
+## What the optional policies do
+
+- The [price-aware trainer](engine23/README.md) keeps a separate row for every modeled betting history. `trained` and `priced` use the new table with lead protection. `trained-chips` plays on. `hybrid` uses that table through the discard, then estimates opponent ranges and considers match utility. `selective` only consults the table for close, low-cost decisions. Use `legacy` to replay the [previous model](train22/README.md). The older [training report](../TRAINING.md) predates the change to these names.
+- The [population response](engine23/README.md#population-response) uses the `field` policy trained against four frozen policies.
+- The [distribution models](cluster23/README.md) offer `clustered`, `calibrated` and `cluster-safe`. The `ensemble` mode combines the calibrated close-decision policy with full betting-line inference, downside adjustment and match utility. See the [paired results and limitations](../UPGRADES.md) before choosing a profile.
+- [Opponent and match models](belief22/README.md) offer `line`, `horizon` and `blend`. The last mode tracks the predictive success of the discard prior and betting model on revealed hands. All mode names work in the benchmark harness. For these research modes follow the linked build instructions. The default standalone commands.json is for the original equity kernel.
+
+- **`reply`** considers all nine first and second discard pairs. It models what the next player sees and uses the observed response to update later hand probabilities. A 36-weight [offline model](price21/reply.md) is compiled into the evaluator. **`reply-chips`** evaluates it without protecting a winning lead.
+
+- **`finish`** keeps the original match policy until the final hand. If folding would end the match behind, it continues for a possible draw or win. If a river call or closing check cannot recover the deficit even with a winning hand, it raises enough to finish ahead if called, subject to legal bounds. When only a tie is reachable, it can shove for that tie. It preserves actions that can already secure a draw and leaves unreachable deficits alone. This targets match result only and can lose additional chips.
+- **`risk`** uses the original lead protection and estimates how strong an opponent has been at showdown after different river bet sizes. **`risk-chips`** disables the lead protection. Both are experiments. See the [duplicate-match audit](price21/README.md) for comparison with the old blind lock, unrestricted policy and pooled river adjustment.
+
+The default remains `match`. For the local standalone player, set `RIFFLE_BOT_MODE=finish`, `RIFFLE_BOT_MODE=risk` or `RIFFLE_BOT_MODE=reply` before launch. For the benchmark harness, use `--modes`. Add `--metrics` on Linux for the Riffle bot's peak process RSS and any price-model counters. The worker emits those records only after the engine finishes play.
 
 ## Try a match
 
@@ -58,7 +72,7 @@ In the [official game](https://github.com/mitpokerbots/engine-2026/blob/69f0ff1f
 
 [match.py](match.py) uses the original engine’s `Game.run_round`, `Player.query` and Python `Runner`. A local socket pair replaces the TCP launcher. Two new bot subprocesses exchange only protocol messages with the game. The harness assigns separate seeded streams for deck shuffles, player randomness and simulation draws, including the independent agent’s private RNG. The player receives neither hidden cards before reveal nor the opponent ID. Seeding changes randomness only. Clocks include local I/O. Scheduling and time-sensitive bot decisions can differ across machines.
 
-Each match must preserve zero-sum chips after every hand. A timeout, engine warning, disconnect or silent substitution of an invalid raise fails the run. Logs store per-match results, action counts excluding acknowledgments, clock consumption, starting seat and a digest of the private deals. The same seed regenerates the full deck sequence. The report rejects mismatched digests, incomplete pairs or duplicate seats. The nine tests cover ranking order and ties against the official evaluator, eight-card edge cases, exact river equity, discard permutation symmetry, owner of the exposed card, blind accounting, short-stack bounds, half-stack commitments and the optional river adjustment.
+Each match must preserve zero-sum chips after every hand. A timeout, engine warning, disconnect or silent substitution of an invalid raise fails the run. Logs store per-match results, action counts excluding acknowledgments, clock consumption, starting seat and a digest of the private deals. The same seed regenerates the full deck sequence. The report rejects mismatched digests, incomplete pairs or duplicate seats. The tests cover ranking order and ties against the official evaluator, eight-card edge cases, exact river equity, discard permutation symmetry, owner of the exposed card, blind accounting, short-stack bounds, half-stack commitments, the optional river adjustment, price conditioning and final-hand safeguards.
 
 ## Audit large decisions
 

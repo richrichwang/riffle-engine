@@ -21,7 +21,7 @@ import {
 export type NativeOptions = Omit<SolveOptions, 'timeBudgetMs' | 'minIterations'> & {
   /** Path to the trusted executable returned by buildNative. */
   binary: string;
-  /** Parallel boards. Defaults to up to eight available threads. */
+  /** Parallel boards. Defaults to available CPUs, bounded by the batch size and 256. */
   threads?: number;
 };
 
@@ -195,15 +195,15 @@ export function solveRiverBatchNative(
     throw new RangeError('Use solveRiverAuto for a per-solve timeBudgetMs');
   const {
     binary,
-    threads = Math.min(8, availableParallelism()),
+    threads = Math.min(256, availableParallelism(), Math.max(1, spots.length)),
     checkEvery = 25,
     targetExploitability: target,
   } = options;
   const { adaptive, accelerated, refined, tapered, predictive, recencyBudget, exponent, alpha } =
     riverSchedule(options);
   if (!binary) throw new RangeError('Specify a trusted native binary path');
-  if (!Number.isSafeInteger(threads) || threads < 1 || threads > 64)
-    throw new RangeError('threads must be an integer between 1 and 64');
+  if (!Number.isSafeInteger(threads) || threads < 1 || threads > 256)
+    throw new RangeError('threads must be an integer between 1 and 256');
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
@@ -347,6 +347,8 @@ export type NativeWideSpot = {
   iterations: number;
   budgetMs?: number;
   prediction?: number;
+  /** 'damped' halves prediction linearly from steps 65–128. Fixed by default. */
+  predictionSchedule?: 'fixed' | 'damped';
   positivePower?: number;
   averagePower?: number;
   retentionRamp?: number;
@@ -385,6 +387,11 @@ export function solveWideNative(
   c: NativeWideSpot,
   options: { binary: string; threads?: number },
 ): NativeWideResult {
+  if (
+    options.threads !== undefined &&
+    (!Number.isSafeInteger(options.threads) || options.threads < 1 || options.threads > 256)
+  )
+    throw new RangeError('threads must be an integer between 1 and 256');
   const board = c.board.trim().split(/\s+/);
   const flop = board.length === 3;
   if (!flop && board.length !== 4) throw new RangeError('Expected a flop or turn');
@@ -447,7 +454,11 @@ export function solveWideNative(
     throw new RangeError('Invalid native wide input');
   const storage = c.storage ?? 'compact';
   if (storage !== 'float32' && storage !== 'compact') throw new RangeError('Invalid storage mode');
-  const text = execFileSync(options.binary, [storage === 'float32' ? '--wide-float32' : '--wide'], {
+  const schedule = c.predictionSchedule ?? 'fixed';
+  if (schedule !== 'fixed' && schedule !== 'damped')
+    throw new RangeError('Invalid prediction schedule');
+  const mode = storage === 'float32' ? '--wide-float32' : '--wide';
+  const text = execFileSync(options.binary, [mode + (schedule === 'damped' ? '-damped' : '')], {
     // Short parallel regions can waste a full timeslice spinning at the
     // barrier on a shared CPU. Respect an explicit libgomp policy.
     env:

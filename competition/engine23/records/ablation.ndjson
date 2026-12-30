@@ -1,0 +1,15 @@
+{"stages":1,"candidate":1073741824,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":1000000,"seed":237051,"bb100":-20.252725000,"se":1.420652477,"wins":289690,"losses":285829,"seconds":0.6061}
+{"stages":6,"candidate":1073741824,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":1000000,"seed":237051,"bb100":-3.446750000,"se":0.543853007,"wins":17546,"losses":18784,"seconds":0.4388}
+{"stages":8,"candidate":1073741824,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":1000000,"seed":237051,"bb100":-7.702700000,"se":0.878558735,"wins":121508,"losses":119196,"seconds":0.6431}
+{"stages":16,"candidate":1073741824,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":1000000,"seed":237051,"bb100":-20.178100000,"se":0.939141255,"wins":66859,"losses":70191,"seconds":0.7070}
+{"stages":32,"candidate":1073741824,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":1000000,"seed":237051,"bb100":-29.705400000,"se":0.904988797,"wins":29882,"losses":42439,"seconds":0.5597}
+{"stages":56,"candidate":1073741824,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":1000000,"seed":237051,"bb100":-38.035550000,"se":1.325940160,"wins":156548,"losses":150664,"seconds":0.5908}
+{"stages":7,"candidate":1073741824,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":1000000,"seed":237051,"bb100":-24.314075000,"se":1.479478407,"wins":298343,"losses":296548,"seconds":0.8231}
+{"stages":0,"candidate":16777216,"cluster":1,"rival":16777216,"rivalCluster":0,"pairs":250000,"seed":237111,"bb100":0.000000000,"se":0.000000000,"wins":0,"losses":0,"seconds":0.1039}
+{"stages":1,"candidate":16777216,"cluster":1,"rival":16777216,"rivalCluster":0,"pairs":250000,"seed":237111,"bb100":9.646600000,"se":6.507600030,"wins":41892,"losses":40751,"seconds":0.0971}
+{"stages":6,"candidate":16777216,"cluster":1,"rival":16777216,"rivalCluster":0,"pairs":250000,"seed":237111,"bb100":-38.828400000,"se":6.705983252,"wins":13704,"losses":14520,"seconds":2.7305}
+{"stages":56,"candidate":16777216,"cluster":1,"rival":16777216,"rivalCluster":0,"pairs":250000,"seed":237111,"bb100":-83.445400000,"se":4.332626274,"wins":18659,"losses":19211,"seconds":1.7476}
+{"stages":7,"candidate":16777216,"cluster":1,"rival":16777216,"rivalCluster":0,"pairs":250000,"seed":237111,"bb100":-19.635600000,"se":8.173896704,"wins":47600,"losses":47265,"seconds":2.7033}
+{"stages":63,"candidate":16777216,"cluster":1,"rival":16777216,"rivalCluster":0,"pairs":250000,"seed":237111,"bb100":-91.526800000,"se":8.618418135,"wins":54053,"losses":47419,"seconds":3.7122}
+{"stages":6,"candidate":16777216,"cluster":2,"rival":16777216,"rivalCluster":0,"pairs":250000,"seed":237111,"bb100":-27.063400000,"se":5.842737851,"wins":10617,"losses":11240,"seconds":3.8898}
+{"stages":56,"candidate":16777216,"cluster":2,"rival":16777216,"rivalCluster":0,"pairs":250000,"seed":237111,"bb100":-79.364800000,"se":4.324742134,"wins":18557,"losses":19275,"seconds":2.2499}

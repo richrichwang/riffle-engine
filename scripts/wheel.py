@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 from pathlib import Path
+import runpy
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parents[1]
@@ -11,13 +12,15 @@ core = build / "river"
 version = json.loads((root / "package.json").read_text())["version"]
 if version != json.loads((core / "package.json").read_text())["version"]:
     raise SystemExit("Run npm run build before building the wheel.")
+if version != runpy.run_path(str(root / "python/riffle_engine/__init__.py"))["__version__"]:
+    raise SystemExit("Make the Python package version match package.json.")
 name = "riffle_engine-" + version
 info = name + ".dist-info/"
 entries = {
     info + "METADATA": f"""Metadata-Version: 2.2
 Name: riffle-engine
 Version: {version}
-Summary: Riffle offline heads-up Hold'em engine, requires Node.js 24+
+Summary: Riffle offline heads-up Hold'em engine, requires Node.js 24.2+
 Home-page: https://github.com/richrichwang/riffle-engine
 License: See bundled LICENSE
 Requires-Python: >=3.10
@@ -31,9 +34,12 @@ Use riffle_engine.solve_river or riffle_engine.compress to analyze a spot.
 }
 for path in sorted((root / "python/riffle_engine").glob("*.py")):
     entries["riffle_engine/" + path.name] = path.read_bytes()
-for path in sorted(core.rglob("*")):
-    if path.is_file() and path.suffix in (".js", ".json", ".html"):
-        entries["riffle_engine/core/" + path.relative_to(core).as_posix()] = path.read_bytes()
+# The Python API wraps the portable CLI. Leave optional native entry points
+# and benchmarks in the Node tarball and source distribution.
+for pattern in ("package.json", "shared/*.js", "research/solver/*"):
+    for path in sorted(core.glob(pattern)):
+        if path.is_file() and path.suffix in (".js", ".json", ".html"):
+            entries["riffle_engine/core/" + path.relative_to(core).as_posix()] = path.read_bytes()
 
 
 def record(path, data):

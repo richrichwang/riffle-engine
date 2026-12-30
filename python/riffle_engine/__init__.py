@@ -1,11 +1,11 @@
-"""Offline Python bindings for the bundled Riffle engine. Requires Node.js 24+."""
+"""Offline Python bindings for the bundled Riffle engine. Requires Node.js 24.2+."""
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"
 _MODES = {"solve", "exploit", "arena", "flop", "turn", "opponent", "compress", "playbook",
           "verify", "model", "preflop", "chart", "track", "wide", "wide-turn", "menu", "sizing", "river"}
 
@@ -23,7 +23,7 @@ def run(mode, config=None, *, timeout=None, example=False):
         raise RuntimeError("Build Riffle with npm run build or install the release wheel")
     node = os.environ.get("RIFFLE_NODE") or shutil.which("node")
     if not node:
-        raise RuntimeError("Node.js 24 or later is required. Set RIFFLE_NODE to its path.")
+        raise RuntimeError("Node.js 24.2 or later is required. Set RIFFLE_NODE to its path.")
     args = [node, str(cli)]
     if mode != "river":
         args.append("--" + mode)

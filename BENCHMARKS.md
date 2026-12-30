@@ -1,4 +1,20 @@
-# Riffle 2.0.0 benchmarks
+# Riffle benchmarks
+
+[Download v3 reports, scripts and records](https://github.com/richrichwang/riffle-engine/releases/download/v3.0.0/Riffle-Benchmarks-3.0.0.zip) · [Full source and policies](https://github.com/richrichwang/riffle-engine/releases/download/v3.0.0/Riffle-3.0.0.zip)
+
+## 3.0.0
+
+| Question | Evidence |
+| --- | --- |
+| Does the competition policy react to price? | [Pot odds](UPGRADES.md#pot-odds-in-a-concrete-hand), [action and transfer audits](competition/engine23/records/README.md) |
+| How does it play against independent opponents? | [Methods and uncertainty](UPGRADES.md#official-mit-game), [168 initial matches](competition/engine23/records/matches.ndjson), [160 follow-up matches](competition/engine23/records/confirmation.ndjson) |
+| Do later training stages or different clusters help? | [Training and arena controls](competition/engine23/README.md), [distribution fit](competition/cluster23/README.md), [earlier runs](TRAINING.md) |
+| How well does it scale? | [Parallel work](POST-2.0.md), [MPI and offload checks](competition/engine23/distributed.md) |
+| What do the new Hold’em modules support? | [Multiway coverage](research/table23/README.md), [continuation accuracy and speed](research/continuation23/README.md), [published reference checks](research/reference23/README.md) |
+
+Each 1,000-hand match uses the official MIT 2026 game engine. Results against public opponents measure match wins and chips. The Hold’em studies below measure fixed-tree accuracy, runtime and memory in their original releases. These metrics answer different questions. There is no head-to-head result against an MIT champion or a commercial engine.
+
+## 2.0.0 benchmarks
 
 [Native engine and reproduction](research/solver/native20.md) · [Memory and threading diagnosis](research/solver/diagnosis20.md) · [Raw control trials](research/solver/rematch20.ndjson)
 

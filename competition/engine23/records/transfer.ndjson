@@ -1,0 +1,11 @@
+{"stages":63,"candidate":2415919104,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":2000000,"seed":238334,"bb100":-45.998300000,"se":1.242645610,"wins":740845,"losses":830912,"moves":[13028722,13266189],"empty":[15,0],"seconds":5.1708}
+{"stages":63,"candidate":2415919104,"cluster":0,"rival":1073741824,"rivalCluster":0,"pairs":2000000,"seed":238334,"bb100":48.678925000,"se":1.183186369,"wins":489380,"losses":431198,"moves":[15412752,15051739],"empty":[15,50],"seconds":5.3935}
+{"hands":2415919104,"prior":3221225472,"weight":30000,"pooled":864781,"priorOnly":241514}
+{"stages":63,"candidate":2415919104,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":2000000,"seed":238334,"bb100":-28.335312500,"se":1.079852396,"wins":699927,"losses":813056,"moves":[12795424,13000259],"empty":[0,0],"seconds":5.8014}
+{"stages":63,"candidate":2415919104,"cluster":0,"rival":1073741824,"rivalCluster":0,"pairs":2000000,"seed":238334,"bb100":44.467537500,"se":1.223181402,"wins":488304,"losses":437904,"moves":[15233684,14846481],"empty":[0,47],"seconds":3.7061}
+{"hands":2415919104,"prior":3221225472,"weight":300000,"pooled":864781,"priorOnly":241514}
+{"stages":63,"candidate":2415919104,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":2000000,"seed":238334,"bb100":-16.655200000,"se":0.893197777,"wins":583241,"losses":661241,"moves":[11983363,12191356],"empty":[0,0],"seconds":2.0179}
+{"stages":63,"candidate":2415919104,"cluster":0,"rival":1073741824,"rivalCluster":0,"pairs":2000000,"seed":238334,"bb100":51.184475000,"se":1.288101393,"wins":542803,"losses":499972,"moves":[14569299,14151765],"empty":[0,46],"seconds":5.7869}
+{"hands":2415919104,"prior":3221225472,"weight":3e+06,"pooled":864781,"priorOnly":241514}
+{"stages":63,"candidate":2415919104,"cluster":0,"rival":3221225472,"rivalCluster":-1,"pairs":2000000,"seed":238334,"bb100":-4.319662500,"se":0.554573554,"wins":311144,"losses":299817,"moves":[10710761,10767625],"empty":[0,0],"seconds":1.8744}
+{"stages":63,"candidate":2415919104,"cluster":0,"rival":1073741824,"rivalCluster":0,"pairs":2000000,"seed":238334,"bb100":62.789587500,"se":1.330162255,"wins":677552,"losses":658558,"moves":[13378635,12809591],"empty":[0,51],"seconds":2.4035}

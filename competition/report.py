@@ -7,7 +7,7 @@ from pathlib import Path
 import random
 import statistics as stats
 
-MODES = ["match", "chips", "lowest", "uniform", "guard"]
+MODES = ["match", "finish", "risk", "chips", "reply", "reply-chips", "risk-chips", "lowest", "uniform", "guard", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"]
 
 
 def confidence(observations):
@@ -57,13 +57,14 @@ def summarize(rows):
               f"{confidence([paired[s] for s in sorted(paired)])} | {max(clocks[key]):.2f} |")
     print(f"\n{count} matches, {1000 * count:,} hands, {len(digests)} independent deal seeds.")
     for (opponent, mode), control in values.items():
-        if mode in ("lowest", "uniform", "guard") and (opponent, "chips") in values:
-            base = values[opponent, "chips"]
+        target = "match" if mode in ("risk", "reply", "line", "horizon", "blend", "trained", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field") else "chips"
+        if mode in ("lowest", "uniform", "guard", "risk", "risk-chips", "reply", "reply-chips", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field") and (opponent, target) in values:
+            base = values[opponent, target]
             if control.keys() != base.keys():
                 raise ValueError("ablation must use the same seeds")
-            if mode == "guard":
+            if mode in ("guard", "risk", "risk-chips", "reply", "reply-chips", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"):
                 delta = [control[seed] - base[seed] for seed in sorted(base)]
-                label = "guard minus chips"
+                label = f"{mode} minus {target}"
             else:
                 delta = [base[seed] - control[seed] for seed in sorted(base)]
                 label = f"chips minus {mode}"

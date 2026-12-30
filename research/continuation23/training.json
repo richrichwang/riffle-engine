@@ -1,0 +1,18 @@
+{
+  "games": 4800,
+  "labels": 195831,
+  "epochs": 30,
+  "warm": 12,
+  "teacher_limit": 320,
+  "shapes": 26,
+  "max_decisions": 32,
+  "teacher_mean_gap": 0.0001057389695475353,
+  "teacher_max_gap": 0.003629337418444799,
+  "teacher_median_gap": 5.6508235617523276e-05,
+  "generation_seconds": 17.66862538100395,
+  "fit_seconds": 9.661432455992326,
+  "numpy": "2.3.5",
+  "sklearn": "1.8.0",
+  "max_reload_error": 0.0,
+  "bytes": 20218
+}

@@ -1,0 +1,3 @@
+{"run":1,"board":"Qs 8d 7s","iterations":60,"setup":22.067168,"clock":798.578291,"elapsed":970.878571,"peakKiB":82720}
+{"run":1,"board":"Qs Jh 2h","iterations":220,"setup":714.855087,"clock":27627.949075,"elapsed":29366.273474,"peakKiB":1072672}
+{"run":2,"board":"Qs Jh 2h","iterations":220,"setup":1003.378536,"clock":27437.92296,"elapsed":29218.809755,"peakKiB":1072416}

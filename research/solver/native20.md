@@ -35,7 +35,7 @@ For a flop supply three public cards and a `turn` menu as well. [Input formats a
 | `sharedRunouts` | Ordered representatives reusing a final showdown table. Their actions and visitation probabilities stay distinct. |
 | `peakKiB` | Native process peak resident memory through scoring, excluding the Node caller. |
 
-One worker is the default. The Linux GCC build supports 1–64 requested workers. Other builds without OpenMP accept one. For a dedicated CPU try `GOMP_SPINCOUNT=100000 node solve.mjs`. The shared-worker default is 500 spins unless the caller sets `GOMP_SPINCOUNT` or `OMP_WAIT_POLICY`. Longer spinning can waste CPU if other programs need those cores.
+One worker is the default. The v2.0 Linux GCC build supports 1–64 requested workers. The experimental training branch supports 1–256 when the native executable is rebuilt. Other builds without OpenMP accept one. For a dedicated CPU try `GOMP_SPINCOUNT=100000 node solve.mjs`. The shared-worker default is 500 spins unless the caller sets `GOMP_SPINCOUNT` or `OMP_WAIT_POLICY`. Longer spinning can waste CPU if other programs need those cores.
 
 ## What changed inside the solver
 

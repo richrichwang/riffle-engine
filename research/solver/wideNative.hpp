@@ -180,38 +180,41 @@ struct Solver {
     bytes += extra;
     require(bytes <= size_t(2048) * 1024 * 1024, "Tree exceeds native 2 GiB storage limit");
   }
-  void build(Deal& d, unsigned st, const fresh::Board& board, const Hands& hs, int fixed) {
+  // Reserve the complete deal tree and account for every column on the
+  // caller. Workers can then allocate and fill disjoint public boards
+  // without racing the memory limit, the suit map, or the ownership table.
+  struct RiverJob {
+    Deal* river;
+    const Deal* turn;
+    const Deal* canonical;
+    fresh::Board board;
+  };
+  vector<RiverJob> independent, mirrored;
+  void plan(Deal& d, unsigned st, bool shared) {
     d.street = st;
-    // Order matters for betting histories but not for hand strength.
-    // Only reuse rows for literally identical final five-card sets.
-    Deal* canonical = nullptr;
-    if (st == 2 && rules.initial == 0) {
-      int last = d.copies[0].card;
-      canonical = ranked[last][fixed];
-      ranked[fixed][last] = &d;
-      if (canonical) ++sharedRanks;
-    }
     d.packed = st == 2 && rules.compact;
     ++boards[st];
-    RangeMap map[2];
+    if (shared) ++sharedRanks;
     for (int p = 0; p < 2; ++p) {
-      d.n[p] = hs[p].size();
       d.w[p] = (d.n[p] + 7) & ~7;
-      const size_t cells = d.w[p] * rules.cols[st][p];
-      size_t codes = d.packed ? d.w[p] * rules.policyCols[p] : 0;
-      strategyBytes += cells * 4 + codes * 2;
-      account(cells * 4 + codes * 2 + (canonical ? 0 : hs[p].size() * sizeof(Row)));
-      d.state[p].resize(cells);
-      d.mix[p].resize(codes);
-      if (canonical) {
-        d.rows[p] = canonical->rows[p];
-        continue;
-      }
+      size_t bytes = d.w[p] * (rules.cols[st][p] * sizeof(float) +
+                               (d.packed ? rules.policyCols[p] * sizeof(U16) : 0));
+      strategyBytes += bytes;
+      account(bytes + (shared ? 0 : d.n[p] * sizeof(Row)));
+    }
+  }
+  void allocate(Deal& d) const {
+    for (int p = 0; p < 2; ++p) {
+      d.state[p].resize(d.w[p] * rules.cols[d.street][p]);
+      if (d.packed) d.mix[p].resize(d.w[p] * rules.policyCols[p]);
+    }
+  }
+  static void rows(Deal& d, const Hands& hs, RangeMap* map) {
+    for (int p = 0; p < 2; ++p) {
       int j = 0;
       for (auto& h : hs[p]) map[p](h.a, h.b) = j++;
     }
     for (int p = 0; p < 2; ++p) {
-      if (canonical) continue;
       d.records[p].reserve(d.n[p]);
       U16 lo = 0, hi = 0;
       auto& other = hs[1 - p];
@@ -224,7 +227,102 @@ struct Solver {
       }
       d.rows[p] = d.records[p].data();
     }
-    if (st == 2) return;
+  }
+  static void mapCopies(Deal& d, const Deal& parent, int p, RangeMap& index) {
+    for (size_t i = 1; i < d.copies.size(); ++i) {
+      auto& cp = d.copies[i];
+      auto& back = cp.parent[p];
+      back.reserve(d.n[p]);
+      for (int j : d.copies[0].parent[p]) {
+        const auto h = parent.rows[p][j];
+        const int k =
+            index(change(h.a, cp.card % 4, cp.swap % 4), change(h.b, cp.card % 4, cp.swap % 4));
+        require(k >= 0, "Missing swapped combo");
+        back.push_back(k);
+      }
+    }
+  }
+  void prepare(const RiverJob& job) const {
+    Deal& d = *job.river;
+    const Deal& parent = *job.turn;
+    allocate(d);
+    Hands live;
+    for (int p = 0; p < 2; ++p) {
+      auto& back = d.copies[0].parent[p];
+      back.reserve(d.n[p]);
+      if (!job.canonical) {
+        auto& v = live[p];
+        v.reserve(d.n[p]);
+        for (int i = 0; i < parent.n[p]; ++i) {
+          auto h = parent.rows[p][i];
+          if (h.a == d.copies[0].card || h.b == d.copies[0].card) continue;
+          auto b = job.board;
+          b.add(h.a);
+          b.add(h.b);
+          v.push_back({h.a, h.b, U16(i), F(b.score()), 0});
+        }
+        std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.rank < b.rank; });
+        for (auto& h : v) back.push_back(h.index);
+      }
+      if (job.canonical || d.copies.size() > 1) {
+        RangeMap index;
+        for (int i = 0; i < parent.n[p]; ++i) {
+          auto h = parent.rows[p][i];
+          index(h.a, h.b) = i;
+        }
+        if (job.canonical) {
+          require(job.canonical->n[p] == d.n[p], "Inconsistent runout size");
+          d.rows[p] = job.canonical->rows[p];
+          for (int i = 0; i < d.n[p]; ++i) {
+            auto h = d.rows[p][i];
+            int k = index(h.a, h.b);
+            require(k >= 0, "Missing reversed runout combo");
+            back.push_back(k);
+          }
+        }
+        mapCopies(d, parent, p, index);
+      }
+    }
+    if (!job.canonical) {
+      RangeMap map[2];
+      rows(d, live, map);
+    }
+  }
+  // OpenMP cannot propagate an exception out of a work-sharing region.
+  // Save failures per task and rethrow on the caller in deterministic order.
+  template <class Fn>
+  void parallel(int count, Fn fn) {
+    if (threads == 1 || count < 2) {
+      for (int i = 0; i < count; ++i) fn(i);
+      return;
+    }
+    vector<std::exception_ptr> errors(count);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(threads)
+#endif
+    for (int i = 0; i < count; ++i) {
+      try {
+        fn(i);
+      } catch (...) {
+        errors[i] = std::current_exception();
+      }
+    }
+    for (auto& ex : errors)
+      if (ex) std::rethrow_exception(ex);
+  }
+  void build(Deal& d, unsigned st, const fresh::Board& board, const Hands& hs, int fixed) {
+    int blocked[2][52]{};
+    for (int p = 0; p < 2; ++p) {
+      d.n[p] = hs[p].size();
+      for (auto& h : hs[p]) {
+        ++blocked[p][h.a];
+        ++blocked[p][h.b];
+      }
+    }
+    plan(d, st, false);
+    allocate(d);
+    RangeMap map[2];
+    rows(d, hs, map);
     Deal* rep[52]{};
     for (int c = 0; c < 52; ++c) {
       if (board.dead[c]) continue;
@@ -235,111 +333,118 @@ struct Solver {
           break;
         }
       if (ref == c) {
-        fresh::Board child = board;
+        auto child = board;
         child.add(c);
         child.dead[c] = true;
-        Hands live;
-        for (int p = 0; p < 2; ++p) {
-          live[p].reserve(d.n[p]);
-          for (auto h : hs[p]) {
-            if (h.a == c || h.b == c) continue;
-            if (st == 1 && (rules.initial == 1 || !ranked[c][d.copies.front().card])) {
-              auto b = child;
-              b.add(h.a);
-              b.add(h.b);
-              h.rank = b.score();
-            }
-            live[p].push_back(h);
-          }
-          if (st == 1 && rules.initial == 0 && ranked[c][d.copies.front().card]) {
-            const Deal& ref = *ranked[c][d.copies.front().card];
-            require(ref.n[p] == int(live[p].size()), "Inconsistent runout order");
-            for (int i = 0; i < ref.n[p]; ++i) {
-              const auto& row = ref.rows[p][i];
-              live[p][i] = hs[p][map[p](row.a, row.b)];
-            }
-          } else if (st == 1)
-            std::sort(live[p].begin(), live[p].end(),
-                      [](auto& a, auto& b) { return a.rank < b.rank; });
-        }
         auto& kid = *d.next.emplace_back(std::make_unique<Deal>());
         rep[c] = &kid;
-
         kid.copies.push_back({U16(c), U16(c), {}});
-        for (int p = 0; p < 2; ++p) {
-          auto& back = kid.copies[0].parent[p];
-          back.reserve(live[p].size());
-          for (auto h : live[p]) back.push_back(map[p](h.a, h.b));
-          account(back.size() * 2);
+        if (st == 1) {
+          const Deal* shared = nullptr;
+          if (rules.initial == 0) {
+            int turn = d.copies.front().card;
+            shared = ranked[c][turn];
+            ranked[turn][c] = &kid;
+          }
+          for (int p = 0; p < 2; ++p) kid.n[p] = d.n[p] - blocked[p][c];
+          plan(kid, 2, shared != nullptr);
+          (shared ? mirrored : independent).push_back({&kid, &d, shared, child});
+        } else {
+          Hands live;
+          for (int p = 0; p < 2; ++p) {
+            live[p].reserve(d.n[p] - blocked[p][c]);
+            auto& back = kid.copies.front().parent[p];
+            back.reserve(d.n[p] - blocked[p][c]);
+            for (auto h : hs[p])
+              if (h.a != c && h.b != c) {
+                live[p].push_back(h);
+                back.push_back(map[p](h.a, h.b));
+              }
+          }
+          build(kid, 1, child, live, c % 4);
         }
-        build(kid, st + 1, child, live, st == 1 && rules.initial == 0 ? d.copies[0].card : c % 4);
       } else {
         require(rep[ref], "Invalid representative");
-        auto& kid = *rep[ref];
-        kid.copies.push_back({U16(c), U16(ref), {}});
-        for (int p = 0; p < 2; ++p) {
-          auto& back = kid.copies.back().parent[p];
-          back.reserve(kid.n[p]);
-          for (auto i : kid.copies[0].parent[p]) {
-            auto h = hs[p][i];
-            int k = map[p](change(h.a, c % 4, ref % 4), change(h.b, c % 4, ref % 4));
-            require(k >= 0, "Missing swapped combo");
-            back.push_back(k);
-          }
-          account(back.size() * 2);
-        }
+        rep[ref]->copies.push_back({U16(c), U16(ref), {}});
       }
+      account((rep[ref]->n[0] + rep[ref]->n[1]) * sizeof(U16));
+    }
+    if (st == 0)
+      for (auto& k : d.next)
+        for (int p = 0; p < 2; ++p) mapCopies(*k, d, p, map[p]);
+  }
+  void prepareBoards() {
+    // Reverse orders read the first pass's immutable rows only after its join.
+    for (auto* jobs : {&independent, &mirrored}) {
+      parallel(jobs->size(), [&](int i) { prepare((*jobs)[i]); });
+      vector<RiverJob>().swap(*jobs);
     }
   }
-
-  // Accumulate signed counts for all-ins and paths with only forced checks.
-  // Zero means a tie, a dead hand or a card collision. The divisor counts
-  // runouts after removing BOTH private hands. One matrix per parent board.
-  void matrices(Deal& d, bool need) {
-    if (d.street == 2) return;
-    need = need || rules.needs[d.street];
-    const int m = d.n[0], n = d.n[1];
-    if (need) {
-      account(2ull * m * n);
-      d.equity.resize(m * n);
-    }
-    vector<short> rank;
-    for (auto& ptr : d.next) {
-      Deal& k = *ptr;
-      if (k.street < 2) matrices(k, need);
-      if (need)
-        for (auto& cp : k.copies) {
-          if (k.street == 2) {
-            rank.assign(n, 0);
-            // lo and hi are strict cuts in the OTHER seat's sorted rows.
-            for (int j = 0; j < k.n[1]; ++j) rank[cp.parent[1][j]] = j + 1;
-            for (int i = 0; i < k.n[0]; ++i) {
-              const short lo = k.rows[0][i].lo, hi = k.rows[0][i].hi;
-              auto* __restrict out = d.equity.data() + cp.parent[0][i] * n;
-              const short* __restrict r = rank.data();
-              for (int j = 0; j < n; ++j) out[j] += (r[j] > 0 && r[j] <= lo) - (r[j] > hi);
-            }
-          } else {
-            for (int i = 0; i < k.n[0]; ++i)
-              for (int j = 0; j < k.n[1]; ++j)
-                d.equity[cp.parent[0][i] * n + cp.parent[1][j]] += k.equity[i * k.n[1] + j];
-          }
+  // A hand pair can see at most 44 legal river cards. Accumulate directly
+  // in signed bytes, with either seat's blocked hands removed. The flop
+  // reduction needs 16 bits because it includes every ordered runout.
+  template <class T>
+  static void clearBlocked(const Deal& d, vector<T>& values) {
+    for (int i = 0; i < d.n[0]; ++i)
+      for (int j = 0; j < d.n[1]; ++j) {
+        auto a = d.rows[0][i], b = d.rows[1][j];
+        if (a.a == b.a || a.a == b.b || a.b == b.a || a.b == b.b) values[i * d.n[1] + j] = 0;
+      }
+  }
+  static void turnCounts(Deal& d) {
+    const int n = d.n[1];
+    d.riverCounts.resize(d.n[0] * n);
+    vector<short> rank(n);
+    for (const auto& ptr : d.next) {
+      const Deal& k = *ptr;
+      for (const auto& cp : k.copies) {
+        std::fill(rank.begin(), rank.end(), 0);
+        for (int j = 0; j < k.n[1]; ++j) rank[cp.parent[1][j]] = j + 1;
+        for (int i = 0; i < k.n[0]; ++i) {
+          const short lo = k.rows[0][i].lo, hi = k.rows[0][i].hi;
+          auto* __restrict out = d.riverCounts.data() + cp.parent[0][i] * n;
+          const short* __restrict r = rank.data();
+          for (int j = 0; j < n; ++j) out[j] += (r[j] > 0 && r[j] <= lo) - (r[j] > hi);
         }
-      if (k.street == 1) {
-        if (rules.needs[1]) {
-          k.riverCounts.assign(k.equity.begin(), k.equity.end());
-          bytes -= k.equity.size();
-        } else
-          bytes -= k.equity.size() * 2;
-        vector<short>().swap(k.equity);
       }
     }
-    if (need)
-      for (int i = 0; i < m; ++i)
-        for (int j = 0; j < n; ++j) {
-          auto a = d.rows[0][i], b = d.rows[1][j];
-          if (a.a == b.a || a.a == b.b || a.b == b.a || a.b == b.b) d.equity[i * n + j] = 0;
-        }
+    clearBlocked(d, d.riverCounts);
+  }
+  void matrices() {
+    auto& d = deal;
+    const int n = d.n[1];
+    if (d.street == 1) {
+      if (rules.needs[1]) {
+        account(d.n[0] * n);
+        turnCounts(d);
+      }
+      return;
+    }
+    if (rules.needs[1]) {
+      for (auto& k : d.next) account(k->n[0] * k->n[1]);
+      parallel(d.next.size(), [&](int j) { turnCounts(*d.next[j]); });
+    }
+    if (!rules.needs[0]) return;
+    account(2ull * d.n[0] * n);
+    d.equity.resize(d.n[0] * n);
+    for (const auto& ptr : d.next) {
+      auto& k = *ptr;
+      // If all turn checks are forced, stream one temporary matrix at
+      // a time instead of allocating an otherwise unused table per turn.
+      if (!rules.needs[1]) {
+        account(k.n[0] * k.n[1]);
+        turnCounts(k);
+      }
+      for (const auto& cp : k.copies)
+        for (int i = 0; i < k.n[0]; ++i)
+          for (int j = 0; j < k.n[1]; ++j)
+            d.equity[cp.parent[0][i] * n + cp.parent[1][j]] += k.riverCounts[i * k.n[1] + j];
+      if (!rules.needs[1]) {
+        bytes -= k.riverCounts.size();
+        vector<signed char>().swap(k.riverCounts);
+      }
+    }
+    clearBlocked(d, d.equity);
   }
   // A native vector holds eight independent actions/hand columns on x86.
 #if defined(__AVX2__)
@@ -767,6 +872,19 @@ struct Solver {
   };
   Queue top;
   vector<Queue> inner;
+  // Seat one must see seat zero's newly updated strategy even in the
+  // opening pass, except where the configured balanced prior is held.
+  bool useForecast(const Deal& d, int seat, int actor) const {
+    return t > 1 || (seat == 1 && actor == 0 && !(balanced && d.street == rules.initial));
+  }
+  float initialMix(const Deal& d, const Play& n, int j) const {
+    const int a = n.children.size();
+    if (!balanced || d.street != rules.initial) return 1.f / a;
+    bool facing = n.children.front().actor <= -3;
+    float first = facing ? .35f : .5f;
+    float second = facing ? .65f - (a > 2 ? .2f : 0) : .5f / (a - 1);
+    return j == 0 ? first : j == 1 ? second : (1 - first - second) / (a - 2);
+  }
   void collect(Queue& q, Deal& d, const Play& n, int p, const float* own, const float* other,
                float* mem) {
     if (n.actor < 0) {
@@ -784,8 +902,13 @@ struct Solver {
     for (int j = 0; j < a; ++j) {
       auto& child = n.children[j];
       if (child.actor < -1) continue;
-      for (int i = 0; i < w; i += lanes)
-        put(mem + i, get((u == p ? own : other) + i) * get(mix + j * w + i));
+      const float* before = u == p ? own : other;
+      if (useForecast(d, p, u)) {
+        for (int i = 0; i < w; i += lanes) put(mem + i, get(before + i) * get(mix + j * w + i));
+      } else {
+        const float x = initialMix(d, n, j);
+        for (int i = 0; i < w; i += lanes) put(mem + i, get(before + i) * x);
+      }
       collect(q, d, child, p, u == p ? mem : own, u == p ? other : mem, mem + w);
     }
   }
@@ -881,11 +1004,14 @@ struct Solver {
       int id = worker();
       auto* scratch = pool[id + (threads > 1)].data();
       Deal& d = *deal.next[k];
-      if (d.street == 2) {
+      // Keep the opening iteration's original per-history fold reductions.
+      // Coalescing histories here reverses the sum order for some menus.
+      // A tiny change to the initial regret can change all later updates.
+      if (t > 1 && d.street == 2) {
         rivers(top, d, p, k, scratch);
         continue;
       }
-      if (!inner.empty() && d.n[p] && d.n[1 - p]) {
+      if (t > 1 && !inner.empty() && d.n[p] && d.n[1 - p]) {
         Queue& q = inner[id];
         q.cursor = 0;
         const auto& map = d.copies.front().parent;
@@ -913,7 +1039,7 @@ struct Solver {
       for (int i = 0; i < d.n[p]; ++i) out[i] = src[i] * (1.f / 44);
       return;
     }
-    const bool staged = mode == Train && t > 1 && d.street == rules.initial && !top.jobs.empty();
+    const bool staged = mode == Train && d.street == rules.initial && !top.jobs.empty();
     const float* cached = staged ? top.jobs[top.cursor++].byCard.data() : nullptr;
     int k = 0;
     // Ordered reduction makes the floating point result independent
@@ -974,21 +1100,14 @@ struct Solver {
     float* child = mix + w * a;
     float* values = child + ((mode == Gather || mode == Replay) ? a : 1) * w;
     float* below = values + a * m;
-    if (training && (t > 1 || (p == 1 && u == 0 && !(balanced && d.street == rules.initial)))) {
+    if (training && useForecast(d, p, u)) {
       if (code) {
         if (mode != Replay) expand(code, mix, a, w);
       } else
         mix = src;
     } else if (mode != Replay && (!mine || mode != Best)) {
       if (training && t == 1 && balanced && d.street == rules.initial) {
-        bool facing = n.children[0].actor <= -3;
-        float first = facing ? .35f : .5f,
-              second = facing ? .65f - (a > 2 ? .2f : 0) : .5f / (a - 1);
-        for (int j = 0; j < a; ++j)
-          std::fill_n(mix + j * w, w,
-                      j == 0   ? first
-                      : j == 1 ? second
-                               : (1 - first - second) / (a - 2));
+        for (int j = 0; j < a; ++j) std::fill_n(mix + j * w, w, initialMix(d, n, j));
       } else {
         if (training)
           std::fill_n(mix, w * a, 1.f / a);
@@ -1072,7 +1191,7 @@ struct Solver {
   }
   template <Mode mode>
   double traverse(int p) {
-    if (mode == Train && t > 1 && !top.jobs.empty()) distribute(p);
+    if (mode == Train && !top.jobs.empty()) distribute(p);
     float* out = pool[0].data();
     walk<mode>(deal, root, p, weights[p].data(), weights[1 - p].data(), out, out + width);
     double v = 0;
@@ -1091,12 +1210,8 @@ struct Solver {
     }
     findSwaps(b);
     build(deal, rules.initial, b, hands, -1);
-    matrices(deal, false);
-    if (rules.initial == 1 && !deal.equity.empty()) {
-      deal.riverCounts.assign(deal.equity.begin(), deal.equity.end());
-      bytes -= deal.equity.size();
-      vector<short>().swap(deal.equity);
-    }
+    prepareBoards();
+    matrices();
     int count = threads == 1 ? 1 : threads + 1;
     rules.scratch = std::max<size_t>(rules.scratch, 172);
     account(count * rules.scratch * width * sizeof(float));
@@ -1196,7 +1311,7 @@ string line() {
   require(bool(std::getline(std::cin, s)) && s.size() <= 262144, "Bad native wide request");
   return fresh::trim(s);
 }
-int run(bool compact = true) {
+int run(bool compact = true, bool damped = false) {
   auto start = Clock::now();
   auto ms = [&]() {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
@@ -1213,7 +1328,7 @@ int run(bool compact = true) {
   r.stack = fresh::count(line(), 10000000);
   int steps = fresh::count(line(), 1000000);
   double budget = fresh::decimal(line());
-  g.threads = fresh::count(line(), 64);
+  g.threads = fresh::count(line(), 256);
   g.symmetry = fresh::count(line(), 1);
   g.balanced = fresh::count(line(), 1);
   g.predict = fresh::decimal(line());
@@ -1225,6 +1340,17 @@ int run(bool compact = true) {
           "Bad solver controls");
 #ifndef _OPENMP
   require(g.threads == 1, "Build with OpenMP for multiple threads");
+#else
+  if (g.threads > 1) {
+    omp_set_dynamic(0);
+    int actual = 0;
+#pragma omp parallel num_threads(g.threads)
+    {
+#pragma omp single
+      actual = omp_get_num_threads();
+    }
+    require(actual == g.threads, "Requested OpenMP worker count unavailable");
+  }
 #endif
   int count = fresh::count(line(), 10000);
   r.lines = count > 0;
@@ -1265,7 +1391,11 @@ int run(bool compact = true) {
   require(mass > 1e-20, "No compatible weighted deals");
   g.init(b);
   double setup = ms();
+  // Retain the short-run forecast, then reduce it on long solves. Use
+  // the initial coefficient each time so this is linear, not geometric.
+  const float forecast = g.predict;
   do {
+    if (damped) g.predict = forecast * (.5f + .5f * std::clamp((127 - g.t) / 64.f, 0.f, 1.f));
     g.step();
   } while (g.t < steps && (!budget || ms() < budget));
   double train = ms();

@@ -1,0 +1,24 @@
+CXX ?= c++
+CXXFLAGS ?= -O3 -march=native
+COMMON = -std=c++17 -ffp-contract=off -fopenmp -Wall -Wextra
+OUT ?= ../../build/engine23
+DEPS = $(wildcard *.hpp ../cluster23/*.hpp) ../train22/game.hpp ../equity.cpp
+BRIDGE = kernel.cpp ../train22/kernel.cpp ../belief22/kernel.cpp $(DEPS)
+TOOLS = train pack transfer arena improve
+.PHONY: all test long
+all: $(addprefix $(OUT)/,$(TOOLS)) $(OUT)/equity.so
+long: $(OUT)/train-long $(OUT)/pack-long
+$(OUT):
+	mkdir -p $@
+$(OUT)/%: %.cpp $(DEPS) | $(OUT)
+	$(CXX) $(CXXFLAGS) $(COMMON) -DCLUSTER23 $< -o $@
+$(OUT)/%-long: %.cpp $(DEPS) | $(OUT)
+	$(CXX) $(CXXFLAGS) $(COMMON) -DCLUSTER23 -DRIFFLE_LONG $< -o $@
+$(OUT)/equity.so: $(BRIDGE) | $(OUT)
+	$(CXX) $(CXXFLAGS) $(COMMON) -fPIC -shared kernel.cpp -o $@
+$(OUT)/test_prices: test_prices.cpp $(BRIDGE) | $(OUT)
+	$(CXX) $(CXXFLAGS) $(COMMON) test_prices.cpp -o $@
+test: all long $(OUT)/test_prices
+	$(OUT)/test_prices priced.bin
+	python3 test_training.py $(OUT)
+-include distributed.mk

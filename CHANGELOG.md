@@ -1,5 +1,13 @@
 # Release history
 
+## 3.0.0 · 2026-12-29
+
+- Split competition decisions by betting history. The trainer now distinguishes different pot odds at the same hand and board. Unsupported prices go to a fallback.
+- Added calibrated discard clustering, opponent inference, a population response and an optional ensemble. [Match results](UPGRADES.md#official-mit-game) cover 328,000 hands against two public opponents.
+- Added resumable parallel training, deployable policies, continuation weights and the [training inventory](downloads/manifest-3.0.0.json). The main run reached 4,294,967,296 sampled trajectories.
+- Added the experimental `@riffle/engine/table` API for 2–9 seats, [continuation estimates](research/continuation23/README.md) and [reference checks](research/reference23/README.md). Updated the Python wheel and Node package.
+- **Migration.** `trained` selects the price-aware book. Use `legacy` to replay the 3.22B policy. The default competition player stays `match`. The two trainer generations use different snapshot formats.
+
 ## 2.0.0 · 2026-12-29
 
 - [Native C++](research/solver/native20.md) uses one parallel pass per seat after the first iteration for eligible trees. The pass groups future boards across betting histories, schedules cards dynamically and batches compatible river showdowns. Ordered reduction preserves worker-count parity.

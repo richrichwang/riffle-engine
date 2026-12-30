@@ -1,10 +1,15 @@
 # Riffle for Python
 
-Install Python 3.10 or later and Node.js 24 or later. The wheel bundles the same JavaScript and WebAssembly as the release CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
+Install Python 3.10 or later and Node.js 24.2 or later. The wheel bundles the same JavaScript and WebAssembly as the heads-up CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
+
+Download the [wheel](../downloads/riffle_engine-3.0.0-py3-none-any.whl) and run these commands from the download folder in a Python environment.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v2.0.0/downloads/riffle_engine-2.0.0-py3-none-any.whl
+python -m pip install --no-index ./riffle_engine-3.0.0-py3-none-any.whl
+python -c 'import riffle_engine as r; print(r.solve_river(r.example())["exploitability"])'
 ```
+
+For [multiway research](../research/table23/README.md), use the Node package with a C++17 compiler. The [source repository](../README.md) also contains the separate competition agent, trained models, checkpoints and benchmarks.
 
 ```python
 import json
@@ -46,7 +51,7 @@ A proof refers to contiguous river hand groups in showdown order with one common
 
 ## Rebuild from source
 
-From the repository root run `npm ci`, `npm run build`, `npm run python:pack`, then `npm run test:python` in a POSIX shell. The wheel is written to `build/`. Optional optimizer tests require SciPy. Each invocation starts a subprocess, so use the JavaScript API for repeated operations on a single live tree.
+From the repository root run `npm ci`, `npm run build`, `npm run python:pack`, `npm run test:wheel` and `npm run test:python` in a POSIX shell. The wheel is written to `build/`. The wheel test installs it offline in a temporary directory. Optional optimizer tests require SciPy. Each invocation starts a subprocess, so use the JavaScript API for repeated operations on a single live tree.
 
 ## Version 1.7
 

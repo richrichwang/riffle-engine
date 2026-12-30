@@ -1,9 +1,9 @@
 {
   "name": "riffle-engine-source",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Riffle heads-up Hold’em engine and benchmarks",
+  "description": "Riffle Hold’em engine, multiway research solver and benchmarks",
   "repository": "github:richrichwang/riffle-engine",
   "scripts": {
     "build": "npm run solver:build",
@@ -26,6 +26,7 @@
     "bench:flop": "node --import tsx scripts/compare-flop.mjs 40",
     "bench:lp": "node --import tsx scripts/compare-lp.mjs",
     "test:package": "node scripts/check-package.mjs",
+    "test:wheel": "python3 scripts/check-wheel.py",
     "study:river": "node --import tsx scripts/river-study.mjs",
     "study:turn": "node --import tsx scripts/compare-turn.mjs 500 --study --validation",
     "study:report": "node scripts/river-study-report.mjs",

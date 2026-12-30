@@ -15,6 +15,7 @@
 #include <charconv>
 #define RIFFLE_FAST_FORMAT
 #endif
+#include <exception>
 #include <future>
 #include <iomanip>
 #include <sstream>
@@ -257,12 +258,14 @@ struct Job {
 int main(int argc, char** argv) try {
   std::ios::sync_with_stdio(false);
   std::cin.tie(nullptr);
+  if (argc == 2 && std::string(argv[1]) == "--wide-damped") return wide::run(true, true);
+  if (argc == 2 && std::string(argv[1]) == "--wide-float32-damped") return wide::run(false, true);
   if (argc == 2 && std::string(argv[1]) == "--wide") return wide::run();
   if (argc == 2 && std::string(argv[1]) == "--wide-float32") return wide::run(false);
   if (argc > 1) return runFresh(argc, argv);
   require(integer(version) == version, "Native protocol mismatch, rebuild native solver");
   const U32 count = integer(1024, 1);
-  const U32 threads = integer(64, 1);
+  const U32 threads = integer(256, 1);
   Config cfg{};
   cfg.every = integer(1000000, 1);
   const U32 mode = integer(6);

@@ -4,7 +4,32 @@
 #include <cstdint>
 
 namespace {
+#ifdef RIFFLE_TARGET
+#pragma omp declare target
+#endif
 int high(unsigned m) { return 31 - __builtin_clz(m); }
+#ifdef RIFFLE_TARGET
+// Device path avoids copying a dynamically initialized global lookup table.
+struct DeviceFive {
+  int operator[](unsigned m) const {
+    int v=0;
+    for(int shift=16; m && shift>=0; shift-=4) {
+      int r=high(m);
+      v|=r<<shift;
+      m^=1u<<r;
+    }
+    return v;
+  }
+};
+struct DeviceStraight {
+  int operator[](unsigned m) const {
+    unsigned run=m&(m<<1)&(m<<2)&(m<<3)&(m<<4);
+    return run ? high(run) : (m&0x100f)==0x100f ? 3 : 0;
+  }
+};
+struct DeviceRanks { DeviceFive five; DeviceStraight straight; };
+constexpr DeviceRanks table{};
+#else
 struct Lookup {
   int five[8192]{}, straight[8192]{};
   Lookup() {
@@ -24,6 +49,7 @@ struct Lookup {
   }
 };
 const Lookup table;
+#endif
 
 struct Cards {
   unsigned suits[4]{};
@@ -87,6 +113,9 @@ struct Random {
     }
   }
 };
+#ifdef RIFFLE_TARGET
+#pragma omp end declare target
+#endif
 double share(int us, int them) { return us > them ? 1 : us == them ? .5 : 0; }
 
 // Smooth preflop likelihood for increasingly strong action. No player identifiers.
@@ -109,6 +138,86 @@ int toss(const int* h, Random& rng, double low) {
     if ((h[j] >> 2) < (h[i] >> 2)) i = j;
   return i;
 }
+// The second discarder sees exactly three public cards and its own three.
+// Use shared scores so permuting the choices only permutes probabilities.
+constexpr int width = 36;
+struct Features {
+  double x[width]{};
+  Features(const int* h, const int* b, int k) {
+    const int r = h[k] >> 2, s = h[k] & 3;
+    x[r] = 1;
+    int dup = 0, suited = 0, pair = 0, same = 0;
+    unsigned ranks = 0;
+    for (int j = 0; j < 3; ++j) {
+      pair += (b[j] >> 2) == r;
+      same += (b[j] & 3) == s;
+      ranks |= 1u << (b[j] >> 2);
+      if (j != k) {
+        dup += (h[j] >> 2) == r;
+        suited += (h[j] & 3) == s;
+      }
+    }
+    // The exposed first discard can
+    // carry different information from the two random public cards.
+    x[13 + pair] = 1;
+    x[17 + same] = 1;
+    x[21 + dup] = 1;
+    x[24 + suited] = 1;
+    x[27] = ((b[2] >> 2) == r);
+    x[28] = ((b[2] & 3) == s);
+    x[29] = (__builtin_popcount(ranks) < 3) * r / 12.;
+    x[30] = (pair != 0) * r / 12.;
+    x[31] = (same >= 2) * r / 12.;
+    x[32] = (dup != 0) * r / 12.;
+    x[33] = (suited != 0) * same / 3.;
+    unsigned windows = 0;
+    for (int j = -1; j <= 8; ++j) {
+      unsigned window = j < 0 ? 0x100f : (31u << j);
+      if ((window & (1u << r)) && !pair) {
+        int shared = __builtin_popcount(ranks & window);
+        windows += shared >= 2;
+        x[35] += shared == 3;
+      }
+    }
+    x[34] = windows;
+  }
+  double score(const double* weights) const {
+    double result = 0;
+    for (int i = 0; i < width; ++i) result += weights[i] * x[i];
+    return result;
+  }
+};
+
+void probabilities(const double* scores, double* p) {
+  double high = *std::max_element(scores, scores + 3), mass = 0;
+  for (int i = 0; i < 3; ++i) mass += p[i] = std::exp(scores[i] - high);
+  for (int i = 0; i < 3; ++i) p[i] /= mass;
+}
+
+// Distilled with competition/price21/train_reply.cpp. Each score depends
+// only on the replying player's cards and the three cards they can see.
+constexpr double reply_weights[width] = {
+    3.46982979787, 2.81637563405, 2.22601945787, 1.61953457933,
+    1.19353239803, 0.723986205453, 0.18032152694, -0.492485684826,
+    -1.42253940175, -1.72362586646, -2.28036236562, -2.73250090466,
+    -3.57808537623, 5.30533102199, -1.60098564882, -3.67327765098,
+    -0.031067722193, 3.80442398595, 2.4906054823, -1.41886075608,
+    -4.87616871217, -0.61582161507, 0.61582161507, -9.54097911787e-18,
+    -0.0524174126583, 0.0524174126583, -7.65988834861e-16, 0.176539104711,
+    0.0428025813822, -0.906077517886, 3.09613132195, 1.69920681145,
+    0.0363703937732, 1.18841023297, -0.910366370341, -2.1126988721};
+
+void response(const int* h, const int* public3, double low, double* p) {
+  double scores[3];
+  for (int i = 0; i < 3; ++i) scores[i] = Features(h, public3, i).score(reply_weights);
+  probabilities(scores, p);
+  // Leave some mass on the pre-existing lowest-card and uniform model.
+  for (int i = 0; i < 3; ++i) {
+    double prior = observed(h[(i+1)%3], h[(i+2)%3], h[i], low, 0) / 3.;
+    p[i] = .7 * p[i] + .3 * prior;
+  }
+}
+
 uint64_t mask(int card) { return 1ULL << card; }
 }  // namespace
 
@@ -118,8 +227,13 @@ extern "C" int hand_rank(const int* cards, int count) {
   return h.rank();
 }
 
-extern "C" void estimate(const int* cards, int street, int seat, uint64_t seed, int samples,
-                         double low, double pre_bet, double post_bet, double* out) {
+extern "C" void reply_distribution(const int* h, const int* board, double low, double* p) {
+  response(h, board, low, p);
+}
+
+template<bool model>
+static void calculate(const int* cards, int street, int seat, uint64_t seed, int samples,
+                      double low, double pre_bet, double post_bet, double* out) {
   Random rng{seed ? seed : 1};
   int hole = street <= 3 ? 3 : 2;
   uint64_t dead = 0;
@@ -147,12 +261,33 @@ extern "C" void estimate(const int* cards, int street, int seat, uint64_t seed, 
       double w = pre(h[0], h[1], h[2], pre_bet);
       if (street == 3)
         w = observed(h[0], h[1], h[2], low, pre_bet);
-      else
+      else if (!model || street == 0)
         us.add(h[toss(h, rng, low)]);
       for (int j = 0; j < 2; j++) {
         int v = rng.draw(used);
         us.add(v);
         them.add(v);
+      }
+      if (model && street == 2) {
+        // The reply depends on which first card we expose. Reuse the same
+        // hidden triplet and runout across all nine pairs of actions.
+        int ranks[3];
+        for (int j = 0; j < 3; ++j) {
+          auto our = us;
+          our.add(h[j]);
+          ranks[j] = our.rank();
+        }
+        for (int j = 0; j < 3; ++j) {
+          auto other = them;
+          other.add(cards[j]);
+          int vs = other.rank();
+          int visible[] = {cards[3], cards[4], cards[j]};
+          double p[3];
+          response(h, visible, low, p);
+          for (int k = 0; k < 3; ++k) sum[j] += w * p[k] * share(ranks[k], vs);
+        }
+        total += w;
+        continue;
       }
       int rank = us.rank();
       // Our exposed card is still available to us. Reuse the same hidden cards
@@ -187,6 +322,14 @@ extern "C" void estimate(const int* cards, int street, int seat, uint64_t seed, 
             other.add(a);
             other.add(b);
             double w = observed(a, b, shown, low, pre_bet);
+            if (model && seat == 1) {
+              // Opponent replied second. Its exposed card sits at board[3].
+              // Reweight legal holdings by this same response likelihood.
+              int triplet[] = {a, b, shown};
+              double p[3];
+              response(triplet, cards + hole, low, p);
+              w = pre(a, b, shown, pre_bet) * 3 * p[2];
+            }
             mass += w;
             range[n++] = {a, b, post_bet ? other.rank() : 0, w};
           }
@@ -228,4 +371,14 @@ extern "C" void estimate(const int* cards, int street, int seat, uint64_t seed, 
     }
   }
   for (int i = 0; i < 3; i++) out[i] = sum[i] / total;
+}
+
+extern "C" void estimate(const int* cards, int street, int seat, uint64_t seed, int samples,
+                         double low, double pre_bet, double post_bet, double* out) {
+  calculate<false>(cards, street, seat, seed, samples, low, pre_bet, post_bet, out);
+}
+
+extern "C" void estimate_reply(const int* cards, int street, int seat, uint64_t seed, int samples,
+                               double low, double pre_bet, double post_bet, double* out) {
+  calculate<true>(cards, street, seat, seed, samples, low, pre_bet, post_bet, out);
 }

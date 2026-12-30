@@ -1,0 +1,16 @@
+{
+  "samples": 4800,
+  "labels": 270655,
+  "steps_limit": 384,
+  "epochs": 32,
+  "max_gap": 0.0007846915414001718,
+  "median_gap": 8.970559899963704e-06,
+  "mean_gap": 1.5318841922281364e-05,
+  "label_seconds": 13.758375162011362,
+  "training_seconds": 8.82635545199446,
+  "parameters": 1665,
+  "bytes": 8093,
+  "max_reload_error": 0.0,
+  "sklearn": "1.8.0",
+  "numpy": "2.3.5"
+}

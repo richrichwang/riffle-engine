@@ -1,0 +1,17 @@
+pot 48, call thresholds 1/4 and 1/3, legacy row 50683, priced rows 1287552 and 1288128, call mass / 65535 (unvisited = -1): 55808 and 39300
+pot,legacy_half,legacy_full,priced_half,priced_full (first history per pot)
+4,46075,47611,6477,7053
+8,47611,47611,9741,10317
+12,47611,49147,16461,17037
+16,49147,49147,40653,41229
+24,49147,49147,13005,13581
+32,49147,50683,303912,304488
+36,49147,50683,19725,20301
+48,50683,50683,43917,44493
+72,50683,50683,50637,51213
+96,50683,52027,306984,307560
+108,50683,52027,109389,109965
+144,52027,52027,74445,74829
+216,52027,52027,80397,80781
+6909 wager histories, 6894 populated rows on this deal, 355 river half/full pairs checked, legacy merges 7/13, priced merges 0/13
+MIT skeleton: 6909 distinct decisions, 15 unvisited rows, two off-grid histories rejected

@@ -92,8 +92,11 @@ def main():
     parser.add_argument("--ids", nargs="+", choices=list(PINS), default=list(PINS))
     parser.add_argument("--seed", type=int, default=15001)
     parser.add_argument("--pairs", type=int, default=1)
-    parser.add_argument("--modes", nargs="+", choices=["match", "chips", "guard", "lowest", "uniform"], default=["match"])
+    parser.add_argument("--modes", nargs="+", choices=["match", "chips", "guard", "lowest", "uniform",
+                                      "risk", "reply", "reply-chips", "risk-chips", "finish", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective"], default=["match"])
     parser.add_argument("--fetch", action="store_true")
+    parser.add_argument("--metrics", action="store_true",
+                        help="record Linux bot RSS and price counters after each match")
     args = parser.parse_args()
     if args.pairs < 1:
         parser.error("provide at least one pair")
@@ -105,7 +108,11 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         prepare(args.cache, args.ids, stage=root)
-        protocol.build(root)
+        protocol.build(root, args.modes)
+        if args.metrics:
+            if not Path("/proc/self/status").is_file():
+                parser.error("--metrics requires Linux /proc/self/status")
+            (root / "measure").touch()
         # Direct the existing runner's subprocess launcher to this worker.
         protocol.HERE = HERE
         sys.path.insert(0, str(root / "0"))
@@ -116,6 +123,10 @@ def main():
                 for opponent in args.ids:
                     for seat in (0, 1):
                         row = protocol.play(engine, root, opponent, mode, seed, seat, True)
+                        if args.metrics:
+                            metrics = root / "metrics.json"
+                            row["metrics"] = json.loads(metrics.read_text())
+                            metrics.unlink()
                         if opponent == "10":
                             stats = root / "cfr-counts.json"
                             row["cfr"] = json.loads(stats.read_text())

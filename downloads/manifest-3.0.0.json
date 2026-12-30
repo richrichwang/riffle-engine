@@ -1,0 +1,229 @@
+{
+  "version": "3.0.0",
+  "archives": [
+    {
+      "name": "Riffle-Checkpoints-3.0.0.zip",
+      "sha256": "83e39ba3e7889df253561f5450173c65d8ecc20fb9179dd89bd94d7990ad66e7",
+      "bytes": 58203605,
+      "files": {
+        "checkpoints/Calibrated.ckpt": {
+          "bytes": 114444328,
+          "sha256": "3af57278143b7e3212a57aa1a2c83176bbf5140394c90cc5bc856e9e7c5bd520"
+        },
+        "checkpoints/Clustered.ckpt": {
+          "bytes": 114444328,
+          "sha256": "edd81d5f4f17ae1da0dde7c9f120042cf548ceeee57ff3705a25725ffd3e1849"
+        },
+        "checkpoints/Priced.ckpt": {
+          "bytes": 86198312,
+          "sha256": "ac2d6591dd9672b2c6830604ab5dfb1b467465b9b00cbeb703bb764baf0257a1"
+        },
+        "first23.bin": {
+          "bytes": 3273920,
+          "sha256": "756c3f2829be42825cfd9f0140d78dc10e675e09c30d8c6b9427c8748256cbcf"
+        }
+      }
+    },
+    {
+      "name": "Riffle-Models-3.0.0.zip",
+      "sha256": "0f3172bb1665ccd589bca9eb6851381b29cb34610a57742a9f05069c58381537",
+      "bytes": 81633253,
+      "files": {
+        "baselines/16M.bin": {
+          "bytes": 10774880,
+          "sha256": "5da34361725f4771b5d902f4f1e624702e2beec33132793327b5271c43206b28"
+        },
+        "baselines/1B.bin": {
+          "bytes": 10774880,
+          "sha256": "ae030f3338f900c0cd74423db3648ed0d930c8ba0c426b073d7cba4f1fddddee"
+        },
+        "baselines/3B.old": {
+          "bytes": 424328,
+          "sha256": "5513757c0c8332690da9dce259ea745de342d0b0e72dac7547a7c1e3ec2fe9dd"
+        },
+        "baselines/4M.bin": {
+          "bytes": 10774880,
+          "sha256": "9e3cf5d97364ca34699eed4a7e02e528d33ffeaa6c69b748e0a9d4d14347a078"
+        },
+        "baselines/64M.bin": {
+          "bytes": 10774880,
+          "sha256": "9918b41fb18a585f9420a3e0de2f908d15b2e03c6fa46e5f10861ad4f272ad59"
+        },
+        "baselines/cluster4M.bin": {
+          "bytes": 14305632,
+          "sha256": "ddac1e617bbe4646ef468f5c248a2c03bcbae47c414b4f091571651f4722d4c0"
+        },
+        "baselines/continued.bin": {
+          "bytes": 10774880,
+          "sha256": "1d41c5ce8bc2e33f1b1d95a7be0a6d36711474dd8fe314d1a8e02f7db7b17202"
+        },
+        "baselines/fine.bin": {
+          "bytes": 84662624,
+          "sha256": "1432912524ba7d5763013c7cded9db9920a5907e1c8673a17a17708106f8b489"
+        },
+        "baselines/matched.bin": {
+          "bytes": 10774880,
+          "sha256": "425ca8786705a7f6cbc93abc16746941577ed76fb25ed312e606e1a4a9333908"
+        },
+        "baselines/p30.bin": {
+          "bytes": 10774880,
+          "sha256": "ea58d1dd770b7037480c06f97c4b2b7ca148d4dad4cc4c798d38ac42a6502fb3"
+        },
+        "baselines/p300.bin": {
+          "bytes": 10774880,
+          "sha256": "e7d8f571cf76a63adb53209db2e6bf1218a95b37cbbc7d07ca514cc9e8d87cf4"
+        },
+        "baselines/p3000.bin": {
+          "bytes": 10774880,
+          "sha256": "1d86f7d9b7c703fea33138f4d229176b3da34dab6fbd43a865ae38eac604e0e6"
+        },
+        "baselines/p30000.bin": {
+          "bytes": 10774880,
+          "sha256": "47bbc15d3f680490a28cc64b216f19580cca999e471026c2f7ef7a16cebce0bc"
+        },
+        "baselines/prior.bin": {
+          "bytes": 10774880,
+          "sha256": "26ed9ebc92128fe042fe09c28916e356dcca889a512f925a2fe70a8d06c12bbe"
+        },
+        "baselines/r30000.bin": {
+          "bytes": 10774880,
+          "sha256": "ee3d3c31f71a97bbe8b54466be766c4e1cb3a3c35ec0e0218edfd4802123c4bc"
+        },
+        "baselines/r300000.bin": {
+          "bytes": 10774880,
+          "sha256": "16b9404874401b70ca9db71b809b397bad141763a52b40141fc50bdc48949e5e"
+        },
+        "baselines/ranked4M.bin": {
+          "bytes": 14305632,
+          "sha256": "faeab563469896ac96257c8238ebedc4b8db7e7c0d4d44c2c740bd805d3fb5d8"
+        },
+        "baselines/reply.bin": {
+          "bytes": 10774880,
+          "sha256": "a60310ba0d69bec02de9b482a0adc8acc5635517068ba125972164a27a876c7d"
+        },
+        "baselines/selection.bin": {
+          "bytes": 10774880,
+          "sha256": "d6e0f15ad1f681b0e01cf04bc00579c199d5104ce8681b804b60a81c64ad7c2f"
+        },
+        "baselines/solo.bin": {
+          "bytes": 10774880,
+          "sha256": "12dfa06fa07b0a5c250ed89999bec44113ce73ba751ffd29d9dd017027085879"
+        },
+        "baselines/train22/Lossless.rfl": {
+          "bytes": 489768,
+          "sha256": "caae9b75a97813eaaea25d15caf2173cf0f5c1a99373c2bead6eea13e5819842"
+        },
+        "baselines/train22/Precision.rfl": {
+          "bytes": 137754,
+          "sha256": "0cb37504cdbbfab2ac13b8e503a226ad34daeb01e5796e8eef8ae2d111e4a894"
+        },
+        "baselines/train22/budget-1.rfl": {
+          "bytes": 79670,
+          "sha256": "6b92ee1e205c68ce2f6a4ab7e1fca697bb155c03c84e9ab1e6bf2bd764591a6e"
+        },
+        "competition/engine23/calibrated.bin": {
+          "bytes": 14305632,
+          "sha256": "07ad079a45c886cf3c52cc347cf8e29ee0bf378025151cbf552e8163ba64bb9b"
+        },
+        "competition/engine23/clustered.bin": {
+          "bytes": 14305632,
+          "sha256": "347c9c3356284021c4f3f1130f8fdf296ad3fcf21ec36b78531aca85a5f9b71a"
+        },
+        "competition/engine23/field.bin": {
+          "bytes": 10774880,
+          "sha256": "3376f4d691abcdb3e5fe0c30f33dd1a29c0bd5d3fefc1579889c5a2ed7db21af"
+        },
+        "competition/engine23/priced.bin": {
+          "bytes": 10774880,
+          "sha256": "0b1569304a322356e4991959b3deff35a527a1b991ec8d6b2abc433ae4b64872"
+        },
+        "competition/train22/trained.rfl": {
+          "bytes": 96341,
+          "sha256": "9c5ecd44aea744838591a1f912df414564b3d23a613005b60a33c320502b8e41"
+        },
+        "research/continuation23/weights.npz": {
+          "bytes": 20218,
+          "sha256": "805c42fe8bfb6afab2cc8d7a124565c2536613c17ef23ea764ca9329dfdf258e"
+        },
+        "research/value22/weights.npz": {
+          "bytes": 8093,
+          "sha256": "6864dd374583ff4b3d80e532aaf6d981b6ba445bb594f5be5078de2b92b5653e"
+        }
+      }
+    },
+    {
+      "name": "Riffle-Training-History-3.0.0.zip",
+      "sha256": "0ffba58c9aa36b202e73cdd52b9ef95d9fb926de1e3bb6c45e7b4448dbaa8845",
+      "bytes": 150350060,
+      "files": {
+        "checkpoints/history/calibrated-4M.ckpt": {
+          "bytes": 114444328,
+          "sha256": "2cd53b25ff3a010d7f3ed6b0863155c68965fd2fbecc8da1e7d61c02072af1ea"
+        },
+        "checkpoints/history/clustered-4M.ckpt": {
+          "bytes": 114444328,
+          "sha256": "ac68f4c910b81baba95cbb3deabcea293de82a4506777aa796465ca5c86e44eb"
+        },
+        "checkpoints/history/fast-16M.ckpt": {
+          "bytes": 86198312,
+          "sha256": "6af636b62dacc5d08439b90db2f17e007dcd15c029258eba424bf46efc86403e"
+        },
+        "checkpoints/history/fast-1B.ckpt": {
+          "bytes": 86198312,
+          "sha256": "3e12e9e261af4b1dac5084602ac2b388135ee29b852f940c3a25793c99c8746e"
+        },
+        "checkpoints/history/fast-4M.ckpt": {
+          "bytes": 86198312,
+          "sha256": "b9f0605a31249483f511cf0bdf5d77ca076f6b7ba3d8623d6a99dbc5a8c7baef"
+        },
+        "checkpoints/history/fast-64M.ckpt": {
+          "bytes": 86198312,
+          "sha256": "756cbc129779a0139598de7a85ca0b07e542c57e0da4e6cc425ea85f9040bb39"
+        },
+        "checkpoints/history/long-example.ckpt": {
+          "bytes": 172396520,
+          "sha256": "4d84f9263a043d35eca0a97bfbaffa0e6f6a6de18098da45b0d8200f5784a1e7"
+        },
+        "checkpoints/history/matched.ckpt": {
+          "bytes": 86198312,
+          "sha256": "1c99d5ad27b16f160e45cee6204191d48a45fe72a9e3fc449827415cf07e5f92"
+        },
+        "checkpoints/history/selection.ckpt": {
+          "bytes": 86198312,
+          "sha256": "1a0a0883c02b7ea7c01db31005989fa91237204050f493833adf2f6e7adfbcf2"
+        },
+        "checkpoints/history/solo-16M.ckpt": {
+          "bytes": 86198312,
+          "sha256": "6c8cbd2908b2723fd5d4be770fb18f39e9d411f43039098325be4c36cef741e9"
+        },
+        "checkpoints/train22/Riffle-3B.ckpt": {
+          "bytes": 5091928,
+          "sha256": "77284c5cd61a8dffeb0b8f3741dd8b4fc93e81d8282bf1033ad442eb56cdad61"
+        },
+        "checkpoints/train22/step-1048576.ckpt": {
+          "bytes": 5091928,
+          "sha256": "ec40924a3c1413859b83cc55e0ec828f6951bf6faf811579bfaffa55dbda1f73"
+        },
+        "checkpoints/train22/step-1073741824.ckpt": {
+          "bytes": 5091928,
+          "sha256": "b7ad4910bb06cabcb471c7fd313f57f0475af6301142becd27e319e353851f43"
+        },
+        "checkpoints/train22/step-67108864.ckpt": {
+          "bytes": 5091928,
+          "sha256": "afa9bf8dab2602fef90051c688a47d516d0f096bae156aa4ae587dfb076f59f1"
+        }
+      }
+    },
+    {
+      "name": "Riffle-Wide-3.0.0.zip",
+      "sha256": "5abda90e8cc3bc5e18a6b3d1c3246abe598e089bd4adbafa0936afdcae809ba4",
+      "bytes": 62193552,
+      "files": {
+        "checkpoints/Wide.ckpt": {
+          "bytes": 677300264,
+          "sha256": "cef6697a9ff3bbba54e4ba71a931a9141079d25c3488d4985b3d378a9243abca"
+        }
+      }
+    }
+  ]
+}

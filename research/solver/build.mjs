@@ -3,10 +3,27 @@ import { fileURLToPath } from 'node:url';
 import { copyFile, writeFile, readFile, mkdir } from 'node:fs/promises';
 
 const root = new URL('../../build/river/', import.meta.url);
+const source = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
 const folder = 'research/solver/';
 const entry = './' + folder + 'index';
+const table = 'research/table23/';
+const tableSources = [
+  table + 'solve.cpp',
+  table + 'game.hpp',
+  table + 'solver.hpp',
+  'research/preflop22/game.hpp',
+  'competition/equity.cpp',
+];
 const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track', 'exploit'];
 const notes = [
+  'native-checked22.ndjson',
+  'native-scale22.ndjson',
+  'accuracy21.md',
+  'accuracy21.ndjson',
+  'parallel21-games.json',
+  'parallel21-audit.ndjson',
+  'parallel21.md',
+  'parallel21.ndjson',
   'blind20-audit.ndjson',
   'blind20-games.json',
   'blind20.md',
@@ -225,16 +242,16 @@ const notes = [
     f.includes('17') ||
     f.includes('18') ||
     f.includes('19') ||
-    /[a-z]20[.-]/.test(f),
+    /[a-z]2[012][.-]/.test(f),
 );
 const manifest = {
   name: '@riffle/engine',
-  version: '2.0.0',
-  license: 'SEE LICENSE IN LICENSE',
-  repository: 'github:richrichwang/riffle-engine',
+  version: source.version,
+  license: source.license,
+  repository: source.repository,
   private: true,
   description:
-    'Heads-up Hold’em analysis with jam/fold, multi-street solving and replay-tested strategy compression',
+    'Hold’em analysis with heads-up solving, replay-tested strategy compression and experimental 2–9 seat play',
   type: 'module',
   exports: {
     './deadline': {
@@ -246,6 +263,7 @@ const manifest = {
       import: './' + folder + 'external16.js',
     },
     './native': { types: './' + folder + 'native.d.ts', import: './' + folder + 'native.js' },
+    './table': { types: './' + table + 'index.d.ts', import: './' + table + 'index.js' },
     '.': { types: entry + '.d.ts', import: entry + '.js' },
     ...Object.fromEntries(
       extras.map((m) => ['./' + m + '-example.json', './' + folder + m + '-example.json']),
@@ -258,6 +276,9 @@ const manifest = {
   },
   files: [
     ...notes,
+    ...tableSources,
+    table + 'index.js',
+    table + 'index.d.ts',
     'shared/analyzer.*',
     'benchmark.md',
     folder + '*.js',
@@ -279,7 +300,7 @@ const manifest = {
     folder + 'report.html',
   ],
   bin: { 'riffle-engine': './' + folder + 'cli.js', 'riffle-river': './' + folder + 'cli.js' },
-  engines: { node: '>=24' },
+  engines: source.engines,
 };
 for (const file of [
   ...notes,
@@ -329,6 +350,11 @@ for (const file of [
     });
     await writeFile(to, linked);
   } else await copyFile(from, to);
+}
+for (const file of tableSources) {
+  const to = new URL(file, root);
+  await mkdir(new URL('.', to), { recursive: true });
+  await copyFile(new URL('../../' + file, import.meta.url), to);
 }
 await mkdir(new URL(folder + 'wasm/', root), { recursive: true });
 for (const f of [

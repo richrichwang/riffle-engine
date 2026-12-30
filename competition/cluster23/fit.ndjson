@@ -1,0 +1,5 @@
+{"cards":2,"train":32768,"holdout":4096,"active":256,"testBefore":0.04996347,"testAfter":0.04185142,"trainAfter":0.04101172}
+{"cards":3,"train":32768,"holdout":4096,"active":256,"testBefore":0.05164899,"testAfter":0.04272611,"trainAfter":0.04209298}
+{"cards":4,"train":32768,"holdout":4096,"active":128,"testBefore":0.03631578,"testAfter":0.03080897,"trainAfter":0.03051292}
+{"cards":5,"train":32768,"holdout":4096,"active":128,"testBefore":0.03060815,"testAfter":0.02450897,"trainAfter":0.02430154}
+{"cards":6,"train":32768,"holdout":4096,"active":128,"testBefore":0.07900338,"testAfter":0.06401397,"trainAfter":0.06344076}

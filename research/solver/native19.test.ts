@@ -313,6 +313,67 @@ test(
       },
     );
 
+    await t.test(
+      'parallel first updates preserve weighted opening priors, reversed runouts and all-ins',
+      () => {
+        if (process.platform !== 'linux' || (process.env.CXX || '').includes('clang')) return;
+        const game = {
+          ...flop,
+          ...jam,
+          stack: 160,
+          board: 'Js 7s 3s',
+          oop: 'AA,KQs,77,65s',
+          ip: 'JJ,AQs,99,87s',
+          turn: jam,
+          river: raise,
+          inspect: [
+            [],
+            ['check', 'check', '2c', 'check', 'check', '9h'],
+            ['check', 'check', '9h', 'check', 'check', '2c'],
+          ],
+        };
+        for (const openingPrior of ['balanced', 'uniform'] as const) {
+          for (const storage of ['compact', 'float32'] as const) {
+            const input = { ...game, openingPrior, storage };
+            const a = run(input);
+            const b = solveWideNative(input, { binary, threads: 4 });
+            assert.ok(a.sharedRunouts > 0);
+            for (const k of [
+              'ev',
+              'floorEV',
+              'policies',
+              'decisions',
+              'strategyBytes',
+              'sharedRunouts',
+            ] as const)
+              assert.deepEqual(a[k], b[k]);
+          }
+        }
+      },
+    );
+
+    await t.test(
+      'damped forecast is optional, begins on update 65 and works in either layout',
+      () => {
+        for (const storage of ['compact', 'float32'] as const) {
+          const input = { ...turn, ...raise, storage, iterations: 64, prediction: 0.25 };
+          const first = run(input);
+          const damped = run({ ...input, predictionSchedule: 'damped' });
+          assert.deepEqual(damped.policies, first.policies);
+          assert.deepEqual(damped.floorEV, first.floorEV);
+          const fixed = run({ ...input, iterations: 150, predictionSchedule: 'fixed' });
+          const late = run({ ...input, iterations: 150, predictionSchedule: 'damped' });
+          assert.notDeepEqual(late.policies, fixed.policies);
+          close(late.ev[0] + late.ev[1], input.pot);
+          close((input.pot - late.floorEV[0] - late.floorEV[1]) / 2, late.exploitability);
+        }
+        assert.throws(
+          () => run({ ...turn, predictionSchedule: 'bad' as 'fixed' }),
+          /Invalid prediction schedule/,
+        );
+      },
+    );
+
     await t.test('invalid deals, controls and impossible inspection paths fail closed', () => {
       for (const bad of [
         { board: 'Js Js 3h 2d' },
@@ -334,7 +395,8 @@ test(
         () => run({ ...turn, storage: 'unknown' as 'compact' }),
         /Invalid storage mode/,
       );
-      assert.throws(() => solveWideNative(turn, { binary, threads: 0 }));
+      for (const threads of [0, 1.5, 257, NaN])
+        assert.throws(() => solveWideNative(turn, { binary, threads }), /threads/);
     });
   },
 );

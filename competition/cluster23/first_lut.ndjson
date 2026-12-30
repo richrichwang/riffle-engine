@@ -1,0 +1,13 @@
+{"generated":1286792,"bytes":3273920,"workers":2,"seconds":32.467593,"sha256":"756c3f2829be42825cfd9f0140d78dc10e675e09c30d8c6b9427c8748256cbcf"}
+{"firstCallIncludingValidationMs":8.796228,"bytes":3273920,"stage":"pilot with full payload scan on first call"}
+{"mode":1,"timedQueriesPerPass":8192,"medianPasses":5,"tableNs":52.23,"directNs":22196.405,"ratio":424.974,"sameChecksum":true,"stage":"pilot with full payload scan on first call"}
+{"mode":2,"timedQueriesPerPass":8192,"medianPasses":5,"tableNs":52.042,"directNs":27017.011,"ratio":519.142,"sameChecksum":true,"stage":"pilot with full payload scan on first call"}
+{"freshProcesses":21,"firstCallMs":[0.013601,0.010256,0.010706,0.03343,0.014071,0.014021,0.023726,0.01311,0.011778,0.011438,0.011007,0.018307,0.01312,0.012709,0.011878,0.011908,0.012448,0.010035,0.009474,0.014482,0.012079],"medianFirstCallMs":0.012448}
+{"firstCallMs":0.01318,"bytes":3273920}
+{"mode":1,"timedQueriesPerPass":8192,"medianPasses":5,"tableNs":60.745,"directNs":45841.783,"ratio":754.659,"sameChecksum":true}
+{"mode":2,"timedQueriesPerPass":8192,"medianPasses":5,"tableNs":55.153,"directNs":45311.46,"ratio":821.558,"sameChecksum":true}
+{"physicalStates":25989600,"canonicalStates":1286792,"shuffled":6144,"missing":0,"corruptionsRejected":7,"binaryRoundTrip":true}
+{"referenceChecks":2573584,"clusterAndOrderMismatches":0,"workers":2,"seconds":59.106078,"peakKiB":36060}
+{"mode":1,"hands":16384,"seed":812994,"threads":1,"sha256":"58c855a95c9b591cbdb8bde71f12267754940168eb037927aef1e92fce36ec1a","seconds":{"train-direct":[1.589573,1.849313,1.544849,1.982457],"train-lut":[0.502706,0.54915,1.419502,1.225111]},"sameCheckpoint":true,"medianRatio":1.938207512874374}
+{"mode":2,"hands":16384,"seed":812994,"threads":1,"sha256":"b4da6e3d48993fc74deca10226530b2c1351045ae5632839bdcca06404eba554","seconds":{"train-direct":[1.729252,1.823264,1.713253,1.617243],"train-lut":[1.268688,1.241334,1.697016,1.065572]},"sameCheckpoint":true,"medianRatio":1.3715039151051263}
+{"generated":1286792,"bytes":3273920,"workers":2,"seconds":29.391876,"flags":"-O3 -ffp-contract=off","sameBinary":true,"sameHeader":true}

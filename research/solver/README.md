@@ -11,6 +11,12 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
+## New in 3.0
+
+- [Multiway Hold’em](../table23/README.md) is available as `@riffle/engine/table`. Build its single-worker executable once with a C++17 compiler. Train 2–9 seats from any street, with optional cash rake or preflop tournament payouts and bounties. Check coverage on held-out deals before using a policy. Sparse multiway results have no heads-up exploitability guarantee.
+- [Parallel setup](parallel21.md) and an [optional damped forecast](accuracy21.md) extend the native heads-up solver. The native batch and wide APIs accept up to 256 workers. [Scaling data](native-scale22.ndjson) cover the tested thread counts.
+- The [source ZIP](../../README.md) includes the competition agent, serving policies and benchmarks. Download the [optional training checkpoints](https://github.com/richrichwang/riffle-engine/releases/tag/v3.0.0) separately. The standalone Node package runs locally without model downloads.
+
 ## New in 2.0
 
 - [Native C++ changes and migration](native20.md) cover the compact default, the full-precision option, the new wide-turn discount and how to configure dedicated workers.
@@ -103,10 +109,11 @@ For a separate offline comparison set `portfolio: true` on a river solve and sup
 
 ## Try it
 
-Use Node.js 24 or newer. The local package contains the ESM entry point, TypeScript declarations, a CLI and the offline viewer. It has no runtime dependencies. To install a downloaded tarball in a new project, run these commands from the folder containing it.
+Use Node.js 24.2 or newer. The local package contains the ESM entry point, TypeScript declarations, a CLI and the offline viewer. It has no runtime package dependencies. To install a downloaded tarball in a new project, run these commands from the folder containing it.
 
 ```sh
-npm install ./riffle-engine-1.7.0.tgz
+npm install --offline ./riffle-engine-3.0.0.tgz
+npx --offline riffle-engine --solve --json > solution.json
 npx riffle-engine --arena --html arena.html
 npx riffle-engine --menu --json > sizes-report.json
 npx riffle-engine --sizing --json > bet-report.json
@@ -140,7 +147,8 @@ npm run solver:opponent
 npm run solver:flop
 npm run solver:turn -- --html turn.html
 npm run solver:lab -- --html queens.html
-npm run solver:pack             # creates build/riffle-engine-1.7.0.tgz
+npm run solver:pack             # creates build/riffle-engine-3.0.0.tgz
+npm run test:package            # installs and exercises the package offline
 npm run solver:test
 npm run solver -- 500           # original text report, fixed iteration budget
 ```

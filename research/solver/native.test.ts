@@ -44,7 +44,7 @@ test('Native validates options, ranges and jobs before executing a binary', () =
   const spot = fixture();
   const binary = 'unused';
   assert.deepEqual(solveRiverBatchNative([], 1, { binary }), []);
-  for (const threads of [-1, 0, 1.5, 65, NaN])
+  for (const threads of [-1, 0, 1.5, 257, NaN])
     assert.throws(() => solveRiverBatchNative([spot], 1, { binary, threads }), /threads/);
   assert.throws(() => solveRiverBatchNative([spot], 0, { binary }), /Iterations/);
   assert.throws(() => solveRiverBatchNative([spot], 1, { binary, checkEvery: 0 }), /checkEvery/);

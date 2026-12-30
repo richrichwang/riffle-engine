@@ -8,5 +8,5 @@
     "declaration": true,
     "noEmit": false
   },
-  "include": ["index.ts", "cli.ts", "native.ts", "clock16-worker.ts", "external16.ts"]
+  "include": ["index.ts", "cli.ts", "native.ts", "clock16-worker.ts", "external16.ts", "../table23/index.ts"]
 }
