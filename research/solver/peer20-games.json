@@ -1,0 +1,24 @@
+[
+  {
+    "id": "flop",
+    "board": "Qh 9h 3h",
+    "oop": "JJ,TT,99,88,77,66,55,44,33,AQs,AJs,ATs,A9s,A5s,A4s,KQs,KJs,KTs,QJs,QTs,JTs,T9s,98s,87s,76s,AQo:0.5",
+    "ip": "AA,KK,QQ,JJ,TT,99,88,77,AKs,AQs,AJs,ATs,A9s,A5s,KQs,KJs,KTs,QJs,QTs,JTs,T9s,98s,AKo,AQo,AJo:0.5,KQo",
+    "pot": 128,
+    "stack": 192,
+    "menus": [[[0.5],[1]],[[0.5],[1]],[[0.5,1],[1]]],
+    "steps": 12,
+    "budget": 3000
+  },
+  {
+    "id": "turn",
+    "board": "9s 8c 4s Tc",
+    "oop": "22+,A2s+,K6s+,Q7s+,J7s+,T7s+,97s+,86s+,75s+,64s+,54s,A9o+,KTo+,QTo+,JTo:0.5",
+    "ip": "55+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,87s,76s,65s,ATo+,KTo+,QTo+,JTo:0.5",
+    "pot": 128,
+    "stack": 384,
+    "menus": [[],[[0.25,0.5,1],[0.5,1]],[[0.5,1],[0.5,1]]],
+    "steps": 32,
+    "budget": 2000
+  }
+]

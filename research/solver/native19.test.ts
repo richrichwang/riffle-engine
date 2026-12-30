@@ -224,6 +224,95 @@ test(
         assert.throws(() => run({ ...input, lines }));
     });
 
+    await t.test(
+      'compact sums reconstruct river actions for both players and ordered deals',
+      () => {
+        const line = (a: string, b: string) => ['check', 'check', a, 'check', 'check', b];
+        const game = {
+          ...flop,
+          iterations: 3,
+          isomorphism: false,
+          stack: 300,
+          river: raise,
+          inspect: [
+            [],
+            line('9h', '2s'),
+            line('2s', '9h'),
+            [...line('9h', '2s'), 'bet 25', 'raise to 100'],
+            ['bet 50', 'call', '2s', 'bet 100', 'call', '9h'],
+          ],
+        };
+        const compact = run(game);
+        const full = run({ ...game, storage: 'float32' });
+        assert.equal(compact.storage, 'compact');
+        assert.equal(full.storage, 'float32');
+        assert.equal(compact.sharedRunouts, 1176);
+        assert.ok(compact.strategyBytes < full.strategyBytes);
+        assert.ok(compact.trackedBytes < full.trackedBytes);
+        assert.ok(compact.trackedBytes >= compact.strategyBytes);
+        for (const p of [0, 1]) {
+          // This is a format test. Use a common encoded forecast so
+          // the comparison isolates the reconstructed action. The merged
+          // policy can diverge from float32 as early as iteration three.
+          const explicit = [45.6896653657, 54.3103346343, -31.987924609, -23.7436599997];
+          close(compact.ev[p], explicit[p], 0.001);
+          close(compact.floorEV[p], explicit[p + 2], 0.001);
+          close(compact.floorEV[p], full.floorEV[p], 0.02);
+        }
+        for (const [i, policy] of compact.policies.entries()) {
+          assert.deepEqual(policy.actions, full.policies[i].actions);
+          for (const [j, [combo, ...mix]] of policy.rows.entries()) {
+            assert.equal(combo, full.policies[i].rows[j][0]);
+            assert.ok(mix.every((x) => Number.isFinite(x) && x >= 0 && x <= 1));
+            close(
+              mix.reduce((a, b) => a + b, 0),
+              1,
+              1e-6,
+            );
+          }
+        }
+      },
+    );
+
+    await t.test(
+      'workers preserve full-traversal results across repeated turns and river batches',
+      () => {
+        if (process.platform !== 'linux' || (process.env.CXX || '').includes('clang')) return;
+        const menu = { ...raise, raiseSizes: [0.5, 1, 1.25, 2, 5] };
+        const game = { ...turn, ...menu, iterations: 9, inspect: [[], ['check', 'check', 'As']] };
+        assert.equal(run(game).exploitability, run({ ...game, retentionRamp: 12 }).exploitability);
+        for (const input of [game, { ...flop, iterations: 4 }]) {
+          const one = run(input);
+          const four = solveWideNative(input, { binary, threads: 4 });
+          assert.equal(four.threads, 4);
+          assert.deepEqual(four.policies, one.policies);
+          assert.deepEqual(four.ev, one.ev);
+          assert.deepEqual(four.floorEV, one.floorEV);
+          assert.equal(four.strategyBytes, one.strategyBytes);
+        }
+      },
+    );
+
+    await t.test(
+      'overlapping combos keep their blocker corrections when one range is permuted',
+      () => {
+        const spot = {
+          ...turn,
+          ...raise,
+          iterations: 1,
+          oop: 'AA,QQ,77,KJs,AKo',
+          ip: '99,AA,AKo,QQ,76s',
+        };
+        const a = run(spot);
+        const b = run({ ...spot, ip: 'QQ,AKo,AA,99,76s' });
+        assert.deepEqual(a.hands, b.hands);
+        for (const p of [0, 1]) {
+          close(a.ev[p], b.ev[p]);
+          close(a.floorEV[p], b.floorEV[p]);
+        }
+      },
+    );
+
     await t.test('invalid deals, controls and impossible inspection paths fail closed', () => {
       for (const bad of [
         { board: 'Js Js 3h 2d' },
@@ -241,6 +330,10 @@ test(
         { prediction: NaN },
       ])
         assert.throws(() => run({ ...turn, ...bad }));
+      assert.throws(
+        () => run({ ...turn, storage: 'unknown' as 'compact' }),
+        /Invalid storage mode/,
+      );
       assert.throws(() => solveWideNative(turn, { binary, threads: 0 }));
     });
   },

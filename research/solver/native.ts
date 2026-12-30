@@ -337,6 +337,8 @@ export type NativeMenu = {
   maxRaises: number;
 };
 export type NativeWideSpot = {
+  /** Use compact river state (default) or retain every action in float32. */
+  storage?: 'compact' | 'float32';
   board: string;
   oop: string;
   ip: string;
@@ -357,6 +359,10 @@ export type NativeWideSpot = {
   | (NativeMenu & { turn?: NativeMenu; river: NativeMenu })
 );
 export type NativeWideResult = {
+  storage: 'compact' | 'float32';
+  sharedRunouts: number;
+  strategyBytes: number;
+  trackedBytes: number;
   iterations: number;
   ev: [number, number];
   floorEV: [number, number];
@@ -411,7 +417,7 @@ export function solveWideNative(
       c.prediction ?? (linesTurn ? 0.25 : custom ? 0.35 : flop ? 0.2 : wideRaises ? 0.1 : 0),
       c.positivePower ?? (linesTurn ? 1.2 : custom ? 1.25 : flop || wideRaises ? 1.5 : 1.4),
       c.averagePower ?? (linesTurn ? 4 : 5),
-      c.retentionRamp ?? (linesTurn ? 6 : flop ? 16 : 32),
+      c.retentionRamp ?? (linesTurn ? 6 : flop ? 16 : wideRaises ? 12 : 32),
     ].map(numeric),
   ];
   if (custom) {
@@ -439,7 +445,9 @@ export function solveWideNative(
   }
   if (request.some((x) => typeof x !== 'string' || /[\r\n\0]/.test(x)))
     throw new RangeError('Invalid native wide input');
-  const text = execFileSync(options.binary, ['--wide'], {
+  const storage = c.storage ?? 'compact';
+  if (storage !== 'float32' && storage !== 'compact') throw new RangeError('Invalid storage mode');
+  const text = execFileSync(options.binary, [storage === 'float32' ? '--wide-float32' : '--wide'], {
     // Short parallel regions can waste a full timeslice spinning at the
     // barrier on a shared CPU. Respect an explicit libgomp policy.
     env:
@@ -452,7 +460,11 @@ export function solveWideNative(
     stdio: 'pipe',
   });
   const result = JSON.parse(text) as NativeWideResult;
-  if (!Number.isFinite(result.exploitability) || result.policies.length !== queries.length)
+  if (
+    !Number.isFinite(result.exploitability) ||
+    result.storage !== storage ||
+    result.policies.length !== queries.length
+  )
     throw new Error('Invalid native response');
   return result;
 }

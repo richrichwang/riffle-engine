@@ -7,6 +7,39 @@ const folder = 'research/solver/';
 const entry = './' + folder + 'index';
 const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track', 'exploit'];
 const notes = [
+  'blind20-audit.ndjson',
+  'blind20-games.json',
+  'blind20.md',
+  'blind20.ndjson',
+  'cores20.ndjson',
+  'cross20.ndjson',
+  'dedicated20-audit.ndjson',
+  'dedicated20-games.json',
+  'dedicated20.md',
+  'dedicated20.ndjson',
+  'diagnosis20.md',
+  'eight20.ndjson',
+  'freeze20.sha256',
+  'kfg20.md',
+  'kfg20.ndjson',
+  'menu20-ablation.ndjson',
+  'menu20-compact.ndjson',
+  'menu20-games.json',
+  'menu20-pilot.ndjson',
+  'menu20.md',
+  'menu20.ndjson',
+  'native20.md',
+  'peer20-games.json',
+  'peer20-replay.ndjson',
+  'peer20.md',
+  'peer20.ndjson',
+  'rematch20.ndjson',
+  'reset20.ndjson',
+  'scaling20.md',
+  'scaling20.ndjson',
+  'spin20.md',
+  'spin20.ndjson',
+  'sums20.ndjson',
   'native19.md',
   'match19.ndjson',
   'native19.ndjson',
@@ -191,11 +224,12 @@ const notes = [
     f.includes('16') ||
     f.includes('17') ||
     f.includes('18') ||
-    f.includes('19'),
+    f.includes('19') ||
+    /[a-z]20[.-]/.test(f),
 );
 const manifest = {
   name: '@riffle/engine',
-  version: '1.9.0',
+  version: '2.0.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,

@@ -258,6 +258,7 @@ int main(int argc, char** argv) try {
   std::ios::sync_with_stdio(false);
   std::cin.tie(nullptr);
   if (argc == 2 && std::string(argv[1]) == "--wide") return wide::run();
+  if (argc == 2 && std::string(argv[1]) == "--wide-float32") return wide::run(false);
   if (argc > 1) return runFresh(argc, argv);
   require(integer(version) == version, "Native protocol mismatch, rebuild native solver");
   const U32 count = integer(1024, 1);

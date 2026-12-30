@@ -12,7 +12,7 @@ struct Menu {
 struct Play {
   int actor = -1;  // -1 deal, -2 showdown, -3/-4 fold
   float amount = 0;
-  size_t offset = 0;
+  size_t offset = 0, policy = 0;
   vector<Play> children;
   vector<string> labels;
   bool forced = false;
@@ -22,10 +22,12 @@ struct Rules {
   unsigned initial = 0;
   int pot, stack;
   Menu menus[3];
-  bool lines = false;
+  bool lines = false, compact = true;
+  size_t policyCols[2]{};
   std::map<Path, Path> wagers;
   std::map<Path, bool> ends;
   bool needs[3]{};
+  size_t transitions = 0, rivers = 0;
   size_t nodes = 0, decisions[3]{}, cols[3][2]{}, scratch = 0;
   // paid and owed are cumulative commitments. Policy labels are street-local.
   void build(Play& n, unsigned street, int base, int p, int paid, int owed, unsigned depth,
@@ -59,7 +61,14 @@ struct Rules {
     n.children.resize(a);
     n.offset = cols[street][p];
     ++decisions[street];
-    if (a > 1) cols[street][p] += a;
+    if (a > 1) {
+      if (street == 2 && compact) {
+        n.policy = policyCols[p];
+        policyCols[p] += a - 1;
+        cols[street][p] += 2 * a - 1;
+      } else
+        cols[street][p] += 3 * a;
+    }
     if (facing) {
       n.labels = {"fold", "call"};
       n.children[0].actor = -3 - p;
@@ -79,6 +88,8 @@ struct Rules {
       next.children.resize(1);
       build(next.children[0], street + 1, owed, 0, owed, owed, 0, path, used + 3);
       next.forced = next.children[0].forced;
+      if (street == initial && !next.forced) ++transitions;
+      if (street == 1 && !next.forced) ++rivers;
       next.amount = pot / 2.f + owed;
     }
     if (street < 2 && (next.actor == -2 || (next.actor == -1 && next.forced))) needs[street] = true;
@@ -104,7 +115,8 @@ struct Rules {
   }
 };
 struct Row {
-  U16 a, b, twin, lo, hi;
+  unsigned char a, b;
+  U16 twin, lo, hi;
 };
 struct Deal;
 struct Copy {
@@ -114,12 +126,15 @@ struct Copy {
 struct Deal {
   unsigned street;
   int n[2], w[2];
-  vector<Row> rows[2];
+  vector<Row> records[2];
+  const Row* rows[2]{};
   vector<Copy> copies;
   vector<std::unique_ptr<Deal>> next;
   vector<float> state[2];
-  vector<float> values;
+  bool packed = false;
+  vector<U16> mix[2];
   vector<short> equity;
+  vector<signed char> riverCounts;
 };
 struct RangeMap {
   int loc[52 * 52];
@@ -136,7 +151,8 @@ struct Solver {
   vector<float> weights[2];
   int width = 0, threads = 1;
   bool symmetry = true, balanced = false;
-  size_t bytes = 0, boards[3]{};
+  size_t bytes = 0, boards[3]{}, sharedRanks = 0, strategyBytes = 0;
+  Deal* ranked[52][52]{};
   float predict, pos, neg, avg;
   double alpha = 1.4, gamma = 5, ramp = 16;
   int t = 0;
@@ -166,27 +182,47 @@ struct Solver {
   }
   void build(Deal& d, unsigned st, const fresh::Board& board, const Hands& hs, int fixed) {
     d.street = st;
+    // Order matters for betting histories but not for hand strength.
+    // Only reuse rows for literally identical final five-card sets.
+    Deal* canonical = nullptr;
+    if (st == 2 && rules.initial == 0) {
+      int last = d.copies[0].card;
+      canonical = ranked[last][fixed];
+      ranked[fixed][last] = &d;
+      if (canonical) ++sharedRanks;
+    }
+    d.packed = st == 2 && rules.compact;
     ++boards[st];
     RangeMap map[2];
     for (int p = 0; p < 2; ++p) {
       d.n[p] = hs[p].size();
       d.w[p] = (d.n[p] + 7) & ~7;
       const size_t cells = d.w[p] * rules.cols[st][p];
-      account(cells * 12 + hs[p].size() * sizeof(Row));
-      d.state[p].resize(3 * cells);
+      size_t codes = d.packed ? d.w[p] * rules.policyCols[p] : 0;
+      strategyBytes += cells * 4 + codes * 2;
+      account(cells * 4 + codes * 2 + (canonical ? 0 : hs[p].size() * sizeof(Row)));
+      d.state[p].resize(cells);
+      d.mix[p].resize(codes);
+      if (canonical) {
+        d.rows[p] = canonical->rows[p];
+        continue;
+      }
       int j = 0;
       for (auto& h : hs[p]) map[p](h.a, h.b) = j++;
     }
     for (int p = 0; p < 2; ++p) {
-      d.rows[p].reserve(d.n[p]);
+      if (canonical) continue;
+      d.records[p].reserve(d.n[p]);
       U16 lo = 0, hi = 0;
       auto& other = hs[1 - p];
       for (auto& h : hs[p]) {
         while (lo < other.size() && other[lo].rank < h.rank) ++lo;
         while (hi < other.size() && other[hi].rank <= h.rank) ++hi;
         int k = map[1 - p](h.a, h.b);
-        d.rows[p].push_back({h.a, h.b, U16(k < 0 ? other.size() : k), lo, hi});
+        d.records[p].push_back(
+            {(unsigned char)h.a, (unsigned char)h.b, U16(k < 0 ? other.size() : k), lo, hi});
       }
+      d.rows[p] = d.records[p].data();
     }
     if (st == 2) return;
     Deal* rep[52]{};
@@ -207,7 +243,7 @@ struct Solver {
           live[p].reserve(d.n[p]);
           for (auto h : hs[p]) {
             if (h.a == c || h.b == c) continue;
-            if (st == 1) {
+            if (st == 1 && (rules.initial == 1 || !ranked[c][d.copies.front().card])) {
               auto b = child;
               b.add(h.a);
               b.add(h.b);
@@ -215,14 +251,20 @@ struct Solver {
             }
             live[p].push_back(h);
           }
-          if (st == 1)
+          if (st == 1 && rules.initial == 0 && ranked[c][d.copies.front().card]) {
+            const Deal& ref = *ranked[c][d.copies.front().card];
+            require(ref.n[p] == int(live[p].size()), "Inconsistent runout order");
+            for (int i = 0; i < ref.n[p]; ++i) {
+              const auto& row = ref.rows[p][i];
+              live[p][i] = hs[p][map[p](row.a, row.b)];
+            }
+          } else if (st == 1)
             std::sort(live[p].begin(), live[p].end(),
                       [](auto& a, auto& b) { return a.rank < b.rank; });
         }
         auto& kid = *d.next.emplace_back(std::make_unique<Deal>());
         rep[c] = &kid;
-        kid.values.resize(width);
-        account(width * sizeof(float));
+
         kid.copies.push_back({U16(c), U16(c), {}});
         for (int p = 0; p < 2; ++p) {
           auto& back = kid.copies[0].parent[p];
@@ -230,7 +272,7 @@ struct Solver {
           for (auto h : live[p]) back.push_back(map[p](h.a, h.b));
           account(back.size() * 2);
         }
-        build(kid, st + 1, child, live, c % 4);
+        build(kid, st + 1, child, live, st == 1 && rules.initial == 0 ? d.copies[0].card : c % 4);
       } else {
         require(rep[ref], "Invalid representative");
         auto& kid = *rep[ref];
@@ -265,25 +307,32 @@ struct Solver {
     for (auto& ptr : d.next) {
       Deal& k = *ptr;
       if (k.street < 2) matrices(k, need);
-      if (!need) continue;
-      for (auto& cp : k.copies) {
-        if (k.street == 2) {
-          rank.assign(n, 0);
-          // lo and hi are strict cuts in the OTHER seat's sorted rows.
-          for (int j = 0; j < k.n[1]; ++j) rank[cp.parent[1][j]] = j + 1;
-          for (int i = 0; i < k.n[0]; ++i) {
-            const short lo = k.rows[0][i].lo, hi = k.rows[0][i].hi;
-            auto* __restrict out = d.equity.data() + cp.parent[0][i] * n;
-            const short* __restrict r = rank.data();
-            for (int j = 0; j < n; ++j) out[j] += (r[j] > 0 && r[j] <= lo) - (r[j] > hi);
+      if (need)
+        for (auto& cp : k.copies) {
+          if (k.street == 2) {
+            rank.assign(n, 0);
+            // lo and hi are strict cuts in the OTHER seat's sorted rows.
+            for (int j = 0; j < k.n[1]; ++j) rank[cp.parent[1][j]] = j + 1;
+            for (int i = 0; i < k.n[0]; ++i) {
+              const short lo = k.rows[0][i].lo, hi = k.rows[0][i].hi;
+              auto* __restrict out = d.equity.data() + cp.parent[0][i] * n;
+              const short* __restrict r = rank.data();
+              for (int j = 0; j < n; ++j) out[j] += (r[j] > 0 && r[j] <= lo) - (r[j] > hi);
+            }
+          } else {
+            for (int i = 0; i < k.n[0]; ++i)
+              for (int j = 0; j < k.n[1]; ++j)
+                d.equity[cp.parent[0][i] * n + cp.parent[1][j]] += k.equity[i * k.n[1] + j];
           }
-        } else {
-          for (int i = 0; i < k.n[0]; ++i)
-            for (int j = 0; j < k.n[1]; ++j)
-              d.equity[cp.parent[0][i] * n + cp.parent[1][j]] += k.equity[i * k.n[1] + j];
         }
+      if (k.street == 1) {
+        if (rules.needs[1]) {
+          k.riverCounts.assign(k.equity.begin(), k.equity.end());
+          bytes -= k.equity.size();
+        } else
+          bytes -= k.equity.size() * 2;
+        vector<short>().swap(k.equity);
       }
-      if (k.street < 2 && !rules.needs[k.street]) vector<short>().swap(k.equity);
     }
     if (need)
       for (int i = 0; i < m; ++i)
@@ -306,17 +355,20 @@ struct Solver {
   }
   static inline void put(float* p, Pack x) { __builtin_memcpy(p, &x, sizeof(x)); }
   static inline Pack nonnegative(Pack x) { return x > 0.f ? x : Pack{}; }
-  static void allin(const Deal& d, int p, const float* __restrict reach, float* __restrict out,
-                    float amount) {
+  template <class Count>
+  static void dot(const Deal& d, int p, const float* __restrict reach, float* __restrict out,
+                  float amount, const Count* table) {
     float scale = amount / (d.street ? 44 : 45 * 44);
     const int m = d.n[0], n = d.n[1];
     if (!p) {
       for (int i = 0; i < m; ++i) {
-        auto* row = d.equity.data() + i * n;
+        auto* row = table + i * n;
         Pack v{};
         int j = 0;
         for (; j + lanes <= n; j += lanes) {
-          using Narrow = short __attribute__((vector_size(lanes * 2)));
+          using Narrow = std::conditional_t<sizeof(Count) == 1,
+                                            signed char __attribute__((vector_size(lanes))),
+                                            short __attribute__((vector_size(lanes * 2)))>;
           Narrow r;
           __builtin_memcpy(&r, row + j, sizeof(r));
           v += __builtin_convertvector(r, Pack) * get(reach + j);
@@ -329,28 +381,35 @@ struct Solver {
     } else {
       std::fill_n(out, n, 0.f);
       for (int i = 0; i < m; ++i) {
-        const short* row = d.equity.data() + i * n;
+        const Count* row = table + i * n;
         float z = -scale * reach[i];
         for (int j = 0; j < n; ++j) out[j] += z * row[j];
       }
     }
   }
+  static void allin(const Deal& d, int p, const float* h, float* out, float amount) {
+    if (d.street == 0)
+      dot(d, p, h, out, amount, d.equity.data());
+    else
+      dot(d, p, h, out, amount, d.riverCounts.data());
+  }
   static inline void fold(const Deal& d, int p, const float* reach, float* out, float amount) {
     float block[52]{}, mass = 0;
-    const auto* you = d.rows[1 - p].data();
+    const auto* you = d.rows[1 - p];
     for (int i = 0; i < d.n[1 - p]; ++i) {
       mass += reach[i];
       block[you[i].a] += reach[i];
       block[you[i].b] += reach[i];
     }
     int n = d.n[1 - p];
-    int i = 0;
-    for (auto h : d.rows[p])
-      out[i++] = amount * (mass - block[h.a] - block[h.b] + (h.twin == n ? 0 : reach[h.twin]));
+    for (int i = 0; i < d.n[p]; ++i) {
+      auto h = d.rows[p][i];
+      out[i] = amount * (mass - block[h.a] - block[h.b] + (h.twin == n ? 0 : reach[h.twin]));
+    }
   }
   static inline void show(const Deal& d, int p, const float* reach, float* out, float amount) {
-    const auto* me = d.rows[p].data();
-    const auto* you = d.rows[1 - p].data();
+    const auto* me = d.rows[p];
+    const auto* you = d.rows[1 - p];
     float block[52]{}, mass = 0;
     int j = 0;
     for (int i = 0; i < d.n[p]; ++i) {
@@ -378,35 +437,133 @@ struct Solver {
     }
   }
   struct Batch {
-    const float* in[8]{};
-    float* out[8]{};
-    float payoff[8]{};
+    const float* in[16]{};
+    float* out[16]{};
+    float payoff[16]{};
     int shows = 0, folds = 0;
     void add(const Play& n, int p, const float* reach, float* result) {
-      const int k = n.actor == -2 ? shows++ : 4 + folds++;
+      const int k = n.actor == -2 ? shows++ : 8 + folds++;
       in[k] = reach;
       out[k] = result;
       payoff[k] = n.actor == -3 - p ? -n.amount : n.amount;
     }
-    // Evaluate up to four showdowns and their associated folds in the
+    // Evaluate up to eight showdowns and their associated folds in the
     // same two strict sweeps. The fold channels need all opponent ranks.
+#if defined(__AVX2__)
+    // Eight adjacent hands by eight separate terminal histories. This
+    // transpose is its own inverse. Unaligned loads and stores go through
+    // memcpy so the hand rows only need standard float alignment.
+    static inline void transpose(Pack* v) {
+      Pack b[8], c[8];
+      for (int i = 0; i < 8; i += 2) {
+        b[i] = __builtin_shufflevector(v[i], v[i + 1], 0, 8, 1, 9, 4, 12, 5, 13);
+        b[i + 1] = __builtin_shufflevector(v[i], v[i + 1], 2, 10, 3, 11, 6, 14, 7, 15);
+      }
+      for (int i : {0, 4}) {
+        c[i] = __builtin_shufflevector(b[i], b[i + 2], 0, 1, 8, 9, 4, 5, 12, 13);
+        c[i + 1] = __builtin_shufflevector(b[i], b[i + 2], 2, 3, 10, 11, 6, 7, 14, 15);
+        c[i + 2] = __builtin_shufflevector(b[i + 1], b[i + 3], 0, 1, 8, 9, 4, 5, 12, 13);
+        c[i + 3] = __builtin_shufflevector(b[i + 1], b[i + 3], 2, 3, 10, 11, 6, 7, 14, 15);
+      }
+      for (int i = 0; i < 4; ++i) {
+        v[i] = __builtin_shufflevector(c[i], c[i + 4], 0, 1, 2, 3, 8, 9, 10, 11);
+        v[i + 4] = __builtin_shufflevector(c[i], c[i + 4], 4, 5, 6, 7, 12, 13, 14, 15);
+      }
+    }
+    inline void encode(float* base, int width, int k) {
+      for (int j = 0; j < width; j += 8) {
+        Pack line[8];
+        for (int t = 0; t < 8; ++t) line[t] = get(in[k + t] + j);
+        transpose(line);
+        __builtin_memcpy(base + j * 8, line, sizeof(line));
+      }
+    }
+    void packed8(const Deal& d, int p, float* scratch) {
+      int m = d.n[p], n = d.n[1 - p], v = d.w[1 - p];
+      const Row *me = d.rows[p], *you = d.rows[1 - p];
+      auto* sd = scratch;
+      auto* fold = sd + 8 * v;
+      auto* low = fold + 8 * v;
+      encode(sd, v, 0);
+      encode(fold, v, 8);
+      Pack cards[52]{}, mass{};
+      int j = 0;
+      for (int i = 0; i < m; ++i) {
+        auto h = me[i];
+        for (; j < h.lo; ++j) {
+          auto amt = get(sd + 8 * j);
+          mass += amt;
+          cards[you[j].a] += amt;
+          cards[you[j].b] += amt;
+        }
+        put(low + 8 * i, mass - cards[h.a] - cards[h.b]);
+      }
+      __builtin_memset(cards, 0, sizeof(cards));
+      mass = Pack{};
+      Pack fc[52]{}, fm{};
+      j = n;
+      auto add = [&](int t) {
+        Pack val = get(fold + 8 * t);
+        fm += val;
+        fc[you[t].a] += val;
+        fc[you[t].b] += val;
+      };
+      Pack payouts = get(payoff);
+      for (int base = d.w[p] - 8; base >= 0; base -= 8) {
+        Pack line[8]{};
+        for (int i = std::min(m, base + 8); i-- > base;) {
+          const auto h = me[i];
+          while (j > h.hi) {
+            Pack amt = get(sd + 8 * --j);
+            mass += amt;
+            cards[you[j].a] += amt;
+            cards[you[j].b] += amt;
+            add(j);
+          }
+          line[i - base] = (get(low + 8 * i) - (mass - cards[h.a] - cards[h.b])) * payouts;
+        }
+        transpose(line);
+        for (int k = 0; k < shows; ++k) put(out[k] + base, line[k]);
+      }
+      while (j > 0) add(--j);
+      payouts = get(payoff + 8);
+      for (int base = 0; base < m; base += 8) {
+        Pack line[8]{};
+        for (int i = base; i < std::min(m, base + 8); ++i) {
+          const auto h = me[i];
+          Pack same = h.twin == n ? Pack{} : get(fold + h.twin * 8);
+          line[i - base] = (fm - fc[h.a] - fc[h.b] + same) * payouts;
+        }
+        transpose(line);
+        for (int k = 0; k < folds; ++k) put(out[8 + k] + base, line[k]);
+      }
+    }
+#endif
     template <int N>
     void evaluate(const Deal& d, int p, float* scratch) {
-      using Word = std::conditional_t<N == 2, float __attribute__((vector_size(16))),
-                                      float __attribute__((vector_size(32)))>;
+      using Word =
+          std::conditional_t<N == 2, float __attribute__((vector_size(16))),
+                             std::conditional_t<N == 4, float __attribute__((vector_size(32))),
+                                                float __attribute__((vector_size(64)))>>;
       int count = d.n[p], other = d.n[1 - p];
-      auto* me = d.rows[p].data();
-      auto* you = d.rows[1 - p].data();
+      auto* me = d.rows[p];
+      auto* you = d.rows[1 - p];
       for (int i = shows; i < N; ++i) in[i] = in[0];
-      for (int i = folds; i < N; ++i) in[4 + i] = in[0];
+      for (int i = folds; i < N; ++i) in[8 + i] = in[0];
+#if defined(__AVX2__)
+      if constexpr (N == 8) return packed8(d, p, scratch);
+#endif
       Word blocked[52]{}, total{};
       const float *a = in[0], *b = in[1], *c = in[2], *e = in[3];
-      const float *f = in[4], *g = in[5], *h = in[6], *l = in[7];
+      const float *f = in[8], *g = in[9], *h = in[10], *l = in[11];
       auto read = [&](int i) -> Word {
         if constexpr (N == 2)
           return Word{a[i], b[i], f[i], g[i]};
-        else
+        else if constexpr (N == 4)
           return Word{a[i], b[i], c[i], e[i], f[i], g[i], h[i], l[i]};
+        else
+          return Word{a[i], b[i], c[i], e[i], in[4][i],  in[5][i],  in[6][i],  in[7][i],
+                      f[i], g[i], h[i], l[i], in[12][i], in[13][i], in[14][i], in[15][i]};
       };
       int j = 0;
       for (int i = 0; i < count; ++i) {
@@ -448,19 +605,90 @@ struct Solver {
         Word v = total - blocked[x.a] - blocked[x.b];
         for (int k = 0; k < N; ++k)
           if (k < folds)
-            out[4 + k][i] = (v[N + k] + (x.twin == other ? 0 : in[4 + k][x.twin])) * payoff[4 + k];
+            out[8 + k][i] = (v[N + k] + (x.twin == other ? 0 : in[8 + k][x.twin])) * payoff[8 + k];
       }
     }
   };
   // The forecast is only consumed through regret matching. Store its
   // normalized form directly and reuse it for both traversing players.
   static inline Pack invMass(Pack mass) { return 1.f / (mass > 1e-35f ? mass : Pack{} + 1.f); }
-  inline void updatePair(int w, const float* own, float* out, const float* values, float* r,
-                         const float* mix) {
-    auto* src = r + 2 * w;
-    auto* sums = r + 4 * w;
+  // River averages are unconditional realization masses. Their sum at
+  // an information set is the corresponding incoming realization mass.
+  // After training, restore the omitted final action in retired regret space.
+  void restore(Deal& d, const Play& n, const float* x, const float* y, float* mem) {
+    if (n.actor == -1) {
+      for (auto& ptr : d.next) {
+        Deal& k = *ptr;
+        for (int i = 0; i < k.n[0]; ++i) mem[i] = x[k.copies[0].parent[0][i]];
+        for (int i = 0; i < k.n[1]; ++i) mem[width + i] = y[k.copies[0].parent[1][i]];
+        if (k.n[0] && k.n[1]) restore(k, n.children.front(), mem, mem + width, mem + width * 2);
+      }
+    } else if (n.actor >= 0) {
+      const int u = n.actor, a = n.children.size(), w = d.w[u];
+      if (a == 1) return restore(d, n.children.front(), x, y, mem);
+      float* r = d.state[u].data() + n.offset * w;
+      // Move the first a-1 columns back one to expose a contiguous
+      // a-column view. The normalized forecast is dead at this point.
+      float* s = d.packed ? r + (a - 1) * w : r + 2 * a * w;
+      if (d.packed) {
+        for (int i = 0; i < d.n[u]; ++i) {
+          float left = u ? y[i] : x[i];
+          for (int j = 0; j < a - 1; ++j) {
+            float v = s[(j + 1) * w + i];
+            left -= v;
+            s[j * w + i] = v;
+          }
+          s[(a - 1) * w + i] = std::max(0.f, left);
+        }
+      }
+      for (int j = 0; j < a; ++j)
+        if (n.children[j].actor >= -1)
+          restore(d, n.children[j], u ? x : s + j * w, u ? s + j * w : y, mem);
+    }
+  }
+  double avgMass = 0;
+  void finalize() {
+    if (!rules.compact) return;
+    vector<float> x(width), y(width);
+    for (int i = 0; i < width; ++i) {
+      x[i] = weights[0][i] * avgMass;
+      y[i] = weights[1][i] * avgMass;
+    }
+    restore(deal, root, x.data(), y.data(), pool[0].data());
+  }
+
+  // Store the current policy as a monotone integer CDF. Adjacent
+  // differences always form a distribution, including after rounding.
+  using Small = U16 __attribute__((vector_size(lanes * 2)));
+  static inline Pack read16(const U16* p) {
+    Small tmp;
+    __builtin_memcpy(&tmp, p, sizeof(tmp));
+    return __builtin_convertvector(tmp, Pack) * (1.f / 65535);
+  }
+  static inline void write16(U16* p, Pack x) {
+    const auto q = x > 1.f ? Pack{} + 1.f : nonnegative(x);
+    Small tmp = __builtin_convertvector(q * 65535.f + .5f, Small);
+    __builtin_memcpy(p, &tmp, sizeof(tmp));
+  }
+  static inline void expand(const U16* q, float* out, int a, int w) {
     for (int i = 0; i < w; i += lanes) {
-      Pack x = get(mix + i), y = get(mix + w + i), u = get(values + i), v = get(values + w + i);
+      Pack last{};
+      for (int j = 0; j < a - 1; ++j) {
+        auto v = read16(q + j * w + i);
+        put(out + j * w + i, v - last);
+        last = v;
+      }
+      put(out + (a - 1) * w + i, 1.f - last);
+    }
+  }
+
+  inline void updatePair(int w, const float* own, float* out, const float* values, float* r,
+                         const float* mix, U16* code = nullptr) {
+    auto* src = r + 2 * w;
+    auto* sums = code ? src : r + 4 * w;
+    for (int i = 0; i < w; i += lanes) {
+      Pack x = mix ? get(mix + i) : read16(code + i), y = mix ? get(mix + w + i) : 1.f - x;
+      Pack u = get(values + i), v = get(values + w + i);
       Pack result = x * u + y * v;
       put(out + i, result);
       Pack dx = u - result, dy = v - result;
@@ -471,10 +699,15 @@ struct Solver {
       put(r + w + i, b);
       Pack f = nonnegative(a + predict * dx), g = nonnegative(b + predict * dy);
       Pack sum = f + g, inv = invMass(sum);
-      put(src + i, sum > 1e-35f ? f * inv : Pack{} + .5f);
-      put(src + w + i, sum > 1e-35f ? g * inv : Pack{} + .5f);
+      Pack next = sum > 1e-35f ? f * inv : Pack{} + .5f;
+      if (code)
+        write16(code + i, next);
+      else {
+        put(src + i, next);
+        put(src + w + i, sum > 1e-35f ? g * inv : Pack{} + .5f);
+        put(sums + w + i, avg * (get(sums + w + i) + get(own + i) * y));
+      }
       put(sums + i, avg * (get(sums + i) + get(own + i) * x));
-      put(sums + w + i, avg * (get(sums + w + i) + get(own + i) * y));
     }
   }
   // A last bet with a fold/call response has exactly two showdowns.
@@ -484,9 +717,12 @@ struct Solver {
     int u = n.actor;
     int w = d.w[p], v = d.w[1 - p];
     auto& respond = n.children[1];
-    auto* first = d.state[u].data() + 3 * n.offset * d.w[u];
-    auto* second = d.state[1 - u].data() + 3 * respond.offset * d.w[1 - u];
+    auto* first = d.state[u].data() + n.offset * d.w[u];
+    auto* second = d.state[1 - u].data() + respond.offset * d.w[1 - u];
     auto* policy = (u == p ? second : first) + 2 * v;
+    auto* theirs =
+        d.packed ? d.mix[1 - p].data() + (p == u ? respond.policy : n.policy) * v : nullptr;
+    auto* ours = d.packed ? d.mix[p].data() + (p == u ? n.policy : respond.policy) * w : nullptr;
     auto* hero = u == p ? first : second;
     auto* x = mem;
     auto* y = x + v;
@@ -494,59 +730,202 @@ struct Solver {
     auto* values = z + w;
     auto* scratch = values + 2 * w;
     for (int i = 0; i < v; i += lanes) {
-      put(x + i, get(reach + i) * get(policy + i));
-      put(y + i, get(reach + i) * get(policy + v + i));
+      Pack fst = theirs ? read16(theirs + i) : get(policy + i);
+      put(x + i, get(reach + i) * fst);
+      put(y + i, get(reach + i) * (theirs ? 1.f - fst : get(policy + v + i)));
     }
     Batch b;
     b.shows = 2;
     b.folds = 1;
     b.in[0] = u == p ? reach : x;
     b.in[1] = y;
-    b.in[4] = u == p ? x : y;
+    b.in[8] = u == p ? x : y;
     b.payoff[0] = respond.children[0].amount;
     b.payoff[1] = respond.children[1].amount;
-    b.payoff[4] = u == p ? b.payoff[0] : -b.payoff[0];
+    b.payoff[8] = u == p ? b.payoff[0] : -b.payoff[0];
     b.out[0] = u == p ? values : z;
     b.out[1] = values + w;
-    b.out[4] = u == p ? z : values;
+    b.out[8] = u == p ? z : values;
     b.evaluate<2>(d, p, scratch);
     if (u == p)
       for (int i = 0; i < w; i += lanes) put(values + w + i, get(values + w + i) + get(z + i));
-    updatePair(w, own, out, values, hero, hero + 2 * w);
+    updatePair(w, own, out, values, hero, ours ? nullptr : hero + 2 * w, ours);
     if (u != p)
       for (int i = 0; i < w; i += lanes) put(out + i, get(out + i) + get(z + i));
   }
   enum Mode { Train, Value, Best, Gather, Replay };
+  // Capture the two incoming ranges on each non-forced first-street
+  // transition. History subtrees own disjoint columns in each board.
+  // A worker can run every history on one card without a shared accumulator.
+  struct Transition {
+    const Play* next = nullptr;
+    vector<float> own, other, byCard;
+  };
+  struct Queue {
+    vector<Transition> jobs;
+    size_t cursor = 0;
+  };
+  Queue top;
+  vector<Queue> inner;
+  void collect(Queue& q, Deal& d, const Play& n, int p, const float* own, const float* other,
+               float* mem) {
+    if (n.actor < 0) {
+      if (n.actor == -1 && !n.forced) {
+        Transition& j = q.jobs[q.cursor++];
+        j.next = &n.children.front();
+        std::copy_n(own, d.n[p], j.own.data());
+        std::copy_n(other, d.n[1 - p], j.other.data());
+      }
+      return;
+    }
+    int a = n.children.size(), u = n.actor, w = d.w[u];
+    if (a == 1) return collect(q, d, n.children[0], p, own, other, mem);
+    const float* mix = d.state[u].data() + (n.offset + a) * w;
+    for (int j = 0; j < a; ++j) {
+      auto& child = n.children[j];
+      if (child.actor < -1) continue;
+      for (int i = 0; i < w; i += lanes)
+        put(mem + i, get((u == p ? own : other) + i) * get(mix + j * w + i));
+      collect(q, d, child, p, u == p ? mem : own, u == p ? other : mem, mem + w);
+    }
+  }
+  template <Mode mode>
+  inline void branch(Deal& b, const Play& n, int p, const float* own, const float* reach,
+                     float* out, float* mem) {
+    if (!b.n[p] || !b.n[1 - p]) {
+      std::fill_n(out, b.n[p], 0.f);
+      return;
+    }
+    auto& maps = b.copies.front().parent;
+    if constexpr (mode == Train)
+      for (int i = 0; i < b.n[p]; ++i) mem[i] = own[maps[p][i]];
+    for (int i = 0; i < b.n[1 - p]; ++i) mem[width + i] = reach[maps[1 - p][i]];
+    walk<mode>(b, n, p, mem, mem + width, out, mem + 2 * width);
+  }
+  // Group compatible betting histories on a common river. During the
+  // gather pass all state is read-only. Every decision updates exactly
+  // once in the second pass after its terminal vectors have been resolved.
+  void rivers(Queue& q, Deal& d, int p, int card, float* mem) {
+    if (!d.n[0] || !d.n[1]) return;
+#if defined(__AVX512F__)
+    constexpr int capacity = 8;
+#else
+    constexpr int capacity = 4;
+#endif
+    auto& maps = d.copies.front().parent;
+    for (size_t start = 0; start < q.jobs.size();) {
+      size_t end = start;
+      unsigned count = 0, slots = 0;
+      while (end < q.jobs.size()) {
+        auto* n = q.jobs[end].next;
+        if (count + n->shows > capacity || slots + 3 + n->space + 24 > rules.scratch) break;
+        slots += 3 + n->space;
+        count += n->shows;
+        ++end;
+      }
+      auto deliver = [&](Transition& j, const float* out) {
+        if (card >= 0)
+          std::copy_n(out, d.n[p], j.byCard.data() + card * width);
+        else
+          for (auto& cp : d.copies) {
+            const auto* back = cp.parent[p].data();
+            for (int i = 0; i < d.n[p]; ++i) j.byCard[back[i]] += out[i];
+          }
+      };
+      if (end == start || (end == start + 1 && count <= 4)) {
+        auto& j = q.jobs[start++];
+        branch<Train>(d, *j.next, p, j.own.data(), j.other.data(), mem, mem + width);
+        deliver(j, mem);
+        continue;
+      }
+      Batch b;
+      float* cur = mem;
+      for (size_t k = start; k < end; ++k) {
+        auto& j = q.jobs[k];
+        for (int i = 0; i < d.n[p]; ++i) cur[i] = j.own[maps[p][i]];
+        for (int i = 0; i < d.n[1 - p]; ++i) cur[width + i] = j.other[maps[1 - p][i]];
+        walk<Gather>(d, *j.next, p, cur, cur + width, cur + 2 * width, cur + 3 * width, &b);
+        cur += (3 + j.next->space) * width;
+      }
+      if (b.shows <= 4)
+        b.evaluate<4>(d, p, cur);
+      else
+        b.evaluate<8>(d, p, cur);
+      cur = mem;
+      for (size_t k = start; k < end; ++k) {
+        auto& j = q.jobs[k];
+        walk<Replay>(d, *j.next, p, cur, cur + width, cur + 2 * width, cur + 3 * width, &b);
+        deliver(j, cur + 2 * width);
+        cur += (3 + j.next->space) * width;
+      }
+      start = end;
+    }
+  }
+  static int worker() {
+#ifdef _OPENMP
+    return omp_get_thread_num();
+#else
+    return 0;
+#endif
+  }
+  void distribute(int p) {
+    top.cursor = 0;
+    collect(top, deal, root, p, weights[p].data(), weights[1 - p].data(), pool[0].data());
+    require(top.cursor == top.jobs.size(), "Native transition plan mismatch");
+    top.cursor = 0;
+    const int count = deal.next.size();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) num_threads(threads) if (threads > 1)
+#endif
+    for (int k = 0; k < count; ++k) {
+      int id = worker();
+      auto* scratch = pool[id + (threads > 1)].data();
+      Deal& d = *deal.next[k];
+      if (d.street == 2) {
+        rivers(top, d, p, k, scratch);
+        continue;
+      }
+      if (!inner.empty() && d.n[p] && d.n[1 - p]) {
+        Queue& q = inner[id];
+        q.cursor = 0;
+        const auto& map = d.copies.front().parent;
+        for (auto& j : top.jobs) {
+          for (int i = 0; i < d.n[p]; ++i) scratch[i] = j.own[map[p][i]];
+          for (int i = 0; i < d.n[1 - p]; ++i) scratch[width + i] = j.other[map[1 - p][i]];
+          collect(q, d, *j.next, p, scratch, scratch + width, scratch + width * 2);
+        }
+        q.cursor = 0;
+        for (auto& j : q.jobs) std::fill_n(j.byCard.data(), d.n[p], 0.f);
+        for (auto& b : d.next) rivers(q, *b, p, -1, scratch);
+      }
+      for (auto& j : top.jobs)
+        branch<Train>(d, *j.next, p, j.own.data(), j.other.data(), j.byCard.data() + k * width,
+                      scratch);
+    }
+  }
   template <Mode mode>
   void chance(Deal& d, const Play& n, int p, const float* own, const float* reach, float* out,
               float* mem) {
     std::fill_n(out, d.n[p], 0.f);
-    int count = d.next.size();
-    const bool parallel = d.street == rules.initial && threads > 1;
-#if defined(_OPENMP)
-#pragma omp parallel for if (parallel) num_threads(threads) schedule(static)
-#endif
-    for (int k = 0; k < count; ++k) {
-      auto& b = *d.next[k];
-      float* local = mem;
-#if defined(_OPENMP)
-      if (parallel) local = pool[omp_get_thread_num() + 1].data();
-#endif
-      if (!b.n[p] || !b.n[1 - p]) {
-        std::fill_n(b.values.data(), b.n[p], 0.f);
-        continue;
-      }
-      auto& maps = b.copies.front().parent;
-      if constexpr (mode == Train)
-        for (int i = 0; i < b.n[p]; ++i) local[i] = own[maps[p][i]];
-      for (int i = 0; i < b.n[1 - p]; ++i) local[width + i] = reach[maps[1 - p][i]];
-      walk<mode>(b, n, p, local, local + width, b.values.data(), local + 2 * width);
+    if (mode == Train && t > 1 && d.street != rules.initial && !inner.empty()) {
+      auto& q = inner[worker()];
+      const auto* src = q.jobs[q.cursor++].byCard.data();
+      for (int i = 0; i < d.n[p]; ++i) out[i] = src[i] * (1.f / 44);
+      return;
     }
+    const bool staged = mode == Train && t > 1 && d.street == rules.initial && !top.jobs.empty();
+    const float* cached = staged ? top.jobs[top.cursor++].byCard.data() : nullptr;
+    int k = 0;
+    // Ordered reduction makes the floating point result independent
+    // of the order in which workers finish.
     for (auto& ptr : d.next) {
       auto& b = *ptr;
+      if (!cached) branch<mode>(b, n, p, own, reach, mem, mem + width);
+      auto* values = cached ? cached + k * width : mem;
+      ++k;
       for (auto& cp : b.copies) {
         auto* idx = cp.parent[p].data();
-        for (int i = 0; i < b.n[p]; ++i) out[idx[i]] += b.values[i];
+        for (int i = 0; i < b.n[p]; ++i) out[idx[i]] += values[i];
       }
     }
     for (int i = 0; i < d.n[p]; ++i) out[i] *= 1.f / (45 - d.street);
@@ -587,16 +966,20 @@ struct Solver {
     int u = n.actor, w = d.w[u], a = n.children.size(), m = d.w[p];
     if (a == 1) return walk<mode>(d, n.children[0], p, own, reach, out, mem, work);
     bool mine = p == u;
-    float* r = d.state[u].data() + 3 * n.offset * w;
+    float* r = d.state[u].data() + n.offset * w;
     float* src = r + a * w;
-    float* sums = r + 2 * a * w;
+    U16* code = d.packed ? d.mix[u].data() + n.policy * w : nullptr;
+    float* sums = code ? (training ? src : r + (a - 1) * w) : r + 2 * a * w;
     float* mix = mem;
     float* child = mix + w * a;
     float* values = child + ((mode == Gather || mode == Replay) ? a : 1) * w;
     float* below = values + a * m;
-    if (training && (t > 1 || (p == 1 && u == 0 && !(balanced && d.street == rules.initial))))
-      mix = src;
-    else if (mode != Replay && (!mine || mode != Best)) {
+    if (training && (t > 1 || (p == 1 && u == 0 && !(balanced && d.street == rules.initial)))) {
+      if (code) {
+        if (mode != Replay) expand(code, mix, a, w);
+      } else
+        mix = src;
+    } else if (mode != Replay && (!mine || mode != Best)) {
       if (training && t == 1 && balanced && d.street == rules.initial) {
         bool facing = n.children[0].actor <= -3;
         float first = facing ? .35f : .5f,
@@ -643,7 +1026,7 @@ struct Solver {
         walk<mode>(d, n.children[j], p, o, h, values + m * j, below);
     }
     if constexpr (mode == Gather) return;
-    if (training && mine && a == 2) return updatePair(m, own, out, values, r, mix);
+    if (training && mine && a == 2) return updatePair(m, own, out, values, r, mix, code);
     for (int i = 0; i < m; i += lanes) {
       Pack result = get(values + i);
       if (!mine) {
@@ -664,16 +1047,23 @@ struct Solver {
             Pack v = get(r + k) + delta;
             v *= v > 0.f ? Pack{} + pos : Pack{} + neg;
             put(r + k, v);
-            put(sums + k, avg * (get(sums + k) + get(own + i) * get(mix + k)));
+            if (!code || j + 1 < a)
+              put(sums + k, avg * (get(sums + k) + get(own + i) * get(mix + k)));
             Pack next = nonnegative(v + predict * delta);
-            put(src + k, next);
+            put((code ? mix : src) + k, next);
             mass += next;
           }
         if (training) {
           const Pack inv = invMass(mass);
-          for (int j = 0; j < a; ++j) {
-            auto* next = src + j * m + i;
-            put(next, mass > 1e-35f ? get(next) * inv : Pack{} + 1.f / a);
+          Pack cumulative{};
+          for (int j = 0; j < a - (code ? 1 : 0); ++j) {
+            int k = j * m + i;
+            auto v = mass > 1e-35f ? get((code ? mix : src) + k) * inv : Pack{} + 1.f / a;
+            if (code) {
+              cumulative += v;
+              write16(code + k, cumulative);
+            } else
+              put(src + k, v);
           }
         }
       }
@@ -682,6 +1072,7 @@ struct Solver {
   }
   template <Mode mode>
   double traverse(int p) {
+    if (mode == Train && t > 1 && !top.jobs.empty()) distribute(p);
     float* out = pool[0].data();
     walk<mode>(deal, root, p, weights[p].data(), weights[1 - p].data(), out, out + width);
     double v = 0;
@@ -701,8 +1092,38 @@ struct Solver {
     findSwaps(b);
     build(deal, rules.initial, b, hands, -1);
     matrices(deal, false);
+    if (rules.initial == 1 && !deal.equity.empty()) {
+      deal.riverCounts.assign(deal.equity.begin(), deal.equity.end());
+      bytes -= deal.equity.size();
+      vector<short>().swap(deal.equity);
+    }
     int count = threads == 1 ? 1 : threads + 1;
+    rules.scratch = std::max<size_t>(rules.scratch, 172);
     account(count * rules.scratch * width * sizeof(float));
+    if (rules.transitions) {
+      const size_t extra = rules.transitions * (2 + deal.next.size()) * width * sizeof(float);
+      if (extra <= 64 * 1024 * 1024) {
+        account(extra);
+        top.jobs.resize(rules.transitions);
+        for (auto& j : top.jobs) {
+          j.own.resize(width);
+          j.other.resize(width);
+          j.byCard.resize(deal.next.size() * width);
+        }
+      }
+    }
+    if (!top.jobs.empty() && rules.initial == 0 && rules.rivers >= 2 && rules.rivers <= 32) {
+      account(threads * rules.rivers * width * 3 * sizeof(float));
+      inner.resize(threads);
+      for (auto& q : inner) {
+        q.jobs.resize(rules.rivers);
+        for (auto& j : q.jobs) {
+          j.own.resize(width);
+          j.other.resize(width);
+          j.byCard.resize(width);
+        }
+      }
+    }
     pool.resize(count);
     for (auto& v : pool) v.resize(width * rules.scratch);
   }
@@ -712,6 +1133,7 @@ struct Solver {
     pos = power / (power + 1);
     neg = std::min(.95, t / (t + ramp));
     avg = std::pow(double(t) / (t + 1), gamma);
+    avgMass = avg * (avgMass + 1);
     traverse<Train>(0);
     traverse<Train>(1);
   }
@@ -759,7 +1181,7 @@ struct Solver {
       if (a == 1)
         std::cout << ",1";
       else {
-        auto* v = d->state[p].data() + (3 * n->offset + 2 * a) * w + k;
+        auto* v = d->state[p].data() + (n->offset + (d->packed ? a - 1 : 2 * a)) * w + k;
         double sum = 0;
         for (int j = 0; j < a; ++j) sum += v[j * w];
         for (int j = 0; j < a; ++j) std::cout << ',' << (sum > 0 ? v[j * w] / sum : 1. / a);
@@ -774,13 +1196,14 @@ string line() {
   require(bool(std::getline(std::cin, s)) && s.size() <= 262144, "Bad native wide request");
   return fresh::trim(s);
 }
-int run() {
+int run(bool compact = true) {
   auto start = Clock::now();
   auto ms = [&]() {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
   };
   Solver g;
   auto& r = g.rules;
+  r.compact = compact;
   unsigned n = fresh::count(line(), 4);
   require(n >= 3, "Need flop or turn");
   r.initial = n - 3;
@@ -846,6 +1269,7 @@ int run() {
     g.step();
   } while (g.t < steps && (!budget || ms() < budget));
   double train = ms();
+  g.finalize();
   double ev = g.traverse<Solver::Value>(0) / mass;
   double br0 = g.traverse<Solver::Best>(0) / mass, br1 = g.traverse<Solver::Best>(1) / mass;
   double half = r.pot * .5;
@@ -863,7 +1287,10 @@ int run() {
             << ",\"hands\":[" << g.hands[0].size() << ',' << g.hands[1].size() << "],\"boards\":["
             << g.boards[0] << ',' << g.boards[1] << ',' << g.boards[2] << "],\"decisions\":["
             << r.decisions[0] << ',' << r.decisions[1] << ',' << r.decisions[2]
-            << "],\"lanes\":" << g.lanes << ",\"threads\":" << g.threads << ",\"policies\":[";
+            << "],\"sharedRunouts\":" << g.sharedRanks << ",\"storage\":\""
+            << (r.compact ? "compact" : "float32") << "\",\"strategyBytes\":" << g.strategyBytes
+            << ",\"trackedBytes\":" << g.bytes << ",\"lanes\":" << g.lanes
+            << ",\"threads\":" << g.threads << ",\"policies\":[";
   bool first = true;
   for (auto& path : queries) {
     if (!first) std::cout << ',';

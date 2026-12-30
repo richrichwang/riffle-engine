@@ -1,4 +1,52 @@
-# Riffle 1.9.0 benchmarks
+# Riffle 2.0.0 benchmarks
+
+[Native engine and reproduction](research/solver/native20.md) · [Memory and threading diagnosis](research/solver/diagnosis20.md) · [Raw control trials](research/solver/rematch20.ndjson)
+
+**Riffle completed more iterations on all 12 new four-thread clocks against [weston/OpenSolver](https://github.com/weston/OpenSolver) and used less native peak memory on every one of those clocks.** This is the heads-up Hold’em engine at revision `91580f6`. The similarly named Excel optimizer is unrelated. Riffle still gained less from adding cores when measured as a ratio of one-thread time to four-thread time including setup.
+
+### Unseen games
+
+The comparison uses 18 distinct trees in three six-game sets. Each set includes three flops and three turns. The [original freeze record](research/solver/freeze20.sha256) covers the release engine and the first two sets. We ran a later six-game validation after selecting a different worker wait setting. Board distributions, ranges and action trees differ between sets. Do not compare the two worker settings as if these were identical inputs.
+
+The table counts games out of six in which Riffle did better. Lower exploitability means a stronger guarantee against a best response. An iteration updates both seats. Equal time uses the same setup-plus-training budget. Each process completes its current iteration, so actual time can exceed the budget. Scoring and export are extra. Detailed reports list actual clocks. All runs used a shared AMD EPYC 9V74 host.
+
+| Opponent and panel | Workers | Lower gap, equal steps | Lower gap, equal time | More timed steps |
+|---|---:|---:|---:|---:|
+| [OpenSolver, standard](research/solver/blind20.md) | 1 | 5 | 5 | 5 |
+| Same games | 4 | 5 | 5 | 6 |
+| [Same games, extra eight-thread run](research/solver/eight20.ndjson) | 8 | 5 | 6 | 5 |
+| [poker-flopsolve 0.5.0](research/solver/menu20.md) | 1 | 5 | 6 | 6 |
+| [OpenSolver, new games with longer worker waiting](research/solver/dedicated20.md) | 1 | 5 | 6 | 6 |
+| Same new games | 4 | 5 | 6 | 6 |
+
+Each timed condition has one observation per game. Repeated thread counts use the same games. At four threads and one common budget per game, the two OpenSolver panels together gave Riffle lower exploitability on 11 of 12 games. At equal steps this was 10 of 12. The OpenSolver games used 32 flop or 48 turn updates and 3 s or 1 s respectively. Against poker-flopsolve the corresponding limits were 20 or 56 updates and 4 s.
+
+### Where the advantage comes from
+
+- **Native memory.** The earlier third strategy vector cost 34.32 MiB on Q♠ 8♦ 7♠. Compact prediction, reconstruction of one average column and shared showdown tables reduced peak RSS from about 132 MiB to 77.5 MiB. OpenSolver used 86.1 MiB on that single-thread run. On previously unseen four-thread fixed games, median peak RSS was 21.9% lower in the standard panel and 23.5% lower in the separate longer-wait panel.
+- **Throughput.** Grouping independent work across betting histories reduced worker joins. On the three old development controls, Riffle went from one to five throughput wins out of six four-thread trials. OpenSolver retained the second Q♠ 8♦ 7♠ run, 558 iterations against 537. On the new standard panel, Riffle finished all six fixed jobs faster at four threads using the median of three trials.
+- **Scaling.** The first run favored Riffle by 2.16× to 1.96×. [Three passes](research/solver/scaling20.md) reversed that result to 2.24× versus 2.51×. Subtracting setup gave 2.49× versus 2.53×. A [later experiment](research/solver/spin20.md) with `GOMP_SPINCOUNT=100000` improved the four-thread clock on every game. On [six further unseen games](research/solver/dedicated20.md) with that setting, Riffle scaled better in training, 2.93× versus 2.70×. Including setup gave 2.47× versus 2.68×. Serial setup, a serial first update, thread synchronization and variable host load matter on short jobs. Longer spinning costs CPU. On the [original turn at 180 steps](research/solver/native20.md#thread-count-sensitivity), Riffle averaged 2.41 seconds with eight workers versus 0.76 for OpenSolver. That was slower than Riffle's own one-worker average of 2.29 seconds. Neither configuration established a general scaling lead.
+- **Accuracy.** The [turn and river discount experiment](research/solver/menu20.md) shows that retaining negative regret longer on both streets fixed A♥ 8♦ 6♥ 4♠ without a board-specific rule. At 56 updates Riffle moved from 8.2542 to 7.1242 against 8.1675 for poker-flopsolve. This was a development control.
+
+### Losses on new games
+
+| Board | Opponent | Condition | Riffle gap | Peer gap |
+|---|---|---|---:|---:|
+| Jc 3h 7s | OpenSolver | 32 updates | 0.829935 | 0.814447 |
+| 3s 2s 4h 3h | OpenSolver | 48 updates | 0.709312 | 0.699419 |
+| 5d 4d Jc | poker-flopsolve | 20 updates | 6.7112 | 6.6014 |
+| 3h 7s Qh Ks | OpenSolver | 1 s, one thread | 0.165253 | 0.051143 |
+| Tc Ah 2d 3s | OpenSolver | 1 s, four threads | 0.016144 | 0.012298 |
+
+### Other engines and direct play
+
+- [Shark 2.0](research/solver/peer20.md) uses public C++ solver modules. Riffle had lower exploitability on a flop and a turn at fixed steps and equal budgets. Replaying both seats against the actual Shark strategies gave Riffle +2.1478 chips per hand on Qh 9h 3h at 12 iterations and +0.5269 chips on 9s 8c 4s Tc at 32. The pot was 128. [Raw direct replay](research/solver/peer20-replay.ndjson).
+- [kfg021’s C++ solver](research/solver/kfg20.md) lost both fixed and four timed comparisons on two related games. An upstream ordering issue affected seven identical-hand blocker corrections. Reordering a range preserved all deals and restored the uniform control. We added an input-order test to Riffle.
+- [poker-flopsolve direct play](research/solver/cross20.ndjson) favored Riffle on both small prior controls at 32 steps and 500 ms. [The native guide](research/solver/native20.md) explains the replay, forecast precision check and a controlled experiment with the power-of-four averaging restarts used by b-inary’s Rust solver.
+
+Direct play and exploitability answer different questions. No full-policy match against OpenSolver, matched commercial run or [MIT champion](research/solver/modern15.md) policy is included. The extra C++ comparisons cover limited examples. The results do not establish a worldwide ranking.
+
+## Riffle 1.9.0 benchmarks
 
 [Detailed results and reproduction](research/solver/native19.md) · [OpenSolver profile](research/solver/open19.md) · [Direct matches](research/solver/cross19.md) · [WebAssembly memory](research/solver/memory19.md) · [Cold latency](research/solver/cold19.md)
 

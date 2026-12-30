@@ -1,0 +1,15 @@
+{"id":2,"retentionRamp":8,"iterations":56,"ev":[107.082481776,148.917518224],"floorEV":[102.13852641,140.576360678],"exploitability":6.6425564561}
+{"id":2,"retentionRamp":12,"iterations":56,"ev":[107.068351151,148.931648849],"floorEV":[102.275497714,140.739478062],"exploitability":6.49251211206}
+{"id":2,"retentionRamp":16,"iterations":56,"ev":[107.092224052,148.907775948],"floorEV":[102.090833239,140.894291695],"exploitability":6.50743753305}
+{"id":2,"retentionRamp":24,"iterations":56,"ev":[107.109869446,148.890130554],"floorEV":[101.712040378,140.173799819],"exploitability":7.05707990173}
+{"id":2,"retentionRamp":32,"iterations":56,"ev":[107.069155066,148.930844934],"floorEV":[101.50934957,140.438371075],"exploitability":7.02613967737}
+{"id":7,"retentionRamp":8,"iterations":56,"ev":[127.92949709,128.07050291],"floorEV":[123.492720908,118.926568985],"exploitability":6.79035505365}
+{"id":7,"retentionRamp":12,"iterations":56,"ev":[127.786676411,128.213323589],"floorEV":[123.139444499,118.612239524],"exploitability":7.12415798859}
+{"id":7,"retentionRamp":16,"iterations":56,"ev":[127.697749424,128.302250576],"floorEV":[122.617130597,118.027645396],"exploitability":7.67761200347}
+{"id":7,"retentionRamp":24,"iterations":56,"ev":[127.590801372,128.409198628],"floorEV":[122.157378389,117.782241202],"exploitability":8.0301902047}
+{"id":7,"retentionRamp":32,"iterations":56,"ev":[127.597181028,128.402818972],"floorEV":[122.012534701,117.619669672],"exploitability":8.18389781395}
+{"id":9,"retentionRamp":8,"iterations":56,"ev":[118.878298691,137.121701309],"floorEV":[111.097236389,120.944169648],"exploitability":11.9792969819}
+{"id":9,"retentionRamp":12,"iterations":56,"ev":[118.941732577,137.058267423],"floorEV":[111.113278083,123.366185162],"exploitability":10.7602683777}
+{"id":9,"retentionRamp":16,"iterations":56,"ev":[118.899044789,137.100955211],"floorEV":[110.108414753,122.424229192],"exploitability":11.7336780276}
+{"id":9,"retentionRamp":24,"iterations":56,"ev":[118.814409262,137.185590738],"floorEV":[109.830303425,122.870670691],"exploitability":11.6495129419}
+{"id":9,"retentionRamp":32,"iterations":56,"ev":[118.792437523,137.207562477],"floorEV":[109.361133613,120.275658137],"exploitability":13.1816041249}

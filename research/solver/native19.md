@@ -1,4 +1,6 @@
-# Native flop and turn solving
+# Native flop and turn solving in 1.9
+
+For current storage, threading and schedule defaults see the [2.0 migration and measurements](native20.md).
 
 Riffle 1.9 runs a complete postflop solve inside one local C++17 process. It handles private ranges, weighted blockers, future boards, legal betting actions, alternating discounted CFR, best responses and policy queries. There is no JavaScript callback during training. The WebAssembly API remains available for smaller memory footprints and lazy access to arbitrary strategies after the solve.
 

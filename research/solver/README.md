@@ -11,6 +11,12 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
+## New in 2.0
+
+- [Native C++ changes and migration](native20.md) cover the compact default, the full-precision option, the new wide-turn discount and how to configure dedicated workers.
+- [Six new games against weston/OpenSolver](blind20.md) and [six more against poker-flopsolve](menu20.md) separate fixed work from equal time. See the [scaling repeats](scaling20.md) before choosing a thread count.
+- [Shark 2.0](peer20.md) and [kfg021](kfg20.md) add two independent C++ comparisons. The [memory and threading diagnosis](diagnosis20.md) explains why the 1.9 engine lagged.
+
 ## New in 1.9
 
 - [Native flop and turn](native19.md) adds `solveWideNative` from `@riffle/engine/native`. Build once on the target CPU. Supply a menu per street or cumulative betting lines and request private-hand policies along specific paths.

@@ -1,0 +1,10 @@
+{"id":7,"turnRamp":32,"riverRamp":32,"floorEV":[122.038344281,117.453345868],"exploitability":8.25415492555}
+{"id":7,"turnRamp":8,"riverRamp":32,"floorEV":[122.846298403,118.154950092],"exploitability":7.49937575243}
+{"id":7,"turnRamp":32,"riverRamp":8,"floorEV":[122.434403978,117.992126136],"exploitability":7.78673494303}
+{"id":7,"turnRamp":8,"riverRamp":8,"floorEV":[123.483801588,118.805524433],"exploitability":6.85533698919}
+{"id":7,"turnRamp":12,"riverRamp":32,"floorEV":[122.470652114,117.746761836],"exploitability":7.89129302495}
+{"id":7,"turnRamp":32,"riverRamp":12,"floorEV":[122.333051212,117.880400869],"exploitability":7.8932739595}
+{"id":7,"turnRamp":12,"riverRamp":12,"floorEV":[122.978343079,118.455668913],"exploitability":7.28299400441}
+{"id":7,"turnRamp":16,"riverRamp":32,"floorEV":[122.087165583,117.473226245],"exploitability":8.21980408606}
+{"id":7,"turnRamp":32,"riverRamp":16,"floorEV":[122.26655885,118.075202358],"exploitability":7.82911939576}
+{"id":7,"turnRamp":16,"riverRamp":16,"floorEV":[122.478595939,118.12234447],"exploitability":7.69952979544}

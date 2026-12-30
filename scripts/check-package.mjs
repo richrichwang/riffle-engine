@@ -150,6 +150,8 @@ try {
    for(const game of [{board:'Js 7s 4s',turn:menu},{board:'Js 7s 4s 9h'}]){
      const r=solveWideNative({...config,...game,inspect:[[],['check','check','Tc']]},{binary});
      assert.equal(r.iterations,5);
+     assert.equal(r.storage,'compact');
+     assert.ok(r.trackedBytes>=r.strategyBytes && r.strategyBytes>0);
      assert.deepEqual(r.policies[1].actions,['check','bet 50']);
      assert.ok(r.exploitability>0 && Math.abs(r.ev[0]+r.ev[1]-100)<1e-6);
    }

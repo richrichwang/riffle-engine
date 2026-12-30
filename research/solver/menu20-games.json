@@ -1,0 +1,325 @@
+[
+  {
+    "seed": 20192062,
+    "id": 0,
+    "config": {
+      "board": "Kd 8c 7h",
+      "oop": "TT+,AJs+,A5s:0.5,KQs,AKo,AQo:0.5",
+      "ip": "99+,AJs+,KQs:0.5,AKo:0.5,AQo:0.25,AA:0.5",
+      "pot": 256,
+      "stack": 256,
+      "betSizes": [
+        [
+          0.25
+        ],
+        [
+          0.5,
+          0.75
+        ]
+      ],
+      "raiseSizes": [
+        0.5
+      ],
+      "maxRaises": 1,
+      "river": {
+        "betSizes": [
+          [
+            0.5,
+            1
+          ],
+          [
+            0.5
+          ]
+        ],
+        "raiseSizes": [
+          0.5
+        ],
+        "maxRaises": 1
+      },
+      "turn": {
+        "betSizes": [
+          [
+            0.5
+          ],
+          [
+            0.25,
+            0.75
+          ]
+        ],
+        "raiseSizes": [
+          0.5
+        ],
+        "maxRaises": 1
+      }
+    },
+    "iterations": 20,
+    "budgetMs": 4000
+  },
+  {
+    "seed": 20192062,
+    "id": 1,
+    "config": {
+      "board": "Ks Ac 8s Kh",
+      "oop": "77+,A8s+,A5s,A4s,KTs+,QTs+,JTs,T9s,98s:0.5,AJo+,KQo:0.5",
+      "ip": "55+,A9s+,A5s:0.5,KTs+,QTs+,JTs,98s,87s:0.5,AJo+,ATo:0.5,KQo,KK+:0.5",
+      "pot": 256,
+      "stack": 1536,
+      "betSizes": [
+        [
+          0.25,
+          0.75
+        ],
+        [
+          0.25,
+          1
+        ]
+      ],
+      "raiseSizes": [
+        0.5,
+        0.625,
+        0.75,
+        1,
+        1.25,
+        1.5,
+        64
+      ],
+      "maxRaises": 1,
+      "river": {
+        "betSizes": [
+          [
+            0.25,
+            0.5,
+            1,
+            1.5
+          ],
+          [
+            0.25,
+            0.75,
+            1.25,
+            2
+          ]
+        ],
+        "raiseSizes": [
+          0.5,
+          64
+        ],
+        "maxRaises": 1
+      }
+    },
+    "iterations": 56,
+    "budgetMs": 4000
+  },
+  {
+    "seed": 20192062,
+    "id": 2,
+    "config": {
+      "board": "Jh 3h 5d",
+      "oop": "TT+,AJs+,KQs,A5s:0.5,AKo,AQo:0.5",
+      "ip": "99+,ATs+,KJs+,QJs:0.5,AKo:0.5,AQo,KK+:0.5",
+      "pot": 256,
+      "stack": 384,
+      "betSizes": [
+        [
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0.75
+        ]
+      ],
+      "raiseSizes": [
+        0.5
+      ],
+      "maxRaises": 1,
+      "river": {
+        "betSizes": [
+          [
+            0.5
+          ],
+          [
+            0.25,
+            1
+          ]
+        ],
+        "raiseSizes": [
+          0.5
+        ],
+        "maxRaises": 1
+      },
+      "turn": {
+        "betSizes": [
+          [
+            0.75
+          ],
+          [
+            0.5
+          ]
+        ],
+        "raiseSizes": [
+          0.5
+        ],
+        "maxRaises": 1
+      }
+    },
+    "iterations": 20,
+    "budgetMs": 4000
+  },
+  {
+    "seed": 20192062,
+    "id": 3,
+    "config": {
+      "board": "Ah Kd Ks 6h",
+      "oop": "88+,A9s+,A5s:0.5,A4s:0.5,KTs+,QTs+,JTs,T9s:0.5,AQo+,AJo:0.5,KQo:0.5",
+      "ip": "77+,ATs+,A5s:0.5,A4s:0.5,KTs+,QTs+,JTs,T9s:0.5,98s,AQo+,KQo:0.5,KK+:0.25",
+      "pot": 256,
+      "stack": 1280,
+      "betSizes": [
+        [
+          0.5,
+          1.25
+        ],
+        [
+          0.25,
+          0.75,
+          1.25
+        ]
+      ],
+      "raiseSizes": [
+        0.5,
+        1
+      ],
+      "maxRaises": 2,
+      "river": {
+        "betSizes": [
+          [
+            0.25,
+            0.75,
+            1.5
+          ],
+          [
+            0.25,
+            1,
+            2
+          ]
+        ],
+        "raiseSizes": [
+          0.5,
+          1
+        ],
+        "maxRaises": 1
+      }
+    },
+    "iterations": 56,
+    "budgetMs": 4000
+  },
+  {
+    "seed": 20192062,
+    "id": 4,
+    "config": {
+      "board": "5d 4d Jc",
+      "oop": "99+,AJs+,KQs,AKo,AQo:0.5,A5s:0.25",
+      "ip": "88+,ATs+,KJs+,QJs,T9s:0.5,AQo+,AKo:0.5,KK+:0.25",
+      "pot": 256,
+      "stack": 320,
+      "betSizes": [
+        [
+          0.25,
+          0.75
+        ],
+        [
+          0.5,
+          0.75
+        ]
+      ],
+      "raiseSizes": [
+        0.5
+      ],
+      "maxRaises": 1,
+      "river": {
+        "betSizes": [
+          [
+            0.5,
+            0.75
+          ],
+          [
+            0.75
+          ]
+        ],
+        "raiseSizes": [
+          0.25
+        ],
+        "maxRaises": 1
+      },
+      "turn": {
+        "betSizes": [
+          [
+            0.5
+          ],
+          [
+            0.75
+          ]
+        ],
+        "raiseSizes": [
+          0.5
+        ],
+        "maxRaises": 1
+      }
+    },
+    "iterations": 20,
+    "budgetMs": 4000
+  },
+  {
+    "seed": 20192062,
+    "id": 5,
+    "config": {
+      "board": "2c 7h Jc 6c",
+      "oop": "66+,ATs+,A5s:0.5,KTs+,QTs+,JTs,98s,87s:0.5,AJo+,ATo:0.5,KQo",
+      "ip": "66+,A8s+,A5s,A4s,KTs+,QTs+,JTs,T9s,98s:0.5,AJo+,KQo:0.5,AA:0.5",
+      "pot": 256,
+      "stack": 1792,
+      "betSizes": [
+        [
+          0.25,
+          0.5,
+          1.25
+        ],
+        [
+          0.5,
+          1
+        ]
+      ],
+      "raiseSizes": [
+        0.5,
+        0.75,
+        1,
+        1.5,
+        2,
+        64
+      ],
+      "maxRaises": 1,
+      "river": {
+        "betSizes": [
+          [
+            0.25,
+            0.5,
+            1.25,
+            2
+          ],
+          [
+            0.5,
+            1,
+            1.5
+          ]
+        ],
+        "raiseSizes": [
+          0.75,
+          64
+        ],
+        "maxRaises": 1
+      }
+    },
+    "iterations": 56,
+    "budgetMs": 4000
+  }
+]

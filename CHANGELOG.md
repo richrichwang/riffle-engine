@@ -1,5 +1,12 @@
 # Release history
 
+## 2.0.0 · 2026-12-29
+
+- [Native C++](research/solver/native20.md) uses one parallel pass per seat after the first iteration for eligible trees. The pass groups future boards across betting histories, schedules cards dynamically and batches compatible river showdowns. Ordered reduction preserves worker-count parity.
+- Compact river storage is now the native default. Only the next strategy is quantized. Averages omit one redundant column per decision. Rebuild the executable and use `storage: 'float32'` for the prior storage layout. The native result exposes storage, strategy bytes, tracked bytes and shared final boards.
+- [Large raise menus](research/solver/menu20.md) at turn starts retain more negative regret. Set `retentionRamp: 32` to restore the old discount on those games.
+- [Published comparisons](BENCHMARKS.md) include held-out trees, repeated scaling tests, an eight-thread extension, independent policy replay, verification of compact sums and new C++ opponents.
+
 ## 1.9.0 · 2026-12-29
 
 - [Native multi-street solving](research/solver/native19.md) adds the Node `solveWideNative` API, complete flop and turn traversal, cumulative betting lines, vectorized policy updates, runout symmetry, batched showdowns and per-combo inspection. Rebuild the optional executable locally. Multiple workers require OpenMP.
