@@ -129,7 +129,7 @@ test('Multi-street wide flop keeps legal raise targets and agrees with TypeScrip
   const wasm = solveWideFlop({ ...game, backend: 'wasm' });
   const ts = solveWideFlop({ ...game, backend: 'typescript' });
   assert.equal(wasm.runoutsTrained, 2352);
-  assert.equal(wasm.averaging, 'compact');
+  assert.equal(wasm.averaging, 'packedPredictive');
   assert.equal(wasm.retentionRamp, 16);
   assert.equal(wasm.negativeRetention, 0.95);
   assert.deepEqual(wasm.inspect(['bet 33']).actions, ['fold', 'call', 'raise to 158']);

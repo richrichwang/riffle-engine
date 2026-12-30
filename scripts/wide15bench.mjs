@@ -9,10 +9,11 @@ import { cases, budget as settings } from './wide15lab-fixtures.mjs';
 import { auditRust } from './wide15lab-audit.mjs';
 
 const [name, mode, ordered = 'peer,predictive,refined'] = process.argv.slice(2);
-assert.ok(['fixed', 'timed', 'smoke'].includes(mode));
+assert.ok(['fixed', 'timed', 'prefix', 'smoke'].includes(mode));
 assert.ok(/^[a-z0-9-]+$/.test(name));
 const compact = ordered.split(',').includes('compact');
-const extra = !compact && /^rust-[ab]-/.test(name);
+const stable = ordered.split(',').includes('stable');
+const extra = !stable && !compact && /^rust-[ab]-/.test(name);
 const c =
   cases[name] ?? JSON.parse(readFileSync(new URL('./wide15/' + name + '.json', import.meta.url)));
 const flop = !!c.turn,
@@ -39,6 +40,20 @@ const params = {
   chipScale: 1,
   isomorphism: true,
 };
+// The first completed step crossing a soft deadline may benefit either
+// player. Reconstruct both strategies at the last pre-deadline step.
+const prefix =
+  mode === 'prefix'
+    ? readFileSync(new URL('../research/solver/stable16.ndjson', import.meta.url), 'utf8')
+        .trim()
+        .split('\n')
+        .map((x) => JSON.parse(x))
+        .find((x) => x.mode === 'timed' && x.name === name)
+    : null;
+if (mode === 'prefix') {
+  assert.ok(prefix && stable && !compact);
+  assert.deepEqual(c, prefix.config);
+}
 const order = ordered.split(',');
 const result = {
   name,
@@ -54,6 +69,8 @@ const result = {
 let peer, game;
 for (const key of order) {
   global.gc?.();
+  const target = prefix ? prefix[key].iterations - 1 : n;
+  assert.ok(target > 0);
   const usage = process.cpuUsage();
   const start = performance.now();
   if (key === 'peer') {
@@ -61,14 +78,14 @@ for (const key of order) {
       workers: 1,
       precision: 'f32',
       algorithm: 'dcfr',
-      iterations: n,
+      iterations: target,
     });
     const setup = performance.now() - start;
     let clock;
     do {
       run.step(1);
       clock = performance.now() - start;
-    } while (run.completed < n && (!budget || clock < budget));
+    } while (run.completed < target && (!budget || clock < budget));
     peer = run.snapshot();
     assert.equal(peer.iterations, run.completed);
     assert.equal(run.workers, 1);
@@ -86,15 +103,16 @@ for (const key of order) {
     };
     run.close();
   } else {
-    assert.ok(['refined', 'predictive', 'compact'].includes(key));
+    assert.ok(['refined', 'predictive', 'compact', 'stable'].includes(key));
     const g = (flop ? solveWideFlop : solveWideTurn)({
       ...c,
       backend: 'wasm',
-      averaging: key,
-      iterations: n,
+      averaging: key === 'stable' ? undefined : key,
+      iterations: target,
       trainingBudgetMs: budget,
     });
-    if (key === (compact ? 'compact' : 'predictive')) game = g;
+    if (key === 'stable') assert.equal(g.averaging, flop ? 'packedPredictive' : 'compact');
+    if (key === (stable ? 'stable' : compact ? 'compact' : 'predictive')) game = g;
     const {
       iterations,
       averaging,
@@ -142,7 +160,7 @@ for (const key of order) {
   const s = result[key];
   s.cpuMs = (u.user + u.system) / 1000;
   if (budget) assert.ok(s.clock >= budget);
-  else assert.equal(s.iterations, n);
+  else assert.equal(s.iterations, target);
   console.error(
     name,
     mode,

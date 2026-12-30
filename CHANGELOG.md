@@ -1,9 +1,11 @@
 # Release history
 
-## 1.6.0 · development preview
+## 1.6.0 · 2026-12-29
 
-- Made [compact averaging](research/solver/wide16.md) the full multi-action wide default. Restored the positive regret power to 1.4 on turns. Combined blocker accounting for river folds and calls in C++/WebAssembly. Explicit predictive settings remain available.
-- Added [short river clocks](research/solver/clock16.md), minimum work checks and a prepared fallback worker for Node. Other applications can use the synchronous guard. Rebuild any optional native executable.
+- Added [packed prediction](research/solver/stable16.md) in TypeScript and C++/WebAssembly for full multi-action flops. Full multi-action turns use compact averaging. Explicit predictive settings remain available.
+- Reduced [setup costs](research/solver/setup16.md) by sharing board masks and building smaller lookup tables. Fused fold and showdown work and cached eligible all-in outcomes. Added [six held-out games](research/solver/unseen16.md).
+- Added [river time budgets](research/solver/clock16.md), minimum work checks and [prepared Node sessions](research/solver/deadline16.md). Use `serve` for a prepared answer and `solve` to wait for a new attempt. Rebuild any optional native executable.
+
 - Added [external policy validation](research/solver/external16.md), two commercial reference checks, a public [Pokerbots diagnostic](research/solver/coverage16.md) and repeatable throughput tests. The Node package includes 1.6 logs. The repository holds earlier archives.
 
 ## 1.5.0 · 2026-12-29

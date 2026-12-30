@@ -64,7 +64,7 @@ test('All-in turns, full public river coverage and single-size defaults', () => 
   const check = { betSizes: [[], []], raiseSizes: [], maxRaises: 0 } as WideTurnConfig['river'];
   const c = { ...spot, stack: 80, board: 'Tc 8c 2c', turn: check, river: check, iterations: 2 };
   const g = solveWideFlop(c);
-  assert.equal(g.averaging, 'compact');
+  assert.equal(g.averaging, 'packedPredictive');
   assert.equal(g.retentionRamp, 16);
   assert.equal(g.runoutsTrained, 2352);
   near(g.replay().exploitability, g.exploitability);

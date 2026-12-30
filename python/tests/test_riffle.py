@@ -20,6 +20,14 @@ class OfflineTests(unittest.TestCase):
         self.assertGreaterEqual(report["safety"]["floorEV"], report["safety"]["minimum"])
         self.assertNotIn("history", report)
 
+    def test_packed_flop(self):
+        spot = r.example("wide")
+        spot.update(oop="AA,77,KQs", ip="JJ,99,QJs", iterations=2, betSizes=[[], [0.5, 1]])
+        result = r.run("wide", spot)
+        self.assertEqual(result["runoutsEvaluated"], 2352)
+        self.assertEqual(result["averaging"], "packedPredictive")
+        self.assertEqual(result["trainingBytes"], 2 * result["policyBytes"])
+
     def test_wide_turn(self):
         spot = r.example("wide-turn")
         result = r.run("wide-turn", dict(spot, iterations=2))

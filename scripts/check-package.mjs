@@ -49,6 +49,13 @@ try {
       assert.equal(result.solution.iterations,125);
       assert.equal(result.source,'deadline');
       assert.ok(result.solution.strategy(result.solution.root).length);
+      const served=runner.serve(30000,500);
+      assert.equal(served.source,'baseline');
+      assert.ok(Object.isFrozen(served.opening) && Object.isFrozen(served.solution));
+      assert.deepEqual(served.opening,served.solution.strategy(served.solution.root));
+      const done=await served.refreshDone;
+      assert.equal(done.iterations,500);
+      assert.ok(runner.best().exploitability<=runner.baselineGap);
     } finally {await runner.close()}
     console.log('Deadline and external comparator imports passed');
   `,

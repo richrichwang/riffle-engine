@@ -30,7 +30,7 @@ export type WideFlopConfig = Pick<
   seed?: number;
   /** First-pass policy on the initial street. Balanced by default for multi-action turns. */
   openingPrior?: 'balanced' | 'uniform';
-  averaging?: 'compact' | 'predictive' | 'refined' | 'accelerated' | 'cubic';
+  averaging?: 'packedPredictive' | 'compact' | 'predictive' | 'refined' | 'accelerated' | 'cubic';
   /** Extrapolate the latest regret change in predictive mode. */
   prediction?: number;
   /** Power for own-reach strategy averaging in predictive mode. */
@@ -68,7 +68,7 @@ export type WideFlopResult = WideDecision & {
   iterations: number;
   backend: 'wasm' | 'typescript';
   openingPrior: 'balanced' | 'uniform';
-  averaging: 'compact' | 'predictive' | 'refined' | 'accelerated' | 'cubic';
+  averaging: 'packedPredictive' | 'compact' | 'predictive' | 'refined' | 'accelerated' | 'cubic';
   /** Retention cap. When retentionRamp > 0 the rate at visit t is min(cap,t/(t+retentionRamp)). */
   negativeRetention: number;
   retentionRamp: number;
@@ -133,52 +133,70 @@ export type Frame = {
   discount: number;
 };
 
+// All public frames have the same fields. In particular a single prototype
+// getter handles lazy showdown lookup on all 2,352 ordered runouts.
+class PublicFrame implements Frame {
+  children: Frame[] = [];
+  deck: Frame[] = [];
+  visits = 0;
+  negative = 0;
+  positive = 1;
+  discount = 1;
+  private cached?: Matchups;
+  constructor(
+    public board: number[],
+    public hands: Pair<Hand[]>,
+    public index: Pair<Uint16Array>,
+    public offset: Pair<number>,
+    private seen: (Matchups | undefined)[],
+  ) {}
+  get match(): Matchups {
+    if (this.cached) return this.cached;
+    const b = this.board;
+    if (b.length < 5) return (this.cached = new Matchups(b, this.hands));
+    // Reversing turn and river preserves showdown ranks and hand order.
+    // Each history still has its own strategy and parent hand indices.
+    const key = Math.min(b[3], b[4]) * 52 + Math.max(b[3], b[4]);
+    return (this.cached = this.seen[key] ??= new Matchups(b, this.hands));
+  }
+}
 function makeFrames(board: number[], hands: Pair<Hand[]>, lazy: boolean) {
-  const seen = new Map<number, Matchups>();
+  const seen: (Matchups | undefined)[] = [];
   const offsets = [0, 1, 2].map(() => pair(() => 0));
   function make(cards: number[], list: Pair<Hand[]>, index: Pair<Uint16Array>): Frame {
     const street = cards.length - 3;
-    const offset = pair((p) => offsets[street][p]);
-    for (const p of [0, 1] as const) offsets[street][p] += list[p].length;
-    // Reversing the two future cards preserves ranks and the order of
-    // surviving hands, but the two histories need independent policies.
-    const key =
-      street === 2 ? Math.min(cards[3], cards[4]) * 52 + Math.max(cards[3], cards[4]) : -1;
-    function create() {
-      const match = seen.get(key) ?? new Matchups(cards, list);
-      if (key >= 0) seen.set(key, match);
-      return match;
-    }
-    // Suit-equivalent river tables are only needed when replaying an
-    // external strategy that may break symmetry. Construct them on demand.
-    let match = lazy && street === 2 ? undefined : create();
-    const children: Frame[] = [];
-    if (street < 2)
-      for (let c = 0; c < 52; c++) {
-        if (cards.includes(c)) continue;
-        const idx = pair((p) => {
-          const keep = [];
-          for (let k = 0; k < list[p].length; k++) if (!list[p][k].includes(c)) keep.push(k);
-          return Uint16Array.from(keep);
-        });
-        const subset = pair((p) => Array.from(idx[p], (k) => list[p][k]));
-        children.push(make([...cards, c], subset, idx));
+    const offset: Pair<number> = [offsets[street][0], offsets[street][1]];
+    offsets[street][0] += list[0].length;
+    offsets[street][1] += list[1].length;
+    const frame = new PublicFrame(cards, list, index, offset, seen);
+    // Suit-equivalent river tables are only needed for external replays.
+    if (!lazy || street < 2) void frame.match;
+    if (street === 2) return frame;
+    for (let c = 0; c < 52; c++) {
+      if (cards.includes(c)) continue;
+      // Build the parent map and surviving hands together. Shared typed
+      // array slices keep the survivor order stable without a second copy.
+      const subset: Pair<Hand[]> = [[], []];
+      const idx: Pair<Uint16Array> = [
+        new Uint16Array(list[0].length),
+        new Uint16Array(list[1].length),
+      ];
+      for (let p = 0; p < 2; p++) {
+        const source = list[p],
+          target = subset[p],
+          ids = idx[p];
+        for (let k = 0; k < source.length; k++) {
+          const hand = source[k];
+          if (hand[0] === c || hand[1] === c) continue;
+          ids[target.length] = k;
+          target.push(hand);
+        }
+        if (target.length < ids.length) idx[p] = ids.subarray(0, target.length);
       }
-    return {
-      board: cards,
-      index,
-      offset,
-      hands: list,
-      get match() {
-        return (match ??= create());
-      },
-      children,
-      deck: children.slice(),
-      visits: 0,
-      negative: 0,
-      positive: 1,
-      discount: 1,
-    };
+      frame.children.push(make([...cards, c], subset, idx));
+    }
+    frame.deck = frame.children.slice();
+    return frame;
   }
   return make(
     board,
@@ -283,8 +301,17 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     config.negativeRetention !== undefined;
   const averaging =
     config.averaging ??
-    (samples < 48 ? 'cubic' : !multi ? 'accelerated' : customized ? 'predictive' : 'compact');
-  const compact = averaging === 'compact';
+    (samples < 48
+      ? 'cubic'
+      : !multi
+        ? 'accelerated'
+        : customized
+          ? 'predictive'
+          : boardLength === 3
+            ? 'packedPredictive'
+            : 'compact');
+  const packed = averaging === 'packedPredictive';
+  const compact = averaging === 'compact' || packed;
   const predictive = averaging === 'predictive';
   if (
     !predictive &&
@@ -332,7 +359,11 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       config.positivePower !== undefined)
   )
     throw new RangeError('prediction, positivePower and averagePower require predictive averaging');
-  const prediction = predictive ? (config.prediction ?? (boardLength === 3 ? 0.2 : 0.25)) : 0;
+  const prediction = packed
+    ? 0.2
+    : predictive
+      ? (config.prediction ?? (boardLength === 3 ? 0.2 : 0.25))
+      : 0;
   const exponent = predictive
     ? (config.averagePower ?? 5)
     : compact || averaging === 'refined'
@@ -380,7 +411,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     // WebAssembly allocates only canonical rivers. Apply its physical limit in
     // the kernel planner, before growing linear memory.
     const limit = useWasm && multi ? 4 : 1;
-    if (bytes * (!useWasm && prediction ? 1.5 : 1) > limit * 1024 ** 3) throw tooBig();
+    if (bytes * (!useWasm && !packed && prediction ? 1.5 : 1) > limit * 1024 ** 3) throw tooBig();
     const depth = line.length;
     const node: Decision = {
       kind: 'decision',
@@ -426,10 +457,10 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     if (kernel?.holds(node)) continue;
     node.regrets = new Float32Array(cells);
     node.sums = new Float32Array(cells);
-    if (prediction) node.forecast = new Float32Array(cells);
+    if (!packed && prediction) node.forecast = new Float32Array(cells);
   }
   const trainingBytes =
-    (prediction ? 3 : 2) *
+    (!packed && prediction ? 3 : 2) *
     (pending.reduce((s, { node }) => s + node.sums.byteLength, 0) + (kernel?.sumBytes ?? 0));
   let rng = seed;
   const random = () => {
@@ -444,6 +475,29 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       : negativeRetention;
     frame.positive = power / (power + 1);
     frame.discount = (t / (t + 1)) ** exponent;
+  }
+
+  // One word holds two bfloat16 values, preserving float32's exponent range.
+  // Low half: discounted regret. High half: optimistic score. The average
+  // is a separate float32. Match the SIMD half-up magnitude rounding rule.
+  const bits = new Uint32Array(1),
+    fv = new Float32Array(bits.buffer);
+  function previous(x: number) {
+    fv[0] = x;
+    bits[0] <<= 16;
+    return fv[0];
+  }
+  function compose(acc: number, delta: number) {
+    fv[0] = acc;
+    const lo = (bits[0] + 0x8000) >>> 16;
+    fv[0] = acc + delta * prediction;
+    bits[0] = ((bits[0] + 0x8000) & 0xffff0000) | lo;
+    return fv[0];
+  }
+  function forecast(x: number) {
+    fv[0] = x;
+    bits[0] &= 0xffff0000;
+    return fv[0];
   }
 
   // On the first pass both seats see the same initial-street strategy. A uniform choice
@@ -533,15 +587,22 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     const start = frame.offset[p] * a;
     if (a === 2) {
       for (let k = 0; k < 2 * n; k += 2) {
-        const x = Math.max(source[start + k], 0),
-          y = Math.max(source[start + k + 1], 0);
+        const x = Math.max(train && packed ? forecast(source[start + k]) : source[start + k], 0),
+          y = Math.max(
+            train && packed ? forecast(source[start + k + 1]) : source[start + k + 1],
+            0,
+          );
         dest[k] = x + y > 0 ? x / (x + y) : 0.5;
         dest[k + 1] = 1 - dest[k];
       }
     } else
       for (let k = 0; k < n * a; k += a) {
         let sum = 0;
-        for (let j = k; j < k + a; j++) sum += dest[j] = Math.max(source[start + j], 0);
+        for (let j = k; j < k + a; j++)
+          sum += dest[j] = Math.max(
+            train && packed ? forecast(source[start + j]) : source[start + j],
+            0,
+          );
         for (let j = k; j < k + a; j++) dest[j] = sum > 0 ? dest[j] / sum : 1 / a;
       }
   }
@@ -629,8 +690,8 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       if (!leaf)
         for (let k = 0; k < size; k++) {
           const i = start + 2 * k;
-          const x = Math.max(0, source[i]),
-            y = Math.max(0, source[i + 1]);
+          const x = Math.max(0, packed ? forecast(source[i]) : source[i]),
+            y = Math.max(0, packed ? forecast(source[i + 1]) : source[i + 1]);
           const w = x + y > 0 ? x / (x + y) : 0.5;
           if (mine) policy[k] = w;
           next[k] = reach[k] * w;
@@ -652,8 +713,8 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
         const i = start + 2 * k;
         let w = policy[k];
         if (leaf) {
-          const x = Math.max(0, source[i]),
-            y = Math.max(0, source[i + 1]);
+          const x = Math.max(0, packed ? forecast(source[i]) : source[i]),
+            y = Math.max(0, packed ? forecast(source[i + 1]) : source[i + 1]);
           w = x + y > 0 ? x / (x + y) : 0.5;
         }
         const id = orbit ? orbit[k] : k;
@@ -666,12 +727,12 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
           abs = Math.abs(v);
         const x = Math.abs(dl) <= 256 * Number.EPSILON * Math.max(Math.abs(left), abs) ? 0 : dl;
         const y = Math.abs(dr) <= 256 * Number.EPSILON * Math.max(Math.abs(right), abs) ? 0 : dr;
-        const l = regrets[i] + x,
-          r = regrets[i + 1] + y;
+        const l = (packed ? previous(regrets[i]) : regrets[i]) + x,
+          r = (packed ? previous(regrets[i + 1]) : regrets[i + 1]) + y;
         const leftRegret = l * (l > 0 ? positive : frame.negative);
         const rightRegret = r * (r > 0 ? positive : frame.negative);
-        regrets[i] = leftRegret;
-        regrets[i + 1] = rightRegret;
+        regrets[i] = packed ? compose(leftRegret, x) : leftRegret;
+        regrets[i + 1] = packed ? compose(rightRegret, y) : rightRegret;
         if (node.forecast) {
           node.forecast[i] = leftRegret + prediction * x;
           node.forecast[i + 1] = rightRegret + prediction * y;
@@ -726,9 +787,9 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
           256 * Number.EPSILON * Math.max(Math.abs(values[j][k]), Math.abs(out[k]))
         )
           d = 0;
-        const r = regrets[i] + d;
+        const r = (packed ? previous(regrets[i]) : regrets[i]) + d;
         const discounted = r * (r > 0 ? frame.positive : frame.negative);
-        regrets[i] = discounted;
+        regrets[i] = packed ? compose(discounted, d) : discounted;
         if (node.forecast) node.forecast[i] = discounted + prediction * d;
         sums[i] = (sums[i] + own[k] * policy[k * a + j]) * frame.discount;
       }

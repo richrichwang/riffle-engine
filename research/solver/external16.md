@@ -8,16 +8,17 @@ We tested offline Hold’em games against published numbers, including a modern 
 
 | Solver | Exploitability after 60 steps, chips | Evidence |
 | --- | ---: | --- |
+| Riffle packed predictive | 0.034598 | [Local run](external16-edge-packed.json) |
 | Riffle predictive | 0.034696 | [Local run](external16-edge-predictive.json) |
 | OpenSolver | 0.042 | Published by OpenSolver |
 | Riffle compact | 0.051989 | [Local run](external16-edge.json) |
 | PioSOLVER Edge 3.10.1 | 0.182 | Published by OpenSolver |
 
-Predictive had the smallest reported gap here. Compact used 72,180,256 training bytes versus 108,270,384 for predictive, at a higher gap than OpenSolver. The timing fields record individual runs under varying host loads. They do not support speed rankings. Each solver counts its own steps. We could not replay the other programs’ policies, verify every internal setting or equalize work per iteration. This single comparison cannot establish which program wins a match.
+Packed prediction had the smallest reported gap here, barely ahead of full prediction. Both packed and compact used 72,180,256 training bytes versus 108,270,384 for predictive. The timing fields record individual runs under varying host loads. They do not support speed rankings. Each solver counts its own steps. We could not replay the other programs’ policies, verify every internal setting or equalize work per iteration. This single comparison cannot establish which program wins a match.
 
 The [test harness](../../scripts/external16edge.mjs) substitutes a [fixture-specific tree builder](../../scripts/external16lines.mjs) only while loading the wide solver. This lets us test asymmetric branches outside the public street menus without changing training or evaluation. The builder reads each [UPI](https://piosolver.com/docs/upi/) wager as a cumulative commitment and adds the implied checks, calls and folds. For example, after a flop bet to 20, raise to 60 and call, the turn commitment of 160 costs 100 more. A river shove then costs 780. The harness checks ten action menus, every requested wager, each new street’s pot and stack, and replays the entire Riffle policy to check the score.
 
-The two ranges contain 498 and 322 live combinations after removing the flop, counting each seat’s own hands before opponent blockers. Padding each player’s table with the other player’s zero-weight hands would change storage. There are 6 flop, 15 turn and 24 river decision nodes before multiplying by board counts, including forced checks. Both runs cover all 2,352 ordered public runouts.
+The two ranges contain 498 and 322 live combinations after removing the flop, counting each seat’s own hands before opponent blockers. Padding each player’s table with the other player’s zero-weight hands would change storage. There are 6 flop, 15 turn and 24 river decision nodes before multiplying by board counts, including forced checks. All three runs cover all 2,352 ordered public runouts.
 
 ## Q♠ J♥ 2♥ against two published commercial results
 
@@ -72,5 +73,6 @@ taskset -c 0 node --import tsx scripts/external16solve.mjs 150 compact > /tmp/ri
 taskset -c 0 node --import tsx scripts/external16solve.mjs 220 compact > /tmp/riffle-220.json
 node --import tsx scripts/external16report.mjs /tmp/riffle-150.json /tmp/riffle-220.json
 taskset -c 0 node --import tsx scripts/external16edge.mjs > /tmp/riffle-edge.json
+taskset -c 0 node --import tsx scripts/external16edge.mjs packedPredictive > /tmp/riffle-edge-packed.json
 taskset -c 0 node --import tsx scripts/external16edge.mjs predictive > /tmp/riffle-edge-predictive.json
 ```

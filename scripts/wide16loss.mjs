@@ -35,7 +35,10 @@ const endpoints = [row.compact.iterations, row.peer.iterations];
 const peerSteps = +process.argv[2],
   iterations = +process.argv[3],
   averaging = process.argv[4] ?? 'compact';
-assert.ok(endpoints.includes(iterations) && ['compact', 'predictive'].includes(averaging));
+assert.ok(
+  endpoints.includes(iterations) &&
+    ['compact', 'predictive', 'packedPredictive'].includes(averaging),
+);
 assert.ok(endpoints.includes(peerSteps));
 const run = createRun(defineSpot(params), {
   iterations: peerSteps,

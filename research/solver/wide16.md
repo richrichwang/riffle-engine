@@ -1,4 +1,6 @@
-# Riffle 1.6 wide turn and flop comparison
+# Riffle 1.6 preview wide turn and flop comparison
+
+These are archived preview results. See the [stable release tests](stable16.md) for the new defaults.
 
 Riffle completed more updates than poker-flopsolve on **9 of 10** shared 20–45 second budgets, up from [4 of 10 in 1.5](wide15.md). At equal steps, Riffle gained expected chips against the peer on every game. At equal time it gained on nine. **Use compact for a tight memory budget. For a fixed number of flop updates, try predictive.** Predictive had a smaller exploitability gap on all five of these flops.
 

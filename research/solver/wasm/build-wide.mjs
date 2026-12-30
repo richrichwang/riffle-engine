@@ -10,7 +10,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'riffle-wasm-'));
 try {
   const binary = join(tmp, 'wide.wasm');
   const source = fileURLToPath(new URL('wide.cpp', import.meta.url));
-  const names = ['base', 'batch'];
+  const names = ['base', 'batch', 'prepareAllIns', 'allIn'];
   execFileSync(
     process.env.ZIG || 'zig',
     [

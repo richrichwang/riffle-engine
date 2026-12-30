@@ -11,10 +11,11 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
-## New in the 1.6 preview
+## New in 1.6
 
-- [Wide turns and flops](wide16.md) use `compact` for full multi-size and raise trees. For fixed-step flop accuracy also try `predictive`. The [controlled comparison](schedule16.md) reports both gains and regressions.
-- [River clocks](clock16.md) support `timeBudgetMs` and `minIterations`. Node callers can import `prepareRiverDeadline` from `@riffle/engine/deadline` for repeated calls on a prepared game.
+- [Wide turns and flops](stable16.md) use two training vectors by default on full multi-size and raise trees. Turns use `compact` and flops use `packedPredictive`. The latter rounds regrets and forecasts to 16 bits each. Use `averaging: 'predictive'` for a separate full-precision forecast vector.
+- [River clocks](clock16.md) support `timeBudgetMs` and `minIterations`. Import `prepareRiverDeadline` from `@riffle/engine/deadline` in Node. [Prepared sessions](deadline16.md) offer synchronous `serve(50)` with background refresh and asynchronous `solve(50)` for a fresh attempt.
+
 - [External comparisons](external16.md) include two published commercial examples. Import `compareExternal` from `@riffle/engine/compare` to replay a complete policy in a matching game.
 - [Public MIT opponent](coverage16.md) records how often a 2026 entrant could use its saved strategy before and after a lookup correction.
 

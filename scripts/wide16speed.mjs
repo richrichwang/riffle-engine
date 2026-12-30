@@ -25,8 +25,9 @@ assert.equal(
     .version,
   '0.5.0',
 );
-assert.equal(JSON.parse(readFileSync(resolve(legacy, 'package.json'))).version, '1.5.0');
-const local = version === 'compact';
+if (version === 'predictive')
+  assert.equal(JSON.parse(readFileSync(resolve(legacy, 'package.json'))).version, '1.5.0');
+const local = version === 'compact' || version === 'stable' || version === 'full';
 assert.ok(local || version === 'predictive' || version === 'peer');
 const api =
   version === 'peer'
@@ -70,9 +71,19 @@ if (version === 'peer') {
   const game = (c.turn ? api.solveWideFlop : api.solveWideTurn)({
     ...c,
     iterations: steps,
+    averaging: version === 'compact' ? 'compact' : version === 'full' ? 'predictive' : undefined,
     backend: 'wasm',
   });
-  assert.equal(game.averaging, version);
+  assert.equal(
+    game.averaging,
+    version === 'stable'
+      ? c.turn
+        ? 'packedPredictive'
+        : 'compact'
+      : version === 'full'
+        ? 'predictive'
+        : version,
+  );
   assert.equal(game.iterations, steps);
   assert.equal(game.runoutsTrained, c.turn ? 2352 : 48);
   const { setup, training, total } = game.timingMs;
@@ -80,6 +91,7 @@ if (version === 'peer') {
     setup,
     training,
     total,
+    averaging: game.averaging,
     trainingBytes: game.trainingBytes,
     policyBytes: game.policyBytes,
     gap: game.exploitability,

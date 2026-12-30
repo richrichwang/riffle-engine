@@ -115,6 +115,9 @@ test('Physical turn and flop profiles reproduce self-play and all best-response 
 test('Published comparison archives agree on their game, coverage, replay and exploitability', () => {
   const load = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
   const compact = load('external16-edge.json');
+  const packed = load('external16-edge-packed.json');
+  assert.equal(packed.averaging, 'packedPredictive');
+  assert.equal(packed.trainingBytes, compact.trainingBytes);
   const predictive = load('external16-edge-predictive.json');
   const reference = load('external16-v16.json');
   const longer = load('external16-v16-220.json');
@@ -133,13 +136,15 @@ test('Published comparison archives agree on their game, coverage, replay and ex
   assert.equal(Object.keys(reference.root).length, 273);
   for (const key of ['board', 'pot', 'stack', 'oop', 'ip', 'lines', 'tree', 'hands'])
     assert.deepEqual(compact[key], predictive[key]);
-  for (const row of [compact, predictive]) {
+  for (const row of [compact, predictive, packed]) {
+    for (const field of ['board', 'pot', 'stack', 'oop', 'ip', 'lines', 'tree', 'hands'])
+      assert.deepEqual(row[field], compact[field]);
     assert.deepEqual(row.hands, [498, 322]);
     assert.equal(row.iterations, 60);
     assert.equal(row.lines.length, 5);
     close(row.exploitability, row.replay.exploitability);
   }
-  for (const row of [compact, predictive, reference, longer]) {
+  for (const row of [compact, predictive, packed, reference, longer]) {
     const pot = row.config?.pot ?? row.pot;
     assert.equal(row.runoutsTrained, 2352);
     assert.equal(row.runoutsEvaluated, 2352);

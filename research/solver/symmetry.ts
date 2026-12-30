@@ -45,22 +45,37 @@ export function chanceGroups(cards: number[], hands: Pair<Hand[]>, swaps: number
   const groups: Deal[][] = [];
   const used = new Set(cards);
   const positions = swaps.length
-    ? both((p) => new Map(hands[p].map(([a, b], i) => [key(a, b), i])))
+    ? both((p) => {
+        const ids = new Uint16Array(52 * 52);
+        for (let k = 0; k < hands[p].length; k++) {
+          const h = hands[p][k];
+          ids[key(h[0], h[1])] = k;
+        }
+        return ids;
+      })
     : null;
   const changes = swaps.map((suits) => ({
     suits,
-    permute: both((p) =>
-      Uint16Array.from(hands[p], ([a, b]) =>
-        positions![p].get(key(recolor(a, suits), recolor(b, suits)))!,
-      ),
-    ),
+    permute: both((p) => {
+      const permutation = new Uint16Array(hands[p].length);
+      for (let k = 0; k < permutation.length; k++) {
+        const h = hands[p][k];
+        permutation[k] = positions![p][key(recolor(h[0], suits), recolor(h[1], suits))];
+      }
+      return permutation;
+    }),
   }));
   for (let card = 0; card < 52; card++) {
     if (used.has(card)) continue;
     const index = both((p) => {
-      const ids: number[] = [];
-      for (let k = 0; k < hands[p].length; k++) if (!hands[p][k].includes(card)) ids.push(k);
-      return Uint16Array.from(ids);
+      const list = hands[p],
+        ids = new Uint16Array(list.length);
+      let keep = 0;
+      for (let k = 0; k < list.length; k++) {
+        const h = list[k];
+        if (h[0] !== card && h[1] !== card) ids[keep++] = k;
+      }
+      return keep === ids.length ? ids : ids.subarray(0, keep);
     });
     if (!index[0].length || !index[1].length) continue;
     const group: Deal[] = [{ card, index, suits: identity }];
@@ -70,7 +85,11 @@ export function chanceGroups(cards: number[], hands: Pair<Hand[]>, swaps: number
       group.push({
         card: alias,
         suits,
-        index: both((p) => Uint16Array.from(index[p], (k) => permute[p][k])),
+        index: both((p) => {
+          const mapped = new Uint16Array(index[p].length);
+          for (let k = 0; k < mapped.length; k++) mapped[k] = permute[p][index[p][k]];
+          return mapped;
+        }),
       });
       used.add(alias);
     }

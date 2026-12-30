@@ -1,20 +1,22 @@
-# Riffle 1.6 preview benchmarks
+# Riffle 1.6.0 benchmarks
 
-Riffle gained expected chips against poker-flopsolve on all ten games at equal iterations and nine at equal budgets. The [full report](research/solver/wide16.md) records every board, budget, policy replay and timing. The results depend on the game and the duration.
+Riffle earned **positive expected chips in both seats combined on 16 of 16 games** against poker-flopsolve 0.5.0 at equal iterations, and again on matched training clocks. Each game counts once per limit. The comparison covers five original flops and five turns, plus three additional games per street. These are exact policy replays on selected games. They cannot establish an overall solver ranking.
 
-| Test | Compact result | What it measures |
-|---|---:|---|
-| 20–45 second budgets | More updates on 9/10 | One paired solve per game, up from 4/10 in 1.5 |
-| 12–40 updates, four repeats | Faster on 7/10 | 5.5% lower median relative setup and training time vs poker-flopsolve |
-| 3–10 updates, three repeats | Faster on 3/10 | Setup cost remains high on the flop |
-| Training vectors | 33.3% smaller | Two float32 buffers instead of the three used in predictive mode |
-| Short-run peak memory | 17.5% lower | Median of the ten per-game ratios against 1.5 |
-| Fixed-iteration exploitability | Lower on 5/6 vs 1.4 | Lower on 3/10 vs 1.5, including zero of five flops |
-| Nine fresh turns | 20.4% lower mean gap | Lower on all nine vs 1.5 and six vs 1.4 |
+| Panel | Limit | Positive EV | Mean edge in chips per 256-chip pot | Lower exploitability |
+|---|---|---:|---:|---:|
+| [Original](research/solver/stable16.md) | 32 flop or 56 turn steps | 10/10 | +0.9957 | 8/10 |
+| Original | 20–45 s | 10/10 | +1.1208 | 10/10 |
+| [Held out](research/solver/unseen16.md) | 20 flop or 56 turn steps | 6/6 | +0.6094 | 6/6 |
+| Held out | 4 s | 6/6 | +1.5887 | 5/6 |
 
-The [schedule test](research/solver/schedule16.md) separates the forecast from the other discount changes. Use predictive when the flop iteration count is fixed and memory permits.
+Training clocks include setup and stop after a complete update. Final scoring, policy export and replay are separate. Replaying the two policies immediately before the crossing step preserved positive edge in all ten original games, with a mean of +1.1470. All timing results include host stalls. One clock per game offers limited evidence about repeatability.
 
-[Short clocks](research/solver/clock16.md) now detect an interrupted solve and offer a prepared Node fallback. Eight of 108 worker requests still took over 50 ms. The [commercial report](research/solver/external16.md) compares published numbers on two reconstructed flops. The [MIT report](research/solver/coverage16.md) covers 20,000 hands against two builds of a public entrant. These comparisons do not establish a commercial or championship ranking.
+- **Speed.** In separate four-repeat tests Riffle was faster on 7/10 short workloads and 8/10 longer ones, with median relative times 2.5% and 15.7% lower. Short training alone was 2.4% slower. [Setup changes](research/solver/setup16.md) reduced median relative setup time by 54.5% against the preview.
+- **Accuracy and memory.** [Packed prediction](research/solver/stable16.md) beat compact on all five flops and full prediction on four at 32 steps. It used the same training bytes as compact and a third less than full prediction. On the five short flops the median time ratio was 1.044 against compact and 0.840 against full prediction.
+- **50 ms requests.** [Prepared Node reads](research/solver/deadline16.md) missed 0/432 deadlines. Preparation is separate and the returned policy predates the request. Background receipts were late 17/432 times. Calls waiting for a fresh attempt missed 11/216, down from 40/216 in the paired preview runs.
+- **Scope.** [Commercial references](research/solver/external16.md) are published checkpoints. The [MIT study](research/solver/coverage16.md) tested two builds of one public entrant. Neither championship submission was available for a direct match.
+
+[Archived 1.6 preview](research/solver/wide16.md) · [Previous schedule study](research/solver/schedule16.md) · [Reproduction commands](research/solver/stable16.md#reproduce)
 
 # Riffle 1.5 benchmarks
 

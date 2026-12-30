@@ -7,6 +7,22 @@ const folder = 'research/solver/';
 const entry = './' + folder + 'index';
 const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track', 'exploit'];
 const notes = [
+  'stable16.md',
+  'stable16.ndjson',
+  'stable16short.ndjson',
+  'stable16long.ndjson',
+  'stable16modes.ndjson',
+  'stable16prefix.ndjson',
+  'stable16precision.ndjson',
+  'external16-edge-packed.json',
+  'stable16loss.ndjson',
+  'unseen16.md',
+  'unseen16.ndjson',
+  'setup16.md',
+  'setup16.ndjson',
+  'deadline16.md',
+  'deadline16.ndjson',
+  'deadline16serve.ndjson',
   'wide16.md',
   'wide16.ndjson',
   'wide16speed.ndjson',
@@ -199,7 +215,7 @@ for (const file of [
     // examples and reproduction scripts are outside the tarball.
     const base =
       'https://github.com/richrichwang/riffle-engine/blob/' +
-      (process.env.RIFFLE_DOC_REF || 'solver-1.6') +
+      (process.env.RIFFLE_DOC_REF || 'v' + manifest.version) +
       '/' +
       folder;
     const md = await readFile(from, 'utf8');

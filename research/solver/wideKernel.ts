@@ -6,6 +6,16 @@ const seats = [0, 1] as const;
 interface Kernel {
   memory: WebAssembly.Memory;
   base(): number;
+  prepareAllIns(boards: number, count: number, matrix: number, columns: number): void;
+  allIn(
+    matrix: number,
+    rows: number,
+    columns: number,
+    u: number,
+    data: number,
+    stride: number,
+    amount: number,
+  ): void;
   batch(
     root: number,
     boards: number,
@@ -119,17 +129,18 @@ export function makeWideKernel(
     const head = alloc(52 * list.length);
     boards.set(turn, head);
     list.forEach(({ f, extra }, i) => {
-      const record = head + 52 * i;
+      const record = head + 52 * i,
+        match = f.match;
       f.kernelOffset = [offsets[0], offsets[1]];
       const inverse = seats.map((p) => {
-        const packed = f.match.sorted[p].packed;
+        const packed = match.sorted[p].packed;
         const inv = new Uint16Array(packed.length);
         for (let k = 0; k < packed.length; k++) inv[packed[k] >>> 12] = k;
         return inv;
       });
       f.kernelIndex = [inverse[0], inverse[1]];
       for (const p of seats) {
-        const { packed, weakerEnd, strongerStart } = f.match.sorted[p];
+        const { packed, weakerEnd, strongerStart } = match.sorted[p];
         const n = packed.length,
           off = offsets[p],
           size = padded(n);
@@ -147,7 +158,7 @@ export function makeWideKernel(
           for (let k = 0; k < n; k++) {
             const h = packed[k],
               original = h >>> 12,
-              twin = f.match.same[p][original];
+              twin = match.same[p][original];
             rows[k * 6] = (h >>> 6) & 63;
             rows[k * 6 + 1] = h & 63;
             rows[k * 6 + 2] = twin < 0 ? 65535 : inverse[1 - p][twin];
@@ -181,7 +192,7 @@ export function makeWideKernel(
     const next = alloc(32 * a),
       regret = alloc(bytes),
       sum = alloc(bytes),
-      forecast = prediction ? alloc(bytes) : 0;
+      forecast = prediction && !compact ? alloc(bytes) : 0;
     sums.set(t, sum);
     sumBytes += bytes;
     populate.push((buf) =>
@@ -204,10 +215,33 @@ export function makeWideKernel(
   }
   visit(root, initial.board.length - 3);
   const data = alloc((6 + scratch) * stride * 8);
+  // Avoid quadratic setup on broad ranges or when there are few all-ins.
+  // Only enable on packed flops so older trajectories remain reproducible.
+  let terminals = 0;
+  for (const t of roots.keys()) if (t.kind === 'showdown') terminals++;
+  const matrices = new Map<Frame, number>();
+  const matrixBytes = turns.reduce(
+    (total, { f }) => total + f.hands[0].length * padded(f.hands[1].length) * 4,
+    0,
+  );
+  if (
+    compact &&
+    prediction &&
+    fromFlop &&
+    terminals >= 8 &&
+    matrixBytes <= 8 * 1024 ** 2 &&
+    cursor + matrixBytes + turns.length * 16 < 2 ** 31
+  ) {
+    for (const { f } of turns)
+      matrices.set(f, alloc(f.hands[0].length * padded(f.hands[1].length) * 4));
+  }
   const grow = Math.ceil((cursor - wasm.memory.buffer.byteLength) / 65536);
   if (grow > 0) wasm.memory.grow(grow);
   const buf = wasm.memory.buffer;
   for (const fill of populate) fill(buf);
+  for (const [f, ptr] of matrices) {
+    wasm.prepareAllIns(boards.get(f)!, f.groups!.length, ptr, padded(f.hands[1].length));
+  }
   const mine = new Float64Array(buf, data, width),
     theirs = new Float64Array(buf, data + stride * 8, width),
     v = new Float64Array(buf, data + stride * 16, width);
@@ -225,6 +259,23 @@ export function makeWideKernel(
       out: Float64Array,
       mode: 'train' | 'average' | 'best',
     ) {
+      if (t.kind === 'showdown' && matrices.size) {
+        // A padded lane has zero coefficient. Clear it since the shared
+        // scratch slice may still hold data from a different turn.
+        theirs.set(other);
+        if (other.length < width) theirs[other.length] = 0;
+        wasm.allIn(
+          matrices.get(turn)!,
+          turn.hands[0].length,
+          padded(turn.hands[1].length),
+          p,
+          data,
+          stride,
+          t.amount,
+        );
+        out.set(v);
+        return;
+      }
       if (mode === 'train') mine.set(own);
       theirs.set(other);
       wasm.batch(
