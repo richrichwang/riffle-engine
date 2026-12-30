@@ -77,7 +77,7 @@ if (version === 'peer') {
   assert.equal(
     game.averaging,
     version === 'stable'
-      ? c.turn
+      ? c.turn || c.raiseSizes.length >= 5
         ? 'packedPredictive'
         : 'compact'
       : version === 'full'

@@ -7,6 +7,20 @@ const folder = 'research/solver/';
 const entry = './' + folder + 'index';
 const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track', 'exploit'];
 const notes = [
+  'stable18.md',
+  'stable18.ndjson',
+  'unseen18.ndjson',
+  'compiled18.ndjson',
+  'compiled18long.ndjson',
+  'shortfall18.ndjson',
+  'memory18.ndjson',
+  'fresh18.md',
+  'fresh18.ndjson',
+  'fresh18wasm.ndjson',
+  'external18.md',
+  'external18.ndjson',
+  'external18numpy.ndjson',
+  'external18open.ndjson',
   'stable17.md',
   'stable17.ndjson',
   'stable17short.ndjson',
@@ -152,10 +166,10 @@ const notes = [
   'menu.md',
   'offTree.md',
   'symmetry.md',
-].filter((f) => !f.endsWith('.ndjson') || f.includes('16') || f.includes('17'));
+].filter((f) => !f.endsWith('.ndjson') || f.includes('16') || f.includes('17') || f.includes('18'));
 const manifest = {
   name: '@riffle/engine',
-  version: '1.7.0',
+  version: '1.8.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,
@@ -189,6 +203,7 @@ const manifest = {
     folder + '*.js',
     folder + 'native.cpp',
     folder + 'nativeSimd.hpp',
+    folder + 'fresh18.hpp',
     folder + 'wasm/river.cpp',
     folder + 'wasm/wide.cpp',
     folder + '*.d.ts',
@@ -255,7 +270,7 @@ for (const file of [
   } else await copyFile(from, to);
 }
 await mkdir(new URL(folder + 'wasm/', root), { recursive: true });
-for (const f of ['native.cpp', 'nativeSimd.hpp', 'wasm/river.cpp', 'wasm/wide.cpp'])
+for (const f of ['native.cpp', 'nativeSimd.hpp', 'fresh18.hpp', 'wasm/river.cpp', 'wasm/wide.cpp'])
   await copyFile(new URL(f, import.meta.url), new URL(folder + f, root));
 await copyFile(new URL('../../LICENSE', import.meta.url), new URL('LICENSE', root));
 await writeFile(new URL('package.json', root), JSON.stringify(manifest, null, 2) + '\n');

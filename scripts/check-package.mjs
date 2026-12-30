@@ -134,13 +134,17 @@ try {
   writeFileSync(
     join(tmp, 'native.mjs'),
     `
-   import {buildNative,solveRiverBatchNative} from '@riffle/engine/native';
+   import {buildNative,solveRiverBatchNative,solveFreshRiverNative} from '@riffle/engine/native';
    import {toSpot,solveConfig} from '@riffle/engine';
    import spot from '@riffle/engine/compress-example.json' with {type:'json'};
    import assert from 'node:assert/strict';
    const binary=buildNative('./batch');
    const [a,b]=solveRiverBatchNative([toSpot(spot),toSpot(spot)],spot.iterations,{binary,threads:2,averaging:'tapered',targetExploitability:spot.targetExploitability});
    assert.deepEqual(a.ev,b.ev);assert.deepEqual(a.ev,solveConfig(spot).ev);
+   const fresh = solveFreshRiverNative(spot,{ binary, iterations: 32 });
+   const [ref] = solveRiverBatchNative([toSpot(spot)],32,{binary,averaging:'tapered'});
+   assert.deepEqual(fresh.solution.ev,ref.ev);
+   assert.deepEqual(fresh.opening,ref.strategy(ref.root));
    console.log('Native consumer parity passed');
   `,
   );

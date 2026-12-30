@@ -37,7 +37,16 @@ let compiled: WebAssembly.Module | null | undefined;
 function moduleForRiver() {
   if (compiled !== undefined) return compiled;
   try {
-    compiled = new WebAssembly.Module(Uint8Array.from(atob(wasmBase64), (s) => s.charCodeAt(0)));
+    // Avoid making one callback per byte and a boxed array on the cold path.
+    // Buffer is optional in browsers and is not imported into the client bundle.
+    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
+      compiled = new WebAssembly.Module(Buffer.from(wasmBase64, 'base64'));
+    } else {
+      const chars = atob(wasmBase64);
+      const bytes = new Uint8Array(chars.length);
+      for (let i = 0; i < chars.length; ++i) bytes[i] = chars.charCodeAt(i);
+      compiled = new WebAssembly.Module(bytes);
+    }
   } catch {
     // Missing SIMD support or a policy that disallows compilation.
     compiled = null;

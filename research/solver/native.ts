@@ -1,10 +1,11 @@
 // Node-only subpath. Explicitly build a local executable, then send each batch
 // over pipes in one process. No C++ extension ABI, runtime dependency or install hook.
 import { execFileSync } from 'node:child_process';
-import { linkSync, mkdtempSync, rmSync } from 'node:fs';
+import { linkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { FreshRiverInput } from './fresh17.js';
 import { rankHand } from '../../shared/analyzer.js';
 import {
   buildTree,
@@ -32,9 +33,41 @@ export function buildNative(outputPath: string): string {
   try {
     const source = fileURLToPath(new URL('native.cpp', import.meta.url));
     const path = join(directory, 'solve');
+    // Embed only the default tapered schedule, never game data. Reuse this
+    // runtime's powers so the CLI follows the same floating-point trajectory
+    // as the JS batch wrapper, including on systems with a different libm.
+    const header = join(directory, 'discounts.hpp');
+    const { alpha, exponent } = riverSchedule({ averaging: 'tapered' });
+    const constants = Array.from({ length: 512 }, (_, i) => {
+      const t = i + 1,
+        ratio = t / (t + 1),
+        factor = Math.pow(t, alpha);
+      return (
+        '{' + [Math.pow(ratio, exponent), Math.pow(ratio, 6), factor / (factor + 1)].join(',') + '}'
+      );
+    });
+    writeFileSync(
+      header,
+      '#define RIFFLE_FIXED_SCHEDULE 1\nstatic constexpr double discounts[][3] = {\n' +
+        constants.join(',\n') +
+        '\n};\n',
+    );
     execFileSync(
       process.env.CXX || 'c++',
-      ['-std=c++17', '-O3', '-ffp-contract=off', '-pthread', source, '-o', path],
+      [
+        '-std=c++17',
+        '-O3',
+        '-ffp-contract=off',
+        '-pthread',
+        // Build a local binary for the executing CPU. SIMD extensions
+        // selected here may be unavailable on a different x86-64 machine.
+        ...(process.arch === 'x64' ? ['-march=native'] : []),
+        '-include',
+        header,
+        source,
+        '-o',
+        path,
+      ],
       { stdio: 'inherit' },
     );
     linkSync(path, output);
@@ -233,4 +266,65 @@ export function solveRiverBatchNative(
     cursor += 5 + job.rows;
     return decode(job, data, start, exponent, refined || predictive);
   });
+}
+
+export type NativeRiverProfile = {
+  iterations: number;
+  policyIteration: number;
+  ev: [number, number];
+  floorEV: [number, number];
+  exploitability: number;
+  hands: [Hand[], Hand[]];
+  decisions: {
+    line: string[];
+    player: 0 | 1;
+    actions: string[];
+    rows: number[][];
+  }[];
+};
+
+/**
+ * Launch one new native process for a raw text river game. No parsing or
+ * training is cached. Always complete the requested work, even if a host
+ * stall makes the result late. Use a trusted local binary from buildNative.
+ */
+export function solveFreshRiverNative(
+  input: Extract<FreshRiverInput, { board: string }>,
+  options: { binary: string; iterations?: number },
+) {
+  const start = performance.now();
+  const iterations = options.iterations ?? input.iterations ?? 512;
+  if (!options.binary) throw new RangeError('Specify a trusted native binary path');
+  if (!Number.isSafeInteger(iterations) || iterations < 2 || iterations > 1_000_000)
+    throw new RangeError('Iterations must be an integer between 2 and 1000000');
+  if ('addWagers' in input && input.addWagers !== undefined)
+    throw new RangeError('Use solveRiverBatchNative for custom wager paths');
+  if (input.betSizes.length !== 2)
+    throw new RangeError('Specify two bet menus');
+  const menu = (numbers: number[]) => {
+    if (!Array.isArray(numbers) || !numbers.every((x) => Number.isFinite(x) && x > 0))
+      throw new RangeError('Invalid bet or raise sizes');
+    return numbers.length ? numbers.join(',') : '-';
+  };
+  const args = [
+    '--fresh',
+    input.board,
+    input.oop,
+    input.ip,
+    String(input.pot),
+    String(input.stack),
+    menu(input.betSizes[0]),
+    menu(input.betSizes[1]),
+    menu(input.raiseSizes),
+    String(input.maxRaises),
+    String(iterations),
+  ];
+  const result = execFileSync(resolve(options.binary), args, {
+    encoding: 'utf8',
+    maxBuffer: 128 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const solution: NativeRiverProfile = JSON.parse(result);
+  const opening = solution.decisions[0].rows;
+  return { source: 'fresh' as const, solution, opening, elapsedMs: performance.now() - start };
 }

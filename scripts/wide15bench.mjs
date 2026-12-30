@@ -111,11 +111,13 @@ for (const key of order) {
       iterations: target,
       trainingBudgetMs: budget,
     });
-    if (key === 'stable') assert.equal(g.averaging, flop ? 'packedPredictive' : 'compact');
+    if (key === 'stable')
+      assert.equal(g.averaging, flop || c.raiseSizes.length >= 5 ? 'packedPredictive' : 'compact');
     if (key === (stable ? 'stable' : compact ? 'compact' : 'predictive')) game = g;
     const {
       iterations,
       averaging,
+      smallSums,
       prediction,
       positivePower,
       averagePower,
@@ -137,6 +139,7 @@ for (const key of order) {
     result[key] = {
       iterations,
       averaging,
+      smallSums,
       prediction,
       positivePower,
       averagePower,

@@ -10,7 +10,14 @@ import { audit } from './flop12audit.mjs';
 import { panel } from './panel.mjs';
 
 const [index, trial] = process.argv.slice(2);
-const seed = trial === 'pilot' ? 16202501 : process.env.RIFFLE_PANEL === '17' ? 17170231 : 16160231;
+const seed =
+  trial === 'pilot'
+    ? 16202501
+    : process.env.RIFFLE_PANEL === '18'
+      ? 18180231
+      : process.env.RIFFLE_PANEL === '17'
+        ? 17170231
+        : 16160231;
 const menu = (oop, ip, raises = [0.5], maxRaises = 1) => ({
   betSizes: [oop, ip],
   raiseSizes: raises,
@@ -146,6 +153,7 @@ for (const key of order) {
     });
     const {
       averaging,
+      smallSums,
       ev,
       exploitability,
       hands,
@@ -159,6 +167,7 @@ for (const key of order) {
     assert.equal(game.runoutsEvaluated, runoutsTrained);
     out.riffle = {
       averaging,
+      smallSums,
       iterations: game.iterations,
       hands,
       ev,

@@ -1,4 +1,25 @@
-# Riffle 1.7.0 benchmarks
+# Riffle 1.8.0 benchmarks
+
+[All boards and timings](research/solver/stable18.md) · [Fresh river latency](research/solver/fresh18.md) · [GTO Lab and OpenSolver](research/solver/external18.md) · [Summary script](scripts/stable18report.py)
+
+Against poker-flopsolve 0.5.0, Riffle earned positive expected chips against the other strategy across both seats in every measured game. Lower exploitability measures protection against a best response. The two metrics can disagree. Each game has a 256-chip pot.
+
+| Panel | Fixed positive EV | Mean edge | Lower gap | Timed positive EV | Mean edge | Lower gap |
+|---|---:|---:|---:|---:|---:|---:|
+| Original ten | 10/10 | +1.2238 | 10/10 | 10/10 | +2.1052 | 10/10 |
+| Earlier six from 1.6 | 6/6 | +0.8219 | 6/6 | 6/6 | +1.6684 | 5/6 |
+| Earlier six from 1.7 | 6/6 | +0.8962 | 6/6 | 6/6 | +2.1137 | 5/6 |
+| Six new games | 6/6 | +0.6548 | 6/6 | 6/6 | +3.2938 | 6/6 |
+| **All games** | **28/28** | **+0.9456** | **28/28** | **28/28** | **+2.2681** | **26/28** |
+
+Riffle completed more updates on 22 clocks, tied on two and trailed on four. The original games use 32 flop or 56 turn updates and 20–45 seconds. Additional games use 20 flop or 56 turn updates and four seconds. Both engines finish the step crossing the training budget. Scoring and replay are extra. Only the last six games were new. One completed timing per pair on a shared host limits repeatability.
+
+- **Speed.** On five flops, packed reduced median setup plus training time versus current compact by 15.6% at 3–8 updates and 4.9% at 32. At very low counts compact still had lower exploitability on three flops.
+- **Memory.** Peak RSS fell against 1.7 on ten of ten games, by 17.3% at the median. The 1.8 default was below the peer on eight games, by 9.9% at the median of all ten. Short river averages reduce precision. The full strategy can still retain the training workspace.
+- **Cold solves.** 215/216 native requests under 50 ms, including startup and reading the entire strategy. Each ran 512 updates and reproduced the 1.7 policy exactly. One loaded launch took 117 ms. This covers small river games.
+- **Other engines.** Lower gap on five of six fixed and six of six timed games versus GTO Lab Rust, positive EV against two archived NumPy policies, and a default loss to OpenSolver at both limits on one separate custom flop. The evidence cannot support an overall commercial or tournament ranking.
+
+## Riffle 1.7.0 benchmarks
 
 [All 22 games, elapsed times and policy scores](research/solver/stable17.md) · [Peak and retained memory](research/solver/memory17.md) · [Fresh river requests](research/solver/fresh17.md)
 

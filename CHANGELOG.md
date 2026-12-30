@@ -1,5 +1,12 @@
 # Release history
 
+## 1.8.0 · 2026-12-29
+
+- [Wide defaults](research/solver/wide.md) use packed prediction for turns with at least five configured raise sizes and raising enabled. Packed flops discount positive regrets with power 1.5. The first out-of-position pass computes the river showdown and compatible reach once per board and betting history.
+- Large short packed and compact WebAssembly jobs now select 16-bit river averages automatically. This can change the final probabilities. Set `smallSums: false` to keep 32-bit strategy totals.
+- [Native cold starts](research/solver/fresh18.md) add `--fresh` and `solveFreshRiverNative`. Rebuild the optional C++ executable locally. In-process WebAssembly uses faster decoding when available.
+- Added [28 matched games](research/solver/stable18.md), speed and memory comparisons and [external checks](research/solver/external18.md) against GTO Lab and OpenSolver.
+
 ## 1.7.0 · 2026-12-29
 
 - [Reduced peak memory](research/solver/memory17.md) by grouping suit-equivalent private hands on the river and returning views of completed policy tables. Added `releaseWorkspace()` and optional `smallSums`.

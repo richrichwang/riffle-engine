@@ -4,7 +4,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#if defined(__GLIBCXX__) && _GLIBCXX_RELEASE >= 11
+#include <charconv>
+#define RIFFLE_FAST_FORMAT
+#endif
 #include <future>
+#include <iomanip>
+#include <sstream>
+#include <string>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -53,8 +60,6 @@ struct Range {
   void read() {
     const U32 n = integer(1081, 1);
     hands.resize(n);
-    weights.resize((n + 1) & ~1u);
-    combos.resize(n);
     for (U16 i = 0; i < n; ++i) {
       auto& h = hands[i];
       h.a = integer(51);
@@ -64,6 +69,12 @@ struct Range {
       h.weight = number();
       require(h.a != h.b && h.weight >= 0, "Invalid range");
     }
+    sortHands();
+  }
+  void sortHands() {
+    const auto n = hands.size();
+    weights.resize((n + 1) & ~size_t{1});
+    combos.resize(n);
     std::stable_sort(hands.begin(), hands.end(),
                      [](const Hand& a, const Hand& b) { return a.rank < b.rank; });
     std::fill_n(lookup, 52 * 52, U16(65535));
@@ -134,7 +145,10 @@ struct Job {
     outputBudget -= rows + 5;
   }
 
-  void run(const Config& cfg) {
+  void run(const Config& cfg) { run(cfg, step); }
+
+  template <class Update>
+  void run(const Config& cfg, Update&& update) {
     // Same padded cell threshold as river.ts, applied per job in a mixed batch.
     const bool predictive = cfg.accelerated >= 4;
     const bool tapered = cfg.accelerated == 5 && cells <= 4096;
@@ -164,7 +178,7 @@ struct Job {
     U32 saved = 0, savedMask = 0;
     F bestA = 0, bestB = 0;
     for (const auto& d : cfg.schedule) {
-      step(d.avg, d.rec, d.positive, stable && t ? 2 : mode, predictive ? 0.3 : 0,
+      update(d.avg, d.rec, d.positive, stable && t ? 2 : mode, predictive ? 0.3 : 0,
            predictive ? 0.95
            : refined  ? 0.25
                       : 0.5);
@@ -229,11 +243,13 @@ struct Job {
             "Non-finite native solution");
   }
 };
+#include "fresh18.hpp"
 }  // namespace
 
-int main() try {
+int main(int argc, char** argv) try {
   std::ios::sync_with_stdio(false);
   std::cin.tie(nullptr);
+  if (argc > 1) return runFresh(argc, argv);
   require(integer(version) == version, "Native protocol mismatch, rebuild native solver");
   const U32 count = integer(1024, 1);
   const U32 threads = integer(64, 1);

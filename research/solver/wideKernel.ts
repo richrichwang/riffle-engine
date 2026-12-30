@@ -355,7 +355,7 @@ export function makeWideKernel(
         turn.discount,
         turn.negative,
         prediction,
-        compact ? 1 : 0,
+        fromFlop && prediction && compact && turn.visits === 1 ? 2 : compact ? 1 : 0,
       );
       out.set(v);
     },

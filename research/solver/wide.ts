@@ -28,7 +28,7 @@ export type WideFlopConfig = Pick<
   samples?: number;
   /** Unsigned 32-bit seed for the shuffled sampling schedule. */
   seed?: number;
-  /** First-pass policy on the initial street. Balanced by default on packed multi-action flops and compact multi-action turns. */
+  /** First-pass policy on the initial street. Balanced by default on packed multi-action games. */
   openingPrior?: 'balanced' | 'uniform';
   averaging?: 'packedPredictive' | 'compact' | 'predictive' | 'refined' | 'accelerated' | 'cubic';
   /** Extrapolate the latest regret change in predictive mode. */
@@ -46,7 +46,7 @@ export type WideFlopConfig = Pick<
   trainingBudgetMs?: number;
   /** Use exact suit permutations on full-tree WASM runs. Default true. */
   suitIsomorphism?: boolean;
-  /** Store unsigned 16-bit average accumulators on full WebAssembly rivers. Lossy. */
+  /** Store lossy 16-bit river averages in WASM. Automatic for large, short packed or compact solves. */
   smallSums?: boolean;
 };
 export type WideTurnConfig = Omit<WideFlopConfig, 'turn' | 'samples' | 'seed'>;
@@ -267,8 +267,8 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   if (backend === 'wasm' && samples !== 48)
     throw new RangeError('Wide WebAssembly requires samples: 48');
   const useWasm = backend === 'wasm' || (backend === 'auto' && samples === 48 && hasWideWasm());
-  const smallSums = config.smallSums ?? false;
-  if (typeof smallSums !== 'boolean' || (smallSums && !useWasm))
+  const requestedSums = config.smallSums ?? false;
+  if (typeof requestedSums !== 'boolean' || (requestedSums && !useWasm))
     throw new RangeError('smallSums requires full WebAssembly training and a boolean');
   const board = config.board.trim().split(/\s+/).map(cardId);
   const ranges: FlopSpot['ranges'] = [
@@ -327,7 +327,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
         ? 'accelerated'
         : customized
           ? 'predictive'
-          : boardLength === 3
+          : boardLength === 3 || (maxRaises > 0 && raiseSizes.length >= 5)
             ? 'packedPredictive'
             : 'compact');
   const packed = averaging === 'packedPredictive';
@@ -369,9 +369,11 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       : 0;
   const alpha = predictive
     ? (config.positivePower ?? (boardLength === 3 ? 1.4 : 1.2))
-    : compact || averaging === 'refined'
-      ? 1.4
-      : 1.5;
+    : packed && boardLength === 3
+      ? 1.5
+      : compact || averaging === 'refined'
+        ? 1.4
+        : 1.5;
   if (
     !predictive &&
     (config.prediction !== undefined ||
@@ -380,7 +382,9 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   )
     throw new RangeError('prediction, positivePower and averagePower require predictive averaging');
   const prediction = packed
-    ? 0.2
+    ? boardLength === 3
+      ? 0.2
+      : 0.25
     : predictive
       ? (config.prediction ?? (boardLength === 3 ? 0.2 : 0.25))
       : 0;
@@ -456,6 +460,14 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     return node;
   }
   const root = compile(buildTree(spot).root, boardLength - 3, []);
+  // Reduce the large river tables on short solves. Preserve full accumulators
+  // for long fixed-step jobs, where repeated rounding can bias the mean.
+  const smallSums =
+    config.smallSums ??
+    (useWasm &&
+      compact &&
+      bytes >= 32 * 1024 ** 2 &&
+      (iterations <= 512 || (trainingBudgetMs ?? timeBudgetMs ?? Infinity) <= 60_000));
   const initial = makeFrames(board, hands, useWasm);
   const legal = initial.match.compatible(0, weights[1]);
   const mass = weights[0].reduce((s, w, k) => s + w * legal[k], 0);

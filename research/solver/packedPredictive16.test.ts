@@ -75,7 +75,7 @@ test('Packed SIMD agrees with scalar on binary and multi-action rivers with shar
     near(aliases.replay().exploitability, aliases.exploitability);
   }
 });
-test('Schedule selection preserves customized, sampled, turn and single-size solves', () => {
+test('Schedule selection preserves narrow turns, customized, sampled and single-size solves', () => {
   const short = { ...c, iterations: 1 };
   assert.equal(solveWideFlop({ ...short, samples: 4 }).averaging, 'cubic');
   assert.equal(solveWideFlop({ ...short, prediction: 0.1 }).averaging, 'predictive');

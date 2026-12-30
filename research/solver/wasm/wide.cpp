@@ -533,8 +533,60 @@ static void fused(Node& d, const F* own, const F* opp, F* out, F* layer) {
   }
 }
 
+// Before the first OOP update every river strategy is uniform, including
+// the opponent's strategy. For one board/history the utility at every
+// leaf is therefore an affine combination of just two vectors. Compute
+// compatible mass and signed showdown mass once, then propagate scalar
+// coefficients. The IP update immediately afterwards sees the trained
+// OOP response and must use the ordinary alternating traversal.
+struct Payoff {
+  F win, fold;
+  V eval(V w, V f) const { return add(mul(w,splat(win)),mul(f,splat(fold))); }
+};
+static Payoff opening(Node& d, const F* own, const F* win, const F* fold,
+                      F self, F other, Payoff* stack) {
+  const U32 a = d.actions;
+  if (!a) {
+    F x = d.amount * other;
+    return d.actor == 2 ? Payoff{x,0} : Payoff{0,d.actor ? x : -x};
+  }
+  const bool mine = d.actor == 0;
+  const F p = 1. / a, reach = mine ? self*p : self;
+  Payoff v = {};
+  for (U32 j=0; j<a; ++j) {
+    const auto x = opening(d.children[j],own,win,fold,reach,mine ? other : other*p,stack+a);
+    stack[j] = x;
+    v.win += mine ? x.win*p : x.win;
+    v.fold += mine ? x.fold*p : x.fold;
+  }
+  if (mine) {
+    const auto& seat = seats[0];
+    for (U32 k=0; k<seat.width; k+=2) {
+      const V w = load(win+k), f = load(fold+k), value = v.eval(w,f);
+      const V mass = mul(load(own+k),splat(reach * discount));
+      for (U32 j=0; j<a; ++j) {
+        const V x = stack[j].eval(w,f);
+        V diff = sub(x,value);
+        const V eps = mul(splat(0x1p-44),wasm_f64x2_pmax(wasm_f64x2_abs(x),wasm_f64x2_abs(value)));
+        diff = wasm_v128_and(diff, wasm_f64x2_gt(wasm_f64x2_abs(diff),eps));
+        const V r = mul(diff,wasm_v128_bitselect(splat(positiveFactor),splat(negativeFactor),
+                                                  wasm_f64x2_gt(diff,splat(0))));
+        const V pred = add(r,mul(splat(forecastWeight),diff));
+        V pair = wasm_i32x4_shuffle(wasm_f32x4_demote_f64x2_zero(r),
+                                    wasm_f32x4_demote_f64x2_zero(pred),0,4,1,5);
+        pair = wasm_i32x4_add(pair,wasm_i32x4_splat(0x8000));
+        const U32 idx = a*seat.offset + j*seat.width + k;
+        wasm_v128_store64_lane(d.regret+idx,wasm_i16x8_shuffle(pair,pair,1,3,5,7,1,3,5,7),0);
+        write(d.sums+idx,mass);
+      }
+    }
+  }
+  return v;
+}
+
 extern "C" void batch(Node* root, Board* boards, U32 count, U32 u, U32 mode, F* data, U32 stride,
                       F pos, F avg, F neg, F prediction, U32 compact) {
+  const bool initial = compact == 2 && mode == Train && !u && root->actions;
   compactMode = compact;
   forecastWeight = mode == Train ? prediction : 0;
   width = stride;
@@ -552,7 +604,16 @@ extern "C" void batch(Node* root, Board* boards, U32 count, U32 u, U32 mode, F* 
     if (mode == Train)
       for (U32 k = 0; k < p.full; ++k) own[p.index(k)] = data[p.parent[k]];
     for (U32 k = 0; k < q.full; ++k) opp[q.index(k)] = data[stride + q.parent[k]];
-    if (fast && p.full == p.count && q.full == q.count) {
+    if (initial) {
+      F *win = layer, *fold = layer+stride;
+      showdown(0,opp,win,1);
+      compatible(0,opp,fold,1);
+      if (p.width != p.count) win[p.count] = fold[p.count] = 0;
+      // Existing scratch holds (1 + 2*actions) * stride doubles per level.
+      // Reuse own layer after the two mass vectors. Stride is at least two.
+      auto z = opening(*root,own,win,fold,1,1,reinterpret_cast<Payoff*>(fold+stride));
+      for (U32 k=0; k<p.width; k+=2) store(v+k,z.eval(load(win+k),load(fold+k)));
+    } else if (fast && p.full == p.count && q.full == q.count) {
       if (compact && prediction > 0) {
         if (!u) fused<true, true>(*root, own, opp, v, layer);
         else fused<false, true>(*root, own, opp, v, layer);

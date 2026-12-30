@@ -11,7 +11,13 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
-## New in 1.7
+## New in 1.8
+
+- [Packed prediction](stable18.md) now applies to multi-action flops and turns with at least five raise sizes and raising enabled. Other multi-action turns keep compact averaging. Both modes select smaller river sums on large short jobs. Set `smallSums: false` for 32-bit sums. The [wide API](wide.md) documents the thresholds.
+- [Cold river solves](fresh18.md) can start a new native process per request with `solveFreshRiverNative` from `@riffle/engine/native`. Rebuild the executable on the target CPU. The native path runs the requested iteration count even if it exceeds 50 ms.
+- [Independent comparisons](external18.md) cover GTO Lab and OpenSolver. The [direct match report](stable18.md) compares fixed work and elapsed budgets against poker-flopsolve 0.5.0.
+
+## Introduced in 1.7
 
 - For a [new river strategy](fresh17.md), call `solveFreshRiver(game, {timeBudgetMs: 50})`. Read the returned strategy, iteration count, gap and overrun. For repeated fresh training on the same game, `prepareFreshRiver(game)` reuses the layout and resets the training data. Both APIs require WebAssembly SIMD.
 - [Packed prediction](stable17.md) starts multi-action flops by splitting mass between checking and betting. Pass `openingPrior: 'uniform'` for the previous prior. Turns keep compact training.

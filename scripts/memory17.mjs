@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 const [version, name, packagePath, stepCount = '3'] = process.argv.slice(2);
-assert.ok(['peer', '1.6.0', '1.7.0', 'small'].includes(version));
+assert.ok(['peer', '1.6.0', '1.7.0', '1.8.0', 'small'].includes(version));
 const panel = readFileSync(new URL('../research/solver/stable16.ndjson', import.meta.url), 'utf8')
   .trim()
   .split('\n')
@@ -134,7 +134,7 @@ global.gc();
 global.gc();
 mark('held');
 assert.ok(root().length); // Still queryable after releasing all other references.
-if (version === '1.7.0' || version === 'small') {
+if (version === '1.7.0' || version === '1.8.0' || version === 'small') {
   const path = [];
   for (const card of ['2s', '3c', '4h', '5d', '6s', '7c', '8h', '9d']) {
     if (!board.includes(card)) path.push('check', 'check', card);
