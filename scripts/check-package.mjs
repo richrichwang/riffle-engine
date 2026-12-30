@@ -134,7 +134,7 @@ try {
   writeFileSync(
     join(tmp, 'native.mjs'),
     `
-   import {buildNative,solveRiverBatchNative,solveFreshRiverNative} from '@riffle/engine/native';
+   import {buildNative,solveRiverBatchNative,solveFreshRiverNative,solveWideNative} from '@riffle/engine/native';
    import {toSpot,solveConfig} from '@riffle/engine';
    import spot from '@riffle/engine/compress-example.json' with {type:'json'};
    import assert from 'node:assert/strict';
@@ -145,6 +145,14 @@ try {
    const [ref] = solveRiverBatchNative([toSpot(spot)],32,{binary,averaging:'tapered'});
    assert.deepEqual(fresh.solution.ev,ref.ev);
    assert.deepEqual(fresh.opening,ref.strategy(ref.root));
+   const menu={betSizes:[[.5],[1]],raiseSizes:[.5],maxRaises:1};
+   const config={oop:'KK,AA',ip:'QQ,JJ',pot:100,stack:125,...menu,river:menu,iterations:5};
+   for(const game of [{board:'Js 7s 4s',turn:menu},{board:'Js 7s 4s 9h'}]){
+     const r=solveWideNative({...config,...game,inspect:[[],['check','check','Tc']]},{binary});
+     assert.equal(r.iterations,5);
+     assert.deepEqual(r.policies[1].actions,['check','bet 50']);
+     assert.ok(r.exploitability>0 && Math.abs(r.ev[0]+r.ev[1]-100)<1e-6);
+   }
    console.log('Native consumer parity passed');
   `,
   );

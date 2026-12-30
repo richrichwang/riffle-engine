@@ -1,5 +1,7 @@
 # Parallel river batches
 
+For native multi-street games see [the flop and turn API](native19.md). The same executable handles all three streets.
+
 Riffle can train independent river spots on CPU threads. It uses the same two-lane C++ discounted CFR kernel as WebAssembly. A batch returns all decision rows, best-response floors, self-play EV and exploitability in input order. An individual tree stays on one thread. For a single small solve the native process startup may cost more than the solve itself.
 
 ## Use the optional Node module

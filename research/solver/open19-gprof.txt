@@ -1,0 +1,23 @@
+Flat profile:
+
+Each sample counts as 0.01 seconds.
+  %   cumulative   self              self     total
+ time   seconds   seconds    calls  Ts/call  Ts/call  name
+ 34.16      2.34     2.34                             void pio::showdown_batch_avx512<2>(pio::ShowdownBoard const&, int, pio::SdJob const*, int)
+ 22.19      3.86     1.52                             void pio::showdown_batch_avx512<1>(pio::ShowdownBoard const&, int, pio::SdJob const*, int)
+ 12.41      4.71     0.85                             pio::Solver::current_strategy(unsigned int, float*) const
+ 11.97      5.53     0.82                             pio::Solver::river_up(int)
+ 10.51      6.25     0.72                             pio::Solver::river_down(unsigned int, int, float const*, float const*, float*)
+  2.48      6.42     0.17                             pio::Solver::walk_t<(pio::Walk)0>(unsigned int, int, float const*, float const*, float*, float const* const*, std::vector<std::vector<float, std::allocator<float> >, std::allocator<std::vector<float, std::allocator<float> > > >*)::{lambda(int)#1}::operator()(int) const
+  1.61      6.53     0.11                             pio::add_card(pio::GameTree const&, int, pio::ChanceInfo const&, unsigned long, float const*, float*)
+  1.02      6.60     0.07                             pio::Solver::strategy_only(unsigned int, int, float const*, bool)
+  0.88      6.66     0.06                             pio::Arena::alloc(unsigned long)
+  0.58      6.70     0.04                             pio::showdown_batch(pio::ShowdownBoard const&, int, int, pio::SdJob const*, int)
+  0.58      6.74     0.04                             pio::Solver::prunable_row(unsigned int, int, float const*) const
+  0.44      6.77     0.03                             pio::Solver::traverser_update(pio::GNode const&, unsigned int, int, float const*, float const*, float const*, float const*, unsigned char const*, float const*)
+  0.29      6.79     0.02                             pio::Solver::river_evbr_up(int)
+  0.29      6.81     0.02                             pio::Solver::walk_t<(pio::Walk)0>(unsigned int, int, float const*, float const*, float*, float const* const*, std::vector<std::vector<float, std::allocator<float> >, std::allocator<std::vector<float, std::allocator<float> > > >*)::{lambda(int)#4}::operator()(int) const
+  0.15      6.82     0.01                             void pio::Solver::run_actions<pio::Solver::walk_t<(pio::Walk)0>(unsigned int, int, float const*, float const*, float*, float const* const*, std::vector<std::vector<float, std::allocator<float> >, std::allocator<std::vector<float, std::allocator<float> > > >*)::{lambda(int)#2}>(pio::GNode const&, int, pio::Solver::walk_t<(pio::Walk)0>(unsigned int, int, float const*, float const*, float*, float const* const*, std::vector<std::vector<float, std::allocator<float> >, std::allocator<std::vector<float, std::allocator<float> > > >*)::{lambda(int)#2}&, bool)
+  0.15      6.83     0.01                             void pio::Solver::walk_t<(pio::Walk)0>(unsigned int, int, float const*, float const*, float*, float const* const*, std::vector<std::vector<float, std::allocator<float> >, std::allocator<std::vector<float, std::allocator<float> > > >*)
+  0.15      6.84     0.01                             pio::GameTree::strat_commit(pio::GNode const&, float const*, float)
+  0.15      6.85     0.01                             std::_Function_handler<void (int), pio::Solver::strategy_only(unsigned int, int, float const*, bool)::{lambda(int)#1}>::_M_invoke(std::_Any_data const&, int&&)

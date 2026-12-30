@@ -3,7 +3,7 @@
 Install Python 3.10 or later and Node.js 24 or later. The wheel bundles the same JavaScript and WebAssembly as the release CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.8.0/downloads/riffle_engine-1.8.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.9.0/downloads/riffle_engine-1.9.0-py3-none-any.whl
 ```
 
 ```python

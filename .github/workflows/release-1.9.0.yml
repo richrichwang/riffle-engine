@@ -1,0 +1,29 @@
+# Publish only the reviewed transition from the 1.8.0 commit on this repository.
+name: Publish Riffle 1.9.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-1.9.0.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'richrichwang/riffle-engine' && github.event.before == '5041b73e62ee03321b581174c0183155407c43fa' && github.event.head_commit.message == 'Publish Riffle 1.9.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify package checksums and publish this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          files=(riffle-engine-1.9.0.tgz riffle_engine-1.9.0-py3-none-any.whl Riffle-Playbook.html Riffle-Arena.html)
+          for file in "${files[@]}" SHA256SUMS; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/downloads/$file?ref=$GITHUB_SHA" --jq '.content' | base64 -d > "$file"
+          done
+          sha256sum --strict -c SHA256SUMS
+          gh api "repos/$GITHUB_REPOSITORY/contents/RELEASE-1.9.0.md?ref=$GITHUB_SHA" --jq '.content' | base64 -d > notes.md
+          gh release create v1.9.0 "${files[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest --notes-file notes.md \
+            --title "Riffle 1.9.0 · Native flop and turn solving"

@@ -1,5 +1,11 @@
 # Release history
 
+## 1.9.0 · 2026-12-29
+
+- [Native multi-street solving](research/solver/native19.md) adds the Node `solveWideNative` API, complete flop and turn traversal, cumulative betting lines, vectorized policy updates, runout symmetry, batched showdowns and per-combo inspection. Rebuild the optional executable locally. Multiple workers require OpenMP.
+- [WebAssembly](research/solver/memory19.md) streams sorted river rows into its own memory and reuses temporary buffers. The cold native river update fuses normalization and regret updates.
+- Added [OpenSolver profiling](research/solver/open19.md), 28 fixed and timed comparisons, [two independently replayed matches](research/solver/cross19.md), cold latency tests and precision checks. [Benchmarks](BENCHMARKS.md) separate native and WebAssembly results.
+
 ## 1.8.0 · 2026-12-29
 
 - [Wide defaults](research/solver/wide.md) use packed prediction for turns with at least five configured raise sizes and raising enabled. Packed flops discount positive regrets with power 1.5. The first out-of-position pass computes the river showdown and compatible reach once per board and betting history.

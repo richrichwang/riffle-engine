@@ -1,10 +1,27 @@
-# Riffle Engine 1.8.0
+# Riffle Engine 1.9.0
 
 **Turn a heads-up Hold’em strategy into a smaller playbook and measure exactly what it costs in the game you solved.** Run everything offline from JavaScript, TypeScript, Python or the command line.
 
-[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.8.0/downloads/riffle-engine-1.8.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.8.0/downloads/riffle_engine-1.8.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.8.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
+[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.9.0/downloads/riffle-engine-1.9.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.9.0/downloads/riffle_engine-1.9.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.9.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
 
-## What changed in 1.8
+## What changed in 1.9
+
+[Native flop and turn solving](research/solver/native19.md) runs a full tree in a local C++17 executable. Use regular bet menus or cumulative wager lines. Query the strategy for specific hands and physical runouts. Build on the target CPU from the Node package.
+
+```js
+import { buildNative, solveWideNative } from '@riffle/engine/native';
+import turn from '@riffle/engine/wide-turn-example.json' with { type: 'json' };
+
+const binary = buildNative('./riffle-solve');
+const result = solveWideNative({ ...turn, inspect: [[], turn.line] }, { binary });
+console.log(result.exploitability, result.policies[1].actions);
+```
+
+[Matched tests](BENCHMARKS.md) found a lower native gap on all three OpenSolver games at 60 steps. At 12 seconds the original flop was effectively tied. OpenSolver still completed more iterations on five of six four-thread clocks. Against poker-flopsolve, Riffle had lower exploitability on 27 of 28 fixed games and all 28 timed games. [Two new direct matches](research/solver/cross19.md) favored Riffle at both limits.
+
+[WebAssembly](research/solver/memory19.md) used less peak memory than poker-flopsolve in all 30 short paired tests. The native solver can use substantially more memory. [Cold native river calls](research/solver/cold19.md) returned a complete strategy in under 50 ms on 216 of 216 small requests.
+
+## Results from 1.8
 
 [The new wide defaults](research/solver/stable18.md) reduced peak memory below poker-flopsolve 0.5.0 on eight of ten games, by 9.9% at the median. Large, short jobs use 16-bit river strategy totals. Set `smallSums: false` to retain full precision. Packed prediction now starts with one shared showdown sweep on each river in the first out-of-position flop update. It also applies to turns with at least five configured raise sizes and raising enabled.
 
@@ -75,7 +92,7 @@ On K♠ 7♥ 7♦ 4♣ 2♠, two groups cover 85 starting hands and keep 99% of 
 Use Node.js 24 or later. The prebuilt archive needs no compiler and has no runtime package dependencies.
 
 ```sh
-npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.8.0/downloads/riffle-engine-1.8.0.tgz
+npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.9.0/downloads/riffle-engine-1.9.0.tgz
 npx riffle-engine --compress --html rules.html
 npx riffle-engine --playbook --example > spot.json
 npx riffle-engine --playbook spot.json > strategy.json
@@ -88,7 +105,7 @@ Open `rules.html` and choose **Save playbook**. To compare policies in both seat
 The wheel includes the engine, and calls a local Node 24+ runtime. Python 3.10+ works without npm. SciPy is optional for exact compression.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.8.0/downloads/riffle_engine-1.8.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.9.0/downloads/riffle_engine-1.9.0-py3-none-any.whl
 ```
 
 ```python
@@ -159,7 +176,7 @@ Opponent examples are synthetic. A report generated from your own history includ
 
 ## Earlier measurements from 1.0 and 1.1
 
-For the latest tests under both clock and iteration limits, see the [1.8 benchmark report](BENCHMARKS.md).
+For the latest tests under both clock and iteration limits, see the [1.9 benchmark report](BENCHMARKS.md).
 
 [![Riffle completed more passes per second than the peer on five of six flops](docs/flop-timing.svg)](research/solver/flop11.md)
 

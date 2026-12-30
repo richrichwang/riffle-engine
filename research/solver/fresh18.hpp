@@ -75,19 +75,23 @@ struct Board {
   bool dead[52]{};
   U32 one = 0, two = 0, three = 0, four = 0, suit[4]{};
 
-  explicit Board(const string& text) {
-    std::istringstream cards(text);
+  U32 cards = 0;
+
+  explicit Board(const string& text, U32 n = 5) {
+    require(n >= 3 && n <= 5, "Expected three to five public cards");
+    std::istringstream input(text);
     string token;
-    for (U32 i = 0; i < 5; ++i) {
-      require(bool(cards >> token), "Expected five cards");
+    for (U32 i = 0; i < n; ++i) {
+      require(bool(input >> token), "Too few board cards");
       const U16 c = card(token);
       require(!dead[c], "Duplicate board card");
       dead[c] = true;
       add(c);
     }
-    require(!(cards >> token), "Expected exactly five cards");
+    require(!(input >> token), "Too many board cards");
   }
   void add(U16 c) {
+    ++cards;
     const U32 bit = 1u << (c / 4);
     four |= three & bit;
     three |= two & bit;
@@ -203,10 +207,13 @@ vector<Hand> parseRange(const string& range, const Board& board) {
   vector<Hand> live;
   for (auto h : entries) {
     if (!h.weight) continue;
-    Board b = board;
-    b.add(h.a);
-    b.add(h.b);
-    h.rank = b.score();
+    // Flop and turn solvers defer hand ranking until the runout is complete.
+    if (board.cards == 5) {
+      Board b = board;
+      b.add(h.a);
+      b.add(h.b);
+      h.rank = b.score();
+    }
     h.index = U16(live.size());
     live.push_back(h);
   }
@@ -355,11 +362,16 @@ struct Sweep {
   struct Decision {
     Node* d;
     const F* own;
-    const F* opponent;
     F* dest;
-    F* next;
     F* values;
   };
+  struct Reach {
+    const F* src;
+    const F* policy;
+    F* dest;
+    U32 width;
+  };
+  vector<Reach> reaches;
   U32 player;
   vector<F> scratchSpace;
   vector<Decision> order;
@@ -373,12 +385,16 @@ struct Sweep {
       return;
     }
     const U32 m = seats[d->actor].width, n = seats[player].width;
+    // First alternating pass starts with zero regrets for both seats.
+    if (player == 0) std::fill_n(d->forecast, m * a, 1.0 / a);
     F* next = cursor;
     F* values = cursor + m * a;
     cursor += (m + n) * a;
-    order.push_back({d, own, opp, dest, next, values});
+    order.push_back({d, own, dest, values});
     for (U32 j = 0; j < a; ++j) {
-      const F* reach = next + j * m;
+      F* reach = next + j * m;
+      if (d->actor != player || d->children[j].actions)
+        reaches.push_back({d->actor == player ? own : opp, d->forecast + j * m, reach, m});
       plan(d->children + j, d->actor == player ? reach : own, d->actor == player ? opp : reach,
            values + j * n, cursor);
     }
@@ -461,51 +477,101 @@ struct Sweep {
     }
   }
 
+  // Reach and value vectors are padded to two hands, but their boundaries
+  // need not be aligned. Complete larger chunks first and leave no overread.
+  template <class B>
+  static inline B get(const F* src) {
+    B x;
+    __builtin_memcpy(&x, src, sizeof(B));
+    return x;
+  }
+  template <class B>
+  static inline void put(F* dest, B x) {
+    __builtin_memcpy(dest, &x, sizeof(B));
+  }
+  template <class Op>
+  static inline void hands(U32 n, Op op) {
+    U32 k = 0;
+#ifdef __AVX512F__
+    using Wide = F __attribute__((vector_size(64)));
+    for (; k + 8 <= n; k += 8) op(k, Wide{});
+#endif
+#ifdef __AVX__
+    for (; k + lanes <= n; k += lanes) op(k, Batch{});
+#endif
+    for (; k < n; k += 2) op(k, V{});
+  }
+
+  // Keep the normalized prediction in forecast between half-steps. Policy
+  // remains available to the shared checkpoint evaluator, which overwrites it
+  // with the selected average. Thus no checkpoint needs to restore training rows.
+  template <U32 A>
+  static void update(const Decision& f, U32 n) {
+    auto& d = *f.d;
+    const U32 a = A ? A : d.actions;
+    hands(n, [&](U32 k, auto zero) {
+      using B = decltype(zero);
+      B forecasts[A ? A : 1], total{};
+      B x = get<B>(f.values + k) * get<B>(d.forecast + k);
+      for (U32 j = 1; j < a; ++j) {
+        const U32 i = k + j * n;
+        x += get<B>(f.values + i) * get<B>(d.forecast + i);
+      }
+      put(f.dest + k, x);
+      for (U32 j = 0; j < a; ++j) {
+        const U32 i = k + j * n;
+        const B change = get<B>(f.values + i) - x;
+        const B raw = get<B>(d.regret + i) + change;
+        const B r = raw * (raw > zero ? zero + lastPositive : zero + negativeFactor);
+        put(d.regret + i, r);
+        const B sum = get<B>(d.sums + i) + get<B>(f.own + k) * get<B>(d.forecast + i);
+        put(d.sums + i, sum * averageDiscount);
+        put(d.recent + i, get<B>(d.recent + i) * recentDiscount +
+                              sum * (recentDiscount - averageDiscount));
+        const B pred = r + change * prediction;
+        const B p = pred > zero ? pred : zero;
+        if constexpr (A)
+          forecasts[j] = p;
+        else
+          put(d.forecast + i, p);
+        total += p;
+      }
+      for (U32 j = 0; j < a; ++j) {
+        const U32 i = k + j * n;
+        const B p = A ? forecasts[j] : get<B>(d.forecast + i);
+        put(d.forecast + i, total > zero ? p / total : zero + (1.0 / a));
+      }
+    });
+  }
+
   void run() {
     const U32 n = seats[player].width;
-    for (const auto& f : order) {
-      Node& d = *f.d;
-      const U32 m = seats[d.actor].width;
-      const bool own = d.actor == player;
-      if (!own || (refresh && player == 0)) normalize<false>(d, d.forecast);
-      const F* reach = own ? f.own : f.opponent;
-      for (U32 j = 0; j < d.actions; ++j) {
-        if (own && !d.children[j].actions) continue;
-        for (U32 k = 0; k < m; k += 2)
-          store(f.next + j * m + k, mul(load(reach + k), load(d.policy + j * m + k)));
-      }
+    for (const auto& r : reaches) {
+      hands(r.width, [&](U32 k, auto zero) {
+        using B = decltype(zero);
+        put(r.dest + k, get<B>(r.src + k) * get<B>(r.policy + k));
+      });
     }
     terminals<false>(folds);
     terminals<true>(showdowns);
     for (auto it = order.rbegin(); it != order.rend(); ++it) {
       const auto& f = *it;
       Node& d = *f.d;
-      const bool own = d.actor == player;
-      for (U32 k = 0; k < n; k += 2) {
-        V x = load(f.values + k);
-        if (own) x = mul(x, load(d.policy + k));
-        for (U32 i = k + n; i < n * d.actions; i += n) {
-          V y = load(f.values + i);
-          if (own) y = mul(y, load(d.policy + i));
-          x = add(x, y);
-        }
-        store(f.dest + k, x);
-      }
-      if (!own) continue;
-      for (U32 j = 0; j < d.actions; ++j) {
-        for (U32 k = 0; k < n; k += 2) {
-          U32 i = j * n + k;
-          V change = wasm_f64x2_sub(load(f.values + i), load(f.dest + k));
-          V r = add(load(d.regret + i), change);
-          r = mul(r, wasm_v128_bitselect(splat(lastPositive), splat(negativeFactor),
-                                         wasm_f64x2_gt(r, splat(0))));
-          store(d.regret + i, r);
-          store(d.forecast + i, add(r, mul(splat(prediction), change)));
-          const V sum = add(load(d.sums + i), mul(load(f.own + k), load(d.policy + i)));
-          store(d.sums + i, mul(sum, splat(averageDiscount)));
-          store(d.recent + i, add(mul(load(d.recent + i), splat(recentDiscount)),
-                                  mul(sum, splat(recentDiscount - averageDiscount))));
-        }
+      if (d.actor != player) {
+        hands(n, [&](U32 k, auto zero) {
+          using B = decltype(zero);
+          B x = get<B>(f.values + k);
+          for (U32 i = k + n; i < n * d.actions; i += n) x += get<B>(f.values + i);
+          put(f.dest + k, x);
+        });
+      } else if (d.actions == 2) {
+        update<2>(f, n);
+      } else if (d.actions == 3) {
+        update<3>(f, n);
+      } else if (d.actions == 4) {
+        update<4>(f, n);
+      } else {
+        update<0>(f, n);
       }
     }
   }

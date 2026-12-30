@@ -59,6 +59,9 @@ export function buildNative(outputPath: string): string {
         '-O3',
         '-ffp-contract=off',
         '-pthread',
+        ...(process.platform === 'linux' && !(process.env.CXX || '').includes('clang')
+          ? ['-fopenmp']
+          : []),
         // Build a local binary for the executing CPU. SIMD extensions
         // selected here may be unavailable on a different x86-64 machine.
         ...(process.arch === 'x64' ? ['-march=native'] : []),
@@ -299,8 +302,7 @@ export function solveFreshRiverNative(
     throw new RangeError('Iterations must be an integer between 2 and 1000000');
   if ('addWagers' in input && input.addWagers !== undefined)
     throw new RangeError('Use solveRiverBatchNative for custom wager paths');
-  if (input.betSizes.length !== 2)
-    throw new RangeError('Specify two bet menus');
+  if (input.betSizes.length !== 2) throw new RangeError('Specify two bet menus');
   const menu = (numbers: number[]) => {
     if (!Array.isArray(numbers) || !numbers.every((x) => Number.isFinite(x) && x > 0))
       throw new RangeError('Invalid bet or raise sizes');
@@ -327,4 +329,130 @@ export function solveFreshRiverNative(
   const solution: NativeRiverProfile = JSON.parse(result);
   const opening = solution.decisions[0].rows;
   return { source: 'fresh' as const, solution, opening, elapsedMs: performance.now() - start };
+}
+
+export type NativeMenu = {
+  betSizes: readonly [readonly number[], readonly number[]];
+  raiseSizes: readonly number[];
+  maxRaises: number;
+};
+export type NativeWideSpot = {
+  board: string;
+  oop: string;
+  ip: string;
+  pot: number;
+  stack: number;
+  iterations: number;
+  budgetMs?: number;
+  prediction?: number;
+  positivePower?: number;
+  averagePower?: number;
+  retentionRamp?: number;
+  openingPrior?: 'balanced' | 'uniform';
+  isomorphism?: boolean;
+  /** One public path per returned policy. The default requests the root. */
+  inspect?: readonly (readonly string[])[];
+} & (
+  | { lines: readonly (readonly number[])[] }
+  | (NativeMenu & { turn?: NativeMenu; river: NativeMenu })
+);
+export type NativeWideResult = {
+  iterations: number;
+  ev: [number, number];
+  floorEV: [number, number];
+  exploitability: number;
+  hands: [number, number];
+  boards: [number, number, number];
+  decisions: [number, number, number];
+  threads: number;
+  lanes: number;
+  setup: number;
+  clock: number;
+  elapsed: number;
+  peakKiB: number;
+  policies: { player: 0 | 1; actions: string[]; rows: [string, ...number[]][] }[];
+};
+/** Full-tree flop/turn solve. Durations are cumulative milliseconds inside
+ * the native process. clock = setup + training, elapsed also includes scoring.
+ * A soft budget always finishes at least one complete alternating iteration. */
+export function solveWideNative(
+  c: NativeWideSpot,
+  options: { binary: string; threads?: number },
+): NativeWideResult {
+  const board = c.board.trim().split(/\s+/);
+  const flop = board.length === 3;
+  if (!flop && board.length !== 4) throw new RangeError('Expected a flop or turn');
+  const custom = 'lines' in c;
+  const prior = c.openingPrior ?? (custom ? 'uniform' : 'balanced');
+  // Wide raise menus benefit from a milder forecast. Smaller turn
+  // menus use the established discount-only update.
+  const linesTurn = custom && !flop;
+  const wideRaises = !custom && !flop && c.maxRaises > 0 && c.raiseSizes.length >= 5;
+  if (!['uniform', 'balanced'].includes(prior)) throw new RangeError('Invalid opening prior');
+  const numeric = (v: number) => {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || /[eE]/.test(String(v)))
+      throw new RangeError('Expected nonnegative decimal');
+    return String(v);
+  };
+  const list = (v: readonly number[]) => v.map(numeric).join(',');
+  const request = [
+    String(board.length),
+    c.board,
+    c.oop,
+    c.ip,
+    ...[
+      c.pot,
+      c.stack,
+      c.iterations,
+      c.budgetMs ?? 0,
+      options.threads ?? 1,
+      Number(c.isomorphism !== false),
+      Number(prior === 'balanced'),
+      c.prediction ?? (linesTurn ? 0.25 : custom ? 0.35 : flop ? 0.2 : wideRaises ? 0.1 : 0),
+      c.positivePower ?? (linesTurn ? 1.2 : custom ? 1.25 : flop || wideRaises ? 1.5 : 1.4),
+      c.averagePower ?? (linesTurn ? 4 : 5),
+      c.retentionRamp ?? (linesTurn ? 6 : flop ? 16 : 32),
+    ].map(numeric),
+  ];
+  if (custom) {
+    if (!c.lines.length || 'betSizes' in c)
+      throw new RangeError('Use either cumulative lines or street menus');
+    request.push(String(c.lines.length), ...c.lines.map(list));
+  } else {
+    if (flop !== !!c.turn) throw new RangeError('Supply the turn menu only for a flop');
+    request.push('0');
+    for (const x of c.turn ? [c, c.turn, c.river] : [c, c.river]) {
+      request.push(
+        list(x.betSizes[0]),
+        list(x.betSizes[1]),
+        list(x.raiseSizes),
+        numeric(x.maxRaises),
+      );
+    }
+  }
+  const queries = c.inspect ?? [[]];
+  request.push(String(queries.length));
+  for (const query of queries) {
+    if (query.some((x) => typeof x !== 'string' || !x.trim() || x.includes(',')))
+      throw new RangeError('Invalid action');
+    request.push(query.join(','));
+  }
+  if (request.some((x) => typeof x !== 'string' || /[\r\n\0]/.test(x)))
+    throw new RangeError('Invalid native wide input');
+  const text = execFileSync(options.binary, ['--wide'], {
+    // Short parallel regions can waste a full timeslice spinning at the
+    // barrier on a shared CPU. Respect an explicit libgomp policy.
+    env:
+      (options.threads ?? 1) > 1 && !process.env.OMP_WAIT_POLICY && !process.env.GOMP_SPINCOUNT
+        ? { ...process.env, GOMP_SPINCOUNT: '500' }
+        : process.env,
+    input: request.join('\n') + '\n',
+    encoding: 'utf8',
+    maxBuffer: 128 * 1024 * 1024,
+    stdio: 'pipe',
+  });
+  const result = JSON.parse(text) as NativeWideResult;
+  if (!Number.isFinite(result.exploitability) || result.policies.length !== queries.length)
+    throw new Error('Invalid native response');
+  return result;
 }

@@ -2,6 +2,13 @@
 // Each task owns its ranges, tree and training vectors. Thread-local pointers in
 // the shared DCFR kernel are rebound before each board. Only the queue is shared.
 #include <algorithm>
+#include <array>
+#include <map>
+#include <chrono>
+#include <sys/resource.h>
+#if defined(_OPENMP)
+#include <omp.h>
+#endif
 #include <atomic>
 #include <cmath>
 #if defined(__GLIBCXX__) && _GLIBCXX_RELEASE >= 11
@@ -244,11 +251,13 @@ struct Job {
   }
 };
 #include "fresh18.hpp"
+#include "wideNative.hpp"
 }  // namespace
 
 int main(int argc, char** argv) try {
   std::ios::sync_with_stdio(false);
   std::cin.tie(nullptr);
+  if (argc == 2 && std::string(argv[1]) == "--wide") return wide::run();
   if (argc > 1) return runFresh(argc, argv);
   require(integer(version) == version, "Native protocol mismatch, rebuild native solver");
   const U32 count = integer(1024, 1);

@@ -1,4 +1,45 @@
-# Riffle 1.8.0 benchmarks
+# Riffle 1.9.0 benchmarks
+
+[Detailed results and reproduction](research/solver/native19.md) · [OpenSolver profile](research/solver/open19.md) · [Direct matches](research/solver/cross19.md) · [WebAssembly memory](research/solver/memory19.md) · [Cold latency](research/solver/cold19.md)
+
+**At 60 iterations, native Riffle returned a lower exploitability gap on all three OpenSolver trees.** On a single logical CPU it also finished faster in all four fixed flop trials. The original Qs 8d 7s test is effectively tied at 12 seconds. OpenSolver has a substantial throughput advantage on four threads.
+
+### Native Riffle vs OpenSolver 0.1.0
+
+The gap is the average loss to a best response across both seats in chips per hand. Lower is better. Each game starts with a 60-chip pot. Times and timed gaps are means of two single-thread trials per board. The programs alternate order. Clocks include setup and training through a complete iteration, with scoring and export extra.
+
+| Board | Gap at 60 steps, Riffle / OpenSolver | Seconds for 60 steps | Budget | Gap at budget, Riffle / OpenSolver |
+|---|---:|---:|---:|---:|
+| Qs 8d 7s | 0.03448 / 0.042 | 6.72 / 7.25 | 12 s | 0.01122 / 0.01125 |
+| Ac Td 4h | 0.06733 / 0.096 | 9.84 / 11.24 | 12 s | 0.05170 / 0.07950 |
+| Qs 8d 7s 2h | 0.22968 / 0.370 | 1.07 / 0.83 | 1 s | 0.22807 / 0.27300 |
+
+- **Precision.** Reprinting the original flop's opponent scores with [extra digits](research/solver/rescore19.ndjson) revealed a split at 12 seconds. Both turn trials also split. The rainbow flop favored Riffle in both trials. These fixtures informed the schedules. Two runs on a shared host are weak evidence for small differences.
+- **Speed.** Disabling exact suit symmetry in OpenSolver increased elapsed time 62% on the original flop. Riffle now trains 1,429 representative runouts there. A single process handles all three streets, using SIMD policy updates, forced checkdown matrices and batched terminal values.
+- **Four threads.** OpenSolver finished faster in five of six fixed tests and completed more work in five of six [timed trials](research/solver/threads19.ndjson). Riffle retained the same 60-step gaps. An earlier threaded turn solve stalled for 8.66 s. The released Node wrapper limits worker spin waiting. Host scheduling can still delay completion.
+- **Memory.** The native process peaked at about 132 MiB vs 86 MiB on Qs 8d 7s. Native training retains float32 regrets, normalized forecasts and averages. Jobs that need the smallest memory footprint should start with WebAssembly.
+
+### Single-thread native Riffle vs poker-flopsolve 0.5.0
+
+| Test | Riffle result |
+|---|---:|
+| Lower gap at equal iterations | 27 / 28 |
+| Lower gap at matched training budgets | 28 / 28 |
+| Faster at equal iterations | 28 / 28 |
+| More iterations on the clock | 28 / 28 |
+| Lower native-process peak RSS at equal iterations | 16 / 28 |
+
+The [full panel](research/solver/match19.ndjson) uses 20–32 flop and 56 turn updates and budgets from four to 45 seconds. Median time through training fell 49.4% relative to the peer. The median iteration ratio was 2.01×. The remaining fixed loss was Ah 8d 6h 4s at 8.2542 vs 8.1675. Native Riffle had a lower gap on this game at 20 seconds. These were separate batches on a shared host with one observation per engine per limit. The comparison includes native C++ vs the peer’s WebAssembly path. Native RSS excludes the Node caller.
+
+[Two additional small games](research/solver/cross19.md) used full strategy replay against poker-flopsolve in both seats. Riffle gained expected chips on both games after 32 steps and at 500 ms. The smallest edge was 0.001655 chip per 128-chip pot. These four results measure direct play. The wider panel measures exploitability.
+
+### Other checks
+
+- On six matching games native Riffle scored lower gaps than the [archived GTO Lab Rust results](research/solver/external18.md) at both limits. The old Jc 7c 2d Ts fixed loss reversed to 7.1234 vs 7.5691. No fresh GTO Lab run, commercial solver match or MIT championship bot match is included.
+- [WebAssembly peak RSS](research/solver/memory19.md) was lower in 30 of 30 short paired trials against poker-flopsolve, a 13.9% median reduction across ten games. Riffle's raw strategy sums matched 1.8 in all 30 runs. Detaching a strategy can still cause temporary allocations.
+- [Fresh river calls](research/solver/cold19.md) finished under 50 ms in 216 of 216 trials on each version. The 1.9 median was 6.74 ms alone and 15.57 ms under load. The unloaded maximum rose to 29.14 ms. These were 36 small river games at 512 steps. Larger games can take seconds.
+
+## Riffle 1.8.0 benchmarks
 
 [All boards and timings](research/solver/stable18.md) · [Fresh river latency](research/solver/fresh18.md) · [GTO Lab and OpenSolver](research/solver/external18.md) · [Summary script](scripts/stable18report.py)
 

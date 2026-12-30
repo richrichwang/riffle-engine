@@ -7,6 +7,25 @@ const folder = 'research/solver/';
 const entry = './' + folder + 'index';
 const extras = ['menu', 'sizing', 'arena', 'preflop', 'wide', 'wide-turn', 'track', 'exploit'];
 const notes = [
+  'native19.md',
+  'match19.ndjson',
+  'native19.ndjson',
+  'rescore19.ndjson',
+  'wait19.ndjson',
+  'threads19.ndjson',
+  'cross19.md',
+  'cross19.ndjson',
+  'memory19.md',
+  'memory19.ndjson',
+  'cold19.md',
+  'cold19.ndjson',
+  'open19.md',
+  'open19-peer.ndjson',
+  'open19-profile.ndjson',
+  'open19-audit.ndjson',
+  'open19-threaded.ndjson',
+  'open19-gprof.txt',
+  'open19-games.json',
   'stable18.md',
   'stable18.ndjson',
   'unseen18.ndjson',
@@ -166,10 +185,17 @@ const notes = [
   'menu.md',
   'offTree.md',
   'symmetry.md',
-].filter((f) => !f.endsWith('.ndjson') || f.includes('16') || f.includes('17') || f.includes('18'));
+].filter(
+  (f) =>
+    !f.endsWith('.ndjson') ||
+    f.includes('16') ||
+    f.includes('17') ||
+    f.includes('18') ||
+    f.includes('19'),
+);
 const manifest = {
   name: '@riffle/engine',
-  version: '1.8.0',
+  version: '1.9.0',
   license: 'SEE LICENSE IN LICENSE',
   repository: 'github:richrichwang/riffle-engine',
   private: true,
@@ -204,6 +230,7 @@ const manifest = {
     folder + 'native.cpp',
     folder + 'nativeSimd.hpp',
     folder + 'fresh18.hpp',
+    folder + 'wideNative.hpp',
     folder + 'wasm/river.cpp',
     folder + 'wasm/wide.cpp',
     folder + '*.d.ts',
@@ -270,7 +297,14 @@ for (const file of [
   } else await copyFile(from, to);
 }
 await mkdir(new URL(folder + 'wasm/', root), { recursive: true });
-for (const f of ['native.cpp', 'nativeSimd.hpp', 'fresh18.hpp', 'wasm/river.cpp', 'wasm/wide.cpp'])
+for (const f of [
+  'native.cpp',
+  'nativeSimd.hpp',
+  'fresh18.hpp',
+  'wideNative.hpp',
+  'wasm/river.cpp',
+  'wasm/wide.cpp',
+])
   await copyFile(new URL(f, import.meta.url), new URL(folder + f, root));
 await copyFile(new URL('../../LICENSE', import.meta.url), new URL('LICENSE', root));
 await writeFile(new URL('package.json', root), JSON.stringify(manifest, null, 2) + '\n');

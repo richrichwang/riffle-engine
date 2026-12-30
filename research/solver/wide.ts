@@ -125,6 +125,7 @@ export type Decision = {
 export type Node =
   Decision | { kind: 'chance'; next: Node } | Exclude<TreeNode, { kind: 'decision' }>;
 export type Frame = {
+  loadRivers?: () => void;
   orbit?: Pair<Uint16Array>;
   groups?: { f: Frame; extra: Deal[] }[];
   kernelOffset?: Pair<number>;
@@ -146,6 +147,7 @@ export type Frame = {
 // All public frames have the same fields. In particular a single prototype
 // getter handles lazy showdown lookup on all 2,352 ordered runouts.
 class PublicFrame implements Frame {
+  loadRivers?: () => void;
   children: Frame[] = [];
   deck: Frame[] = [];
   visits = 0;
@@ -183,36 +185,43 @@ function makeFrames(board: number[], hands: Pair<Hand[]>, lazy: boolean) {
     // Suit-equivalent river tables are only needed for external replays.
     if (!lazy || street < 2) void frame.match;
     if (street === 2) return frame;
-    for (let c = 0; c < 52; c++) {
-      if (cards.includes(c)) continue;
-      // Build the parent map and surviving hands together. Shared typed
-      // array slices keep the survivor order stable without a second copy.
-      // A reversed turn and river share the surviving combo order, but
-      // need independent maps into their respective turn hands.
-      const key = street === 1 ? Math.min(cards[3], c) * 52 + Math.max(cards[3], c) : -1;
-      const cached = key < 0 ? undefined : shared[key];
-      const subset: Pair<Hand[]> = cached ?? [[], []];
-      const idx: Pair<Uint16Array> = [
-        new Uint16Array(list[0].length),
-        new Uint16Array(list[1].length),
-      ];
-      for (let p = 0; p < 2; p++) {
-        const source = list[p],
-          target = subset[p],
-          ids = idx[p];
-        let count = 0;
-        for (let k = 0; k < source.length; k++) {
-          const hand = source[k];
-          if (hand[0] === c || hand[1] === c) continue;
-          ids[count++] = k;
-          if (!cached) target.push(hand);
+    // WASM traverses rivers in linear memory. Build physical child objects
+    // for inspection and replay only on the first visit to this turn.
+    function populate() {
+      frame.loadRivers = undefined;
+      for (let c = 0; c < 52; c++) {
+        if (cards.includes(c)) continue;
+        // Build the parent map and surviving hands together. Shared typed
+        // array slices keep the survivor order stable without a second copy.
+        // A reversed turn and river share the surviving combo order, but
+        // need independent maps into their respective turn hands.
+        const key = street === 1 ? Math.min(cards[3], c) * 52 + Math.max(cards[3], c) : -1;
+        const cached = key < 0 ? undefined : shared[key];
+        const subset: Pair<Hand[]> = cached ?? [[], []];
+        const idx: Pair<Uint16Array> = [
+          new Uint16Array(list[0].length),
+          new Uint16Array(list[1].length),
+        ];
+        for (let p = 0; p < 2; p++) {
+          const source = list[p],
+            target = subset[p],
+            ids = idx[p];
+          let count = 0;
+          for (let k = 0; k < source.length; k++) {
+            const hand = source[k];
+            if (hand[0] === c || hand[1] === c) continue;
+            ids[count++] = k;
+            if (!cached) target.push(hand);
+          }
+          if (target.length < ids.length) idx[p] = ids.subarray(0, target.length);
         }
-        if (target.length < ids.length) idx[p] = ids.subarray(0, target.length);
+        if (key >= 0 && !cached) shared[key] = subset;
+        frame.children.push(make([...cards, c], subset, idx));
       }
-      if (key >= 0 && !cached) shared[key] = subset;
-      frame.children.push(make([...cards, c], subset, idx));
+      frame.deck = frame.children.slice();
     }
-    frame.deck = frame.children.slice();
+    if (lazy && street === 1) frame.loadRivers = populate;
+    else populate();
     return frame;
   }
   return make(
@@ -686,6 +695,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
         for (let k = 0; k < n; k++) out[k] *= 1 / 45;
         return;
       }
+      frame.loadRivers?.();
       const sample = train && s === 1 && samples < 48;
       const deck = sample ? frame.deck : frame.children;
       const count = sample ? samples : deck.length;
@@ -846,7 +856,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     return pot / 2 + weights[p].reduce((s, w, k) => s + w * value[k], 0) / mass;
   };
   const ready = performance.now();
-  let trained = 0,
+  let trained = kernel ? runoutsEvaluated : 0,
     completed = 0,
     mean = 0,
     last = ready;
@@ -854,6 +864,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     if (boardLength === 3) visit(initial);
     for (const frame of turns) {
       visit(frame);
+      if (kernel) continue;
       const deck = frame.deck;
       // Shuffle independently for each turn, then rotate through the deck.
       // Every batch has distinct cards. Visit counts differ by at most one,
@@ -912,6 +923,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     for (const step of line) {
       if (node.kind === 'chance') {
         const id = cardId(step);
+        frame.loadRivers?.();
         const child = frame.children.find((c) => c.board.at(-1) === id);
         if (!child) throw new RangeError('Blocked public card ' + step);
         frame = child;
