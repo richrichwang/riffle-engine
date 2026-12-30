@@ -10,7 +10,7 @@ import { audit } from './flop12audit.mjs';
 import { panel } from './panel.mjs';
 
 const [index, trial] = process.argv.slice(2);
-const seed = trial === 'pilot' ? 16202501 : 16160231;
+const seed = trial === 'pilot' ? 16202501 : process.env.RIFFLE_PANEL === '17' ? 17170231 : 16160231;
 const menu = (oop, ip, raises = [0.5], maxRaises = 1) => ({
   betSizes: [oop, ip],
   raiseSizes: raises,

@@ -1,8 +1,8 @@
 import { riverClock, startRiverClock } from './riverClock.js';
 // Offline C++/WebAssembly backend for the same two-seat river API as river.ts.
-import { rankHand } from '../../shared/analyzer.js';
 import {
   buildTree,
+  Matchups,
   riverSchedule,
   taperCellLimit,
   guardIteration,
@@ -54,7 +54,6 @@ const sizeOfNode = 40,
   sizeOfCombo = 12,
   pageSize = 65536;
 const aligned = (n: number) => Math.ceil(n / 16) * 16;
-const key = ([a, b]: Hand) => (a < b ? a * 52 + b : b * 52 + a);
 
 // V8 gives each new memory a virtual address reservation. Reuse one small
 // idle arena per worker. Take it out of circulation before any callback and
@@ -88,11 +87,44 @@ export function runRiverSchedule(
   const clock = riverClock(options, iterations);
   validateSpot(spot, iterations);
   const { checkEvery = 25, targetExploitability: target } = options;
-  const { adaptive, accelerated, refined, predictive, recencyBudget, exponent, alpha } = schedule;
   if (target !== undefined && (!Number.isFinite(target) || target < 0))
     throw new RangeError('targetExploitability must be finite and nonnegative');
   if (!Number.isSafeInteger(checkEvery) || checkEvery < 1)
     throw new RangeError('checkEvery must be a positive integer');
+  return encodeArena(spot, schedule, false)(iterations, options, clock, discountAt);
+}
+
+type KernelOptions = NonNullable<Parameters<typeof solveRiverWasm>[2]>;
+
+/** @internal One dedicated WASM arena per untrained prepared game. */
+export function prepareTaperedKernel(input: RiverSpot) {
+  const spot = structuredClone(input);
+  validateSpot(spot, 2);
+  const run = encodeArena(spot, riverSchedule({ averaging: 'tapered' }), true);
+  let active = false;
+  return (iterations: number, options: KernelOptions) => {
+    if (active) throw new Error('Cannot enter a running river arena twice');
+    active = true;
+    try {
+      return run(iterations, options, riverClock(options, iterations));
+    } finally {
+      active = false;
+    }
+  };
+}
+
+function freezeTree(x: unknown) {
+  if (!x || typeof x !== 'object' || Object.isFrozen(x)) return;
+  Object.freeze(x);
+  for (const child of Object.values(x)) freezeTree(child);
+}
+
+function encodeArena(
+  spot: RiverSpot,
+  schedule: ReturnType<typeof riverSchedule>,
+  reusable: boolean,
+) {
+  const { adaptive, accelerated, refined, predictive, recencyBudget, exponent, alpha } = schedule;
   const module = moduleForRiver();
   if (!module) throw new Error('WebAssembly SIMD unavailable. Use solveRiver instead.');
   const wasm = idle ?? (new WebAssembly.Instance(module).exports as unknown as Kernel);
@@ -143,42 +175,35 @@ export function runRiverSchedule(
 
   // Showdowns scan contiguous ranges. Other reductions and the public strategy
   // rows use the original input order, even for ties and reversed hole cards.
-  const rank = hands.map((list) => list.map((h) => rankHand([...spot.board, ...h])));
-  const sorted = rank.map((values) =>
-    values.map((_, i) => i).sort((a, b) => values[a] - values[b]),
-  );
-  const position = sorted.map((order) => {
-    const indices = new Uint16Array(order.length);
-    order.forEach((i, k) => (indices[i] = k));
+  // Matchups compiles the five public cards once, reuses both players'
+  // shared combinations and sorts stable typed keys. The opponent index
+  // for a shared combo starts in its input order and must be remapped.
+  const match = new Matchups(spot.board, hands);
+  const position = match.sorted.map(({ packed }) => {
+    const indices = new Uint16Array(packed.length);
+    for (let k = 0; k < packed.length; ++k) indices[packed[k] >>> 12] = k;
     return indices;
   });
-  const byHand = hands.map((list, p) => new Map(list.map((h, i) => [key(h), position[p][i]])));
   let offset = wasm.base();
   for (const p of [0, 1] as const) {
-    const q = 1 - p,
-      own = sorted[p],
-      opp = sorted[q];
+    const { packed, weakerEnd, strongerStart } = match.sorted[p];
     const weights = offset,
       combos = weights + widths[p] * 8;
-    let low = 0,
-      high = 0;
-    for (let k = 0; k < own.length; k++) {
-      const i = own[k],
-        h = hands[p][i],
-        strength = rank[p][i];
-      while (low < opp.length && rank[q][opp[low]] < strength) low++;
-      while (high < opp.length && rank[q][opp[high]] <= strength) high++;
-      const row = combos + k * sizeOfCombo;
+    for (let k = 0; k < packed.length; k++) {
+      const entry = packed[k],
+        i = entry >>> 12,
+        twin = match.same[p][i],
+        row = combos + k * sizeOfCombo;
       f64(weights + 8 * k, spot.ranges[p][i].weight);
-      u16(row, h[0]);
-      u16(row + 2, h[1]);
-      u16(row + 4, byHand[q].get(key(h)) ?? 65535);
+      u16(row, (entry >>> 6) & 63);
+      u16(row + 2, entry & 63);
+      u16(row + 4, twin < 0 ? 65535 : position[1 - p][twin]);
       u16(row + 6, position[p][k]);
-      u16(row + 8, low);
-      u16(row + 10, high);
+      u16(row + 8, weakerEnd[k]);
+      u16(row + 10, strongerStart[k]);
     }
-    wasm.seat(p, own.length, weights, combos);
-    offset = combos + aligned(own.length * sizeOfCombo);
+    wasm.seat(p, packed.length, weights, combos);
+    offset = combos + aligned(packed.length * sizeOfCombo);
   }
   let nextNode = nodeStart + sizeOfNode,
     nextPolicy = policyStart;
@@ -203,104 +228,116 @@ export function runRiverSchedule(
     node.children.forEach((child, i) => encode(child, first + i * sizeOfNode));
   }
   encode(root, nodeStart);
-  const deals = wasm.begin(nodeStart, scratch);
-  if (!(deals > 0 && Number.isFinite(deals)))
-    throw new RangeError('Range weights are outside numerical precision');
+  if (reusable) freezeTree({ spot, root, decisions, hands });
+  return (
+    iterations: number,
+    options: KernelOptions,
+    clock: ReturnType<typeof riverClock>,
+    discountAt?: (iteration: number) => number,
+  ): RiverResult => {
+    const { checkEvery = 25, targetExploitability: target } = options;
+    // Zero policy, regrets, averages, forecasts and scratch after any prior
+    // run, including an interrupted run. begin resets the C++ schedule.
+    if (reusable) new Uint8Array(memory).fill(0, policyStart, bytes);
+    const deals = wasm.begin(nodeStart, scratch);
+    if (!(deals > 0 && Number.isFinite(deals)))
+      throw new RangeError('Range weights are outside numerical precision');
 
-  const floorEV: [number, number] = [0, 0];
-  // Retain one complete strategy at geometric checkpoints. Looking at a peer
-  // or replacing individual actions here would invalidate the reported floor.
-  const rows = new Float64Array(memory, policyStart, strategyBytes / 8);
-  let best:
-    | {
-        t: number;
-        gap: number;
-        a: number;
-        b: number;
-        powers: [number, number];
-        policy: Float64Array;
+    const floorEV: [number, number] = [0, 0];
+    // Retain one complete strategy at geometric checkpoints. Looking at a peer
+    // or replacing individual actions here would invalidate the reported floor.
+    const rows = new Float64Array(memory, policyStart, strategyBytes / 8);
+    let best:
+      | {
+          t: number;
+          gap: number;
+          a: number;
+          b: number;
+          powers: [number, number];
+          policy: Float64Array;
+        }
+      | undefined;
+    let completed = 0,
+      exploitability = Infinity;
+    const averageExponents: [number, number] = [exponent, exponent];
+    let callbackStop = false;
+    clock?.ready();
+    for (let t = 1; t <= iterations; t++) {
+      const ratio = t / (t + 1),
+        factor = Math.pow(t, alpha);
+      wasm.step(
+        discountAt ? discountAt(t) : Math.pow(ratio, exponent),
+        adaptive || tapered ? Math.pow(ratio, alternate) : 0,
+        factor / (factor + 1),
+        tapered ? 5 : predictive ? 4 : schedule.stable && t === 1 ? 3 : refined ? 2 : +accelerated,
+        schedule.prediction,
+        schedule.negativeRetention,
+      );
+      callbackStop = options.stopAfterIteration?.(t) ?? false;
+      const stop = clock?.tick(t) || callbackStop;
+      const checkpoint = schedule.safeguard && guardIteration(t, schedule.stable || predictive);
+      const test = target !== undefined && t % checkEvery === 0;
+      if (!stop && !test && !checkpoint && t !== iterations) continue;
+      wasm.policy(0);
+      let a = wasm.evaluate(0, 1),
+        b = wasm.evaluate(1, 1);
+      if (adaptive || tapered) {
+        wasm.policy(3);
+        const ra = wasm.evaluate(0, 1),
+          rb = wasm.evaluate(1, 1);
+        // Seat 0 protects against BR1 and vice versa. Keep each seat intact.
+        const mask = (rb - b < recencyBudget ? 1 : 0) | (ra - a < recencyBudget ? 2 : 0);
+        averageExponents[0] = rb - b < recencyBudget ? alternate : exponent;
+        averageExponents[1] = ra - a < recencyBudget ? alternate : exponent;
+        if (mask !== 3) wasm.policy(mask);
+        if (mask & 2) a = ra;
+        if (mask & 1) b = rb;
       }
-    | undefined;
-  let completed = 0,
-    exploitability = Infinity;
-  const averageExponents: [number, number] = [exponent, exponent];
-  let callbackStop = false;
-  clock?.ready();
-  for (let t = 1; t <= iterations; t++) {
-    const ratio = t / (t + 1),
-      factor = Math.pow(t, alpha);
-    wasm.step(
-      discountAt ? discountAt(t) : Math.pow(ratio, exponent),
-      adaptive || tapered ? Math.pow(ratio, alternate) : 0,
-      factor / (factor + 1),
-      tapered ? 5 : predictive ? 4 : schedule.stable && t === 1 ? 3 : refined ? 2 : +accelerated,
-      schedule.prediction,
-      schedule.negativeRetention,
-    );
-    callbackStop = options.stopAfterIteration?.(t) ?? false;
-    const stop = clock?.tick(t) || callbackStop;
-    const checkpoint = schedule.safeguard && guardIteration(t, schedule.stable || predictive);
-    const test = target !== undefined && t % checkEvery === 0;
-    if (!stop && !test && !checkpoint && t !== iterations) continue;
-    wasm.policy(0);
-    let a = wasm.evaluate(0, 1),
-      b = wasm.evaluate(1, 1);
-    if (adaptive || tapered) {
-      wasm.policy(3);
-      const ra = wasm.evaluate(0, 1),
-        rb = wasm.evaluate(1, 1);
-      // Seat 0 protects against BR1 and vice versa. Keep each seat intact.
-      const mask = (rb - b < recencyBudget ? 1 : 0) | (ra - a < recencyBudget ? 2 : 0);
-      averageExponents[0] = rb - b < recencyBudget ? alternate : exponent;
-      averageExponents[1] = ra - a < recencyBudget ? alternate : exponent;
-      if (mask !== 3) wasm.policy(mask);
-      if (mask & 2) a = ra;
-      if (mask & 1) b = rb;
+      floorEV[0] = spot.pot / 2 - b;
+      floorEV[1] = spot.pot / 2 - a;
+      exploitability = (a + b) / 2;
+      completed = t;
+      if (
+        stop ||
+        t === iterations ||
+        (test && Math.min(exploitability, best?.gap ?? Infinity) <= target!)
+      )
+        break;
+      if (checkpoint && (!best || exploitability < best.gap)) {
+        const policy: Float64Array = best?.policy ?? new Float64Array(rows.length);
+        policy.set(rows);
+        best = { t, gap: exploitability, a, b, powers: [...averageExponents], policy };
+      }
     }
-    floorEV[0] = spot.pot / 2 - b;
-    floorEV[1] = spot.pot / 2 - a;
-    exploitability = (a + b) / 2;
-    completed = t;
-    if (
-      stop ||
-      t === iterations ||
-      (test && Math.min(exploitability, best?.gap ?? Infinity) <= target!)
-    )
-      break;
-    if (checkpoint && (!best || exploitability < best.gap)) {
-      const policy: Float64Array = best?.policy ?? new Float64Array(rows.length);
-      policy.set(rows);
-      best = { t, gap: exploitability, a, b, powers: [...averageExponents], policy };
+    let policyIteration = completed;
+    if (best && best.gap < exploitability) {
+      rows.set(best.policy);
+      exploitability = best.gap;
+      floorEV[0] = spot.pot / 2 - best.b;
+      floorEV[1] = spot.pot / 2 - best.a;
+      policyIteration = best.t;
+      [averageExponents[0], averageExponents[1]] = best.powers;
     }
-  }
-  let policyIteration = completed;
-  if (best && best.gap < exploitability) {
-    rows.set(best.policy);
-    exploitability = best.gap;
-    floorEV[0] = spot.pot / 2 - best.b;
-    floorEV[1] = spot.pot / 2 - best.a;
-    policyIteration = best.t;
-    [averageExponents[0], averageExponents[1]] = best.powers;
-  }
-  const value = wasm.evaluate(0, 0);
-  const policies = rows.slice();
-  if (memory.byteLength <= poolLimit) {
-    new Uint8Array(memory).fill(0, wasm.base(), bytes);
-    idle = wasm;
-  }
-  return {
-    spot,
-    root,
-    decisions,
-    hands,
-    strategy: readPolicies(policies, columns, widths, position),
-    ev: [spot.pot / 2 + value, spot.pot / 2 - value],
-    exploitability,
-    floorEV,
-    iterations: completed,
-    ...(clock ? { timingMs: clock.finish(completed, iterations, callbackStop) } : {}),
-    ...(refined || predictive ? { policyIteration } : {}),
-    averageExponents,
+    const value = wasm.evaluate(0, 0);
+    const policies = rows.slice();
+    if (!reusable && memory.byteLength <= poolLimit) {
+      new Uint8Array(memory).fill(0, wasm.base(), bytes);
+      idle = wasm;
+    }
+    return {
+      spot,
+      root,
+      decisions,
+      hands,
+      strategy: readPolicies(policies, columns, widths, position),
+      ev: [spot.pot / 2 + value, spot.pot / 2 - value],
+      exploitability,
+      floorEV,
+      iterations: completed,
+      ...(clock ? { timingMs: clock.finish(completed, iterations, callbackStop) } : {}),
+      ...(refined || predictive ? { policyIteration } : {}),
+      averageExponents,
+    };
   };
 }
 

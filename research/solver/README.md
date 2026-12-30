@@ -11,7 +11,13 @@ Riffle solves heads-up no-limit Hold’em from the flop, turn or river with expl
 - **Turn map** solves both streets together. Pick a hand and a betting line to see the best action, solver frequencies and expected chips on each possible river. Learn one simple rule, see where it breaks and drill missed cards.
 - **River Lab** isolates a single river decision. Find the smallest change in the opponent’s range that flips the best action. Compare your own agent’s policy with one that limits the cost of a wrong read.
 
-## New in 1.6
+## New in 1.7
+
+- For a [new river strategy](fresh17.md), call `solveFreshRiver(game, {timeBudgetMs: 50})`. Read the returned strategy, iteration count, gap and overrun. For repeated fresh training on the same game, `prepareFreshRiver(game)` reuses the layout and resets the training data. Both APIs require WebAssembly SIMD.
+- [Packed prediction](stable17.md) starts multi-action flops by splitting mass between checking and betting. Pass `openingPrior: 'uniform'` for the previous prior. Turns keep compact training.
+- [Wide solver memory](memory17.md) now accounts for interchangeable private hands on the river. Access the policy directly, or call `result.releaseWorkspace()` to detach the strategy when holding many solutions. For smaller full WASM solves, set `smallSums: true` to round river strategy sums to 16 bits.
+
+## Introduced in 1.6
 
 - [Wide turns and flops](stable16.md) use two training vectors by default on full multi-size and raise trees. Turns use `compact` and flops use `packedPredictive`. The latter rounds regrets and forecasts to 16 bits each. Use `averaging: 'predictive'` for a separate full-precision forecast vector.
 - [River clocks](clock16.md) support `timeBudgetMs` and `minIterations`. Import `prepareRiverDeadline` from `@riffle/engine/deadline` in Node. [Prepared sessions](deadline16.md) offer synchronous `serve(50)` with background refresh and asynchronous `solve(50)` for a fresh attempt.
@@ -82,7 +88,7 @@ For a separate offline comparison set `portfolio: true` on a river solve and sup
 Use Node.js 24 or newer. The local package contains the ESM entry point, TypeScript declarations, a CLI and the offline viewer. It has no runtime dependencies. To install a downloaded tarball in a new project, run these commands from the folder containing it.
 
 ```sh
-npm install ./riffle-engine-1.6.0.tgz
+npm install ./riffle-engine-1.7.0.tgz
 npx riffle-engine --arena --html arena.html
 npx riffle-engine --menu --json > sizes-report.json
 npx riffle-engine --sizing --json > bet-report.json
@@ -116,7 +122,7 @@ npm run solver:opponent
 npm run solver:flop
 npm run solver:turn -- --html turn.html
 npm run solver:lab -- --html queens.html
-npm run solver:pack             # creates build/riffle-engine-1.6.0.tgz
+npm run solver:pack             # creates build/riffle-engine-1.7.0.tgz
 npm run solver:test
 npm run solver -- 500           # original text report, fixed iteration budget
 ```

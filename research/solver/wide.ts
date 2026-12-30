@@ -28,7 +28,7 @@ export type WideFlopConfig = Pick<
   samples?: number;
   /** Unsigned 32-bit seed for the shuffled sampling schedule. */
   seed?: number;
-  /** First-pass policy on the initial street. Balanced by default for multi-action turns. */
+  /** First-pass policy on the initial street. Balanced by default on packed multi-action flops and compact multi-action turns. */
   openingPrior?: 'balanced' | 'uniform';
   averaging?: 'packedPredictive' | 'compact' | 'predictive' | 'refined' | 'accelerated' | 'cubic';
   /** Extrapolate the latest regret change in predictive mode. */
@@ -46,6 +46,8 @@ export type WideFlopConfig = Pick<
   trainingBudgetMs?: number;
   /** Use exact suit permutations on full-tree WASM runs. Default true. */
   suitIsomorphism?: boolean;
+  /** Store unsigned 16-bit average accumulators on full WebAssembly rivers. Lossy. */
+  smallSums?: boolean;
 };
 export type WideTurnConfig = Omit<WideFlopConfig, 'turn' | 'samples' | 'seed'>;
 export type WideDecision = {
@@ -77,6 +79,7 @@ export type WideFlopResult = WideDecision & {
   averagePower: number;
   /** Actual bytes reserved for cumulative regrets, averages and forecasts, with padding. */
   trainingBytes: number;
+  smallSums: boolean;
   representatives: number;
   timingMs: { setup: number; training: number; scoring: number; export: number; total: number };
   samples: number;
@@ -86,6 +89,10 @@ export type WideFlopResult = WideDecision & {
   strategyBytes: number;
   /** Bytes retained for raw action sums after export (excludes indices and board data). */
   policyBytes: number;
+  /** Linear memory behind zero-copy river views, including policy data. */
+  readonly workspaceBytes: number;
+  /** Copy the live river policy to standalone arrays to let the workspace be collected. */
+  releaseWorkspace(): void;
   runoutsTrained: number;
   runoutsEvaluated: number;
   ev: Pair<number>;
@@ -111,6 +118,8 @@ export type Decision = {
   regrets: Float32Array;
   forecast?: Float32Array;
   sums: Float32Array;
+  inWorkspace?: boolean;
+  short?: Uint16Array;
   depth: number;
 };
 export type Node =
@@ -119,6 +128,7 @@ export type Frame = {
   orbit?: Pair<Uint16Array>;
   groups?: { f: Frame; extra: Deal[] }[];
   kernelOffset?: Pair<number>;
+  kernelStride?: Pair<number>;
   kernelIndex?: Pair<Uint16Array>;
   board: number[];
   index: Pair<Uint16Array>;
@@ -162,6 +172,7 @@ class PublicFrame implements Frame {
 }
 function makeFrames(board: number[], hands: Pair<Hand[]>, lazy: boolean) {
   const seen: (Matchups | undefined)[] = [];
+  const shared: (Pair<Hand[]> | undefined)[] = [];
   const offsets = [0, 1, 2].map(() => pair(() => 0));
   function make(cards: number[], list: Pair<Hand[]>, index: Pair<Uint16Array>): Frame {
     const street = cards.length - 3;
@@ -176,7 +187,11 @@ function makeFrames(board: number[], hands: Pair<Hand[]>, lazy: boolean) {
       if (cards.includes(c)) continue;
       // Build the parent map and surviving hands together. Shared typed
       // array slices keep the survivor order stable without a second copy.
-      const subset: Pair<Hand[]> = [[], []];
+      // A reversed turn and river share the surviving combo order, but
+      // need independent maps into their respective turn hands.
+      const key = street === 1 ? Math.min(cards[3], c) * 52 + Math.max(cards[3], c) : -1;
+      const cached = key < 0 ? undefined : shared[key];
+      const subset: Pair<Hand[]> = cached ?? [[], []];
       const idx: Pair<Uint16Array> = [
         new Uint16Array(list[0].length),
         new Uint16Array(list[1].length),
@@ -185,14 +200,16 @@ function makeFrames(board: number[], hands: Pair<Hand[]>, lazy: boolean) {
         const source = list[p],
           target = subset[p],
           ids = idx[p];
+        let count = 0;
         for (let k = 0; k < source.length; k++) {
           const hand = source[k];
           if (hand[0] === c || hand[1] === c) continue;
-          ids[target.length] = k;
-          target.push(hand);
+          ids[count++] = k;
+          if (!cached) target.push(hand);
         }
         if (target.length < ids.length) idx[p] = ids.subarray(0, target.length);
       }
+      if (key >= 0 && !cached) shared[key] = subset;
       frame.children.push(make([...cards, c], subset, idx));
     }
     frame.deck = frame.children.slice();
@@ -250,6 +267,9 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   if (backend === 'wasm' && samples !== 48)
     throw new RangeError('Wide WebAssembly requires samples: 48');
   const useWasm = backend === 'wasm' || (backend === 'auto' && samples === 48 && hasWideWasm());
+  const smallSums = config.smallSums ?? false;
+  if (typeof smallSums !== 'boolean' || (smallSums && !useWasm))
+    throw new RangeError('smallSums requires full WebAssembly training and a boolean');
   const board = config.board.trim().split(/\s+/).map(cardId);
   const ranges: FlopSpot['ranges'] = [
     rangeFromText(config.oop, board),
@@ -323,7 +343,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     throw new RangeError('Unknown wide averaging mode');
   const openingPrior =
     config.openingPrior ??
-    (boardLength === 4 && multi && (compact || predictive || averaging === 'refined')
+    (multi && (packed || (boardLength === 4 && (compact || predictive || averaging === 'refined')))
       ? 'balanced'
       : 'uniform');
   if (openingPrior !== 'balanced' && openingPrior !== 'uniform')
@@ -448,6 +468,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
         width,
         prediction,
         compact,
+        smallSums,
       )
     : undefined;
   const turns = boardLength === 3 ? initial.children : [initial];
@@ -461,7 +482,8 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   }
   const trainingBytes =
     (!packed && prediction ? 3 : 2) *
-    (pending.reduce((s, { node }) => s + node.sums.byteLength, 0) + (kernel?.sumBytes ?? 0));
+      (pending.reduce((s, { node }) => s + node.sums.byteLength, 0) + (kernel?.sumBytes ?? 0)) -
+    (smallSums ? kernel!.sumBytes / 2 : 0);
   let rng = seed;
   const random = () => {
     rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
@@ -507,6 +529,10 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     return openingPrior === 'balanced' && frame.visits === 1 && frame.board.length === boardLength;
   }
 
+  function shortSum(table: Uint16Array, index: number) {
+    bits[0] = table[index] << 15;
+    return fv[0];
+  }
   function policyAt(
     frame: Frame,
     node: Decision,
@@ -567,18 +593,22 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
         return;
       }
       const start = frame.kernelOffset![p] * a;
-      const stride = n + (n & 1);
+      const stride = frame.kernelStride![p];
+      const short = node.short;
       for (let k = 0; k < n; ++k) {
         const base = start + index[k],
           row = k * a;
         if (a === 2) {
-          const x = source[base],
-            y = source[base + stride];
+          const x = short ? shortSum(short, base) : source[base],
+            y = short ? shortSum(short, base + stride) : source[base + stride];
           dest[row] = x + y > 0 ? x / (x + y) : 0.5;
           dest[row + 1] = 1 - dest[row];
         } else {
           let sum = 0;
-          for (let j = 0; j < a; ++j) sum += dest[row + j] = source[base + j * stride];
+          for (let j = 0; j < a; ++j)
+            sum += dest[row + j] = short
+              ? shortSum(short, base + j * stride)
+              : source[base + j * stride];
           for (let j = 0; j < a; ++j) dest[row + j] = sum > 0 ? dest[row + j] / sum : 1 / a;
         }
       }
@@ -842,10 +872,10 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
       last = now;
       // Reserve one average profile traversal, two best responses and
       // the compact policy copy. Base this soft estimate on the actual
-      // kernel footprint. Large flop exports incur extra allocation work.
+      // kernel footprint. Export uses views with a small index expansion.
       const reserve =
         mean * (kernel ? 1.3 : (1.2 * 48) / samples) +
-        (kernel ? kernel.bytes / (boardLength === 3 ? 6.5e5 : 4e6) : 0);
+        (kernel ? kernel.bytes / (boardLength === 3 ? 5e6 : 2e7) : 0);
       if (now - started + reserve + 0.5 * mean >= timeBudgetMs) break;
     }
   }
@@ -857,6 +887,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
   const ev = score(0, 'average');
   const floors = pair((p) => pot - score(opp(p), 'best'));
   const scored = performance.now();
+  let workspaceBytes = kernel?.bytes ?? 0;
   if (kernel) {
     kernel.finish();
     kernel = undefined;
@@ -902,6 +933,7 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     prediction,
     averagePower: exponent,
     trainingBytes,
+    smallSums,
     backend: useWasm ? 'wasm' : 'typescript',
     representatives,
     timingMs: {
@@ -916,7 +948,21 @@ function solveWide(config: WideFlopConfig, boardLength: 3 | 4): WideFlopResult {
     seed,
     hands: pair((p) => hands[p].length),
     strategyBytes: bytes,
-    policyBytes: pending.reduce((s, item) => s + item.node.sums.byteLength, 0),
+    policyBytes: pending.reduce((s, item) => s + (item.node.short ?? item.node.sums).byteLength, 0),
+    get workspaceBytes() {
+      return workspaceBytes;
+    },
+    releaseWorkspace() {
+      if (!workspaceBytes) return;
+      for (const { node } of pending) {
+        if (node.inWorkspace) {
+          if (node.short) node.short = node.short.slice();
+          else node.sums = node.sums.slice();
+          node.inWorkspace = false;
+        }
+      }
+      workspaceBytes = 0;
+    },
     runoutsTrained: trained,
     runoutsEvaluated,
     ev: [ev, pot - ev],

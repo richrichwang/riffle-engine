@@ -1,5 +1,11 @@
 # Release history
 
+## 1.7.0 · 2026-12-29
+
+- [Reduced peak memory](research/solver/memory17.md) by grouping suit-equivalent private hands on the river and returning views of completed policy tables. Added `releaseWorkspace()` and optional `smallSums`.
+- [Improved packed flop training](research/solver/stable17.md) with a balanced opening prior and a specialized SIMD traversal. Updated fixed-step, timed, and compiled-package comparisons.
+- Added [fresh river solves](research/solver/fresh17.md) with a soft 50 ms default, an optional reusable untrained game layout, and separate measurements for cold calls, repeated calls and fixed iteration counts.
+
 ## 1.6.0 · 2026-12-29
 
 - Added [packed prediction](research/solver/stable16.md) in TypeScript and C++/WebAssembly for full multi-action flops. Full multi-action turns use compact averaging. Explicit predictive settings remain available.

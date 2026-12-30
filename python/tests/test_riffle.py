@@ -26,7 +26,12 @@ class OfflineTests(unittest.TestCase):
         result = r.run("wide", spot)
         self.assertEqual(result["runoutsEvaluated"], 2352)
         self.assertEqual(result["averaging"], "packedPredictive")
+        self.assertEqual(result["openingPrior"], "balanced")
         self.assertEqual(result["trainingBytes"], 2 * result["policyBytes"])
+        small = r.run("wide", dict(spot, smallSums=True))
+        self.assertTrue(small["smallSums"])
+        self.assertLess(small["policyBytes"], result["policyBytes"])
+        self.assertLess(small["trainingBytes"], result["trainingBytes"])
 
     def test_wide_turn(self):
         spot = r.example("wide-turn")

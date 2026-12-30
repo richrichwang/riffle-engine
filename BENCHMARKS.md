@@ -1,4 +1,22 @@
-# Riffle 1.6.0 benchmarks
+# Riffle 1.7.0 benchmarks
+
+[All 22 games, elapsed times and policy scores](research/solver/stable17.md) · [Peak and retained memory](research/solver/memory17.md) · [Fresh river requests](research/solver/fresh17.md)
+
+Each cell compares Riffle with poker-flopsolve 0.5.0 on the same games, over both seats. Positive edge means Riffle earns chips against the peer. Lower exploitability means a better guaranteed result against a best response. Edge is in chips per 256-chip pot.
+
+| Games | Equal updates, positive EV | Mean edge | Lower exploitability | Matched clocks, positive EV | Mean edge | Lower exploitability |
+|---|---:|---:|---:|---:|---:|---:|
+| Original ten | 10/10 | +1.2660 | 8/10 | 10/10 | +2.0573 | 10/10 |
+| Six from 1.6 | 6/6 | +0.7028 | 6/6 | 6/6 | +1.7271 | 6/6 |
+| Six new games | 6/6 | +0.8851 | 6/6 | 6/6 | +2.7279 | 6/6 |
+| **All** | **22/22** | **+1.0085** | **20/22** | **22/22** | **+2.1502** | **22/22** |
+
+- **Timing.** Both solvers finish the update crossing the clock. Riffle completed more updates on 18 of 22 games and tied on four. The ten short setup and training tests favored Riffle in all ten cases, with a median time reduction of 10.6%. Packed training still trails current compact mode on three of five short compiled flops.
+- **Memory.** Peak RSS fell on 10/10 games versus 1.6. At the median, default peak was 10.1% above the peer. Optional `smallSums` was 9.7% below the peer. The default policy view keeps the training workspace live until detached or dropped.
+- **Fresh river.** All 216 requests met 50 ms across 36 small games in a running process. A cold setup exceeded 50 ms once in 24 tries. The default trades some accuracy for scheduling headroom. Larger flops and turns take seconds.
+- **Limits.** Only six games were new. Timed quality has one observation per pair on a shared machine. These results support a comparison with one implementation on these trees. They cannot rank all solvers or competition bots.
+
+## Riffle 1.6.0 benchmarks
 
 Riffle earned **positive expected chips in both seats combined on 16 of 16 games** against poker-flopsolve 0.5.0 at equal iterations, and again on matched training clocks. Each game counts once per limit. The comparison covers five original flops and five turns, plus three additional games per street. These are exact policy replays on selected games. They cannot establish an overall solver ranking.
 

@@ -3,7 +3,7 @@
 Install Python 3.10 or later and Node.js 24 or later. The wheel bundles the same JavaScript and WebAssembly as the release CLI. You do not need npm, a compiler or network access to run it. Set `RIFFLE_NODE` to the Node executable if it is outside your PATH.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.6.0/downloads/riffle_engine-1.6.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.7.0/downloads/riffle_engine-1.7.0-py3-none-any.whl
 ```
 
 ```python
@@ -47,6 +47,10 @@ A proof refers to contiguous river hand groups in showdown order with one common
 ## Rebuild from source
 
 From the repository root run `npm ci`, `npm run build`, `npm run python:pack`, then `npm run test:python` in a POSIX shell. The wheel is written to `build/`. Optional optimizer tests require SciPy. Each invocation starts a subprocess, so use the JavaScript API for repeated operations on a single live tree.
+
+## Version 1.7
+
+Packed prediction starts multi-action flops with a balanced opening. Use `openingPrior="uniform"` for the previous initialization. Add `smallSums=True` to a full wide WebAssembly game to reduce peak memory with 16-bit river strategy totals. Check the reported exploitability because rounding can affect the final average. The fresh river deadline API is available directly from the Node package. Starting a Python subprocess adds time outside that API.
 
 ## Version 1.6
 

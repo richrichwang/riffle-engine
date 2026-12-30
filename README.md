@@ -1,10 +1,18 @@
-# Riffle Engine 1.6.0
+# Riffle Engine 1.7.0
 
 **Turn a heads-up Hold’em strategy into a smaller playbook and measure exactly what it costs in the game you solved.** Run everything offline from JavaScript, TypeScript, Python or the command line.
 
-[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.6.0/downloads/riffle-engine-1.6.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.6.0/downloads/riffle_engine-1.6.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.6.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
+[Download the Node engine](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.7.0/downloads/riffle-engine-1.7.0.tgz) · [Python wheel](https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.7.0/downloads/riffle_engine-1.7.0-py3-none-any.whl) · [Offline playbook viewer](https://github.com/richrichwang/riffle-engine/raw/refs/tags/v1.7.0/downloads/Riffle-Playbook.html) · [API guide](research/solver/README.md) · [Benchmarks](BENCHMARKS.md)
 
-## What changed in 1.6
+## What changed in 1.7
+
+[Wide solves](research/solver/memory17.md) now share strategy rows for suit-equivalent hands and return a view of the trained policy. Peak memory fell 32.8% at the median across ten games. For a smaller, lower-precision table, set `smallSums: true`. If you keep many solutions, call `game.releaseWorkspace()` to copy out the policy and let the training buffers go.
+
+[Packed prediction](research/solver/stable17.md) now starts by splitting probability between action types before dividing it among sizes. Against poker-flopsolve 0.5.0, Riffle had positive two-seat EV in all 22 games at equal iterations and again on matched training clocks. It had lower exploitability on 20 and 22 respectively. Six boards were new for this comparison.
+
+[Fresh river solves](research/solver/fresh17.md) start with zero regrets on every call. Try `solveFreshRiver(game, { timeBudgetMs: 50 })` in JavaScript. All 216 requests in a running process met the target on the small-game panel. One of 24 separate cold calls missed. The default limits training to leave time for scoring and returning the policy.
+
+## Results from 1.6
 
 [Full multi-size flops and flops with raises](research/solver/stable16.md) now use `packedPredictive`. It stores the regret and forecast together, keeping the same training-vector size as compact mode. At 32 updates its exploitability was lower on five of five flops against compact and four of five against full prediction. Use `averaging: 'predictive'` for full precision. Multi-action turns keep `compact`.
 
@@ -57,7 +65,7 @@ On K♠ 7♥ 7♦ 4♣ 2♠, two groups cover 85 starting hands and keep 99% of 
 Use Node.js 24 or later. The prebuilt archive needs no compiler and has no runtime package dependencies.
 
 ```sh
-npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.6.0/downloads/riffle-engine-1.6.0.tgz
+npm install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.7.0/downloads/riffle-engine-1.7.0.tgz
 npx riffle-engine --compress --html rules.html
 npx riffle-engine --playbook --example > spot.json
 npx riffle-engine --playbook spot.json > strategy.json
@@ -70,7 +78,7 @@ Open `rules.html` and choose **Save playbook**. To compare policies in both seat
 The wheel includes the engine, and calls a local Node 24+ runtime. Python 3.10+ works without npm. SciPy is optional for exact compression.
 
 ```sh
-python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.6.0/downloads/riffle_engine-1.6.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/richrichwang/riffle-engine/v1.7.0/downloads/riffle_engine-1.7.0-py3-none-any.whl
 ```
 
 ```python
@@ -141,7 +149,7 @@ Opponent examples are synthetic. A report generated from your own history includ
 
 ## Earlier measurements from 1.0 and 1.1
 
-For the latest tests under both clock and iteration limits, see the [1.6 benchmark report](BENCHMARKS.md).
+For the latest tests under both clock and iteration limits, see the [1.7 benchmark report](BENCHMARKS.md).
 
 [![Riffle completed more passes per second than the peer on five of six flops](docs/flop-timing.svg)](research/solver/flop11.md)
 

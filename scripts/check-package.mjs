@@ -38,9 +38,15 @@ try {
     import assert from 'node:assert/strict';
     import {prepareRiverDeadline} from '@riffle/engine/deadline';
     import {compareExternal} from '@riffle/engine/compare';
-    import {toSpot,RiverTimeoutError,solveConfig} from '@riffle/engine';
+    import {toSpot,RiverTimeoutError,solveConfig,solveFreshRiver,prepareFreshRiver} from '@riffle/engine';
     import c from '@riffle/engine/example.json' with {type:'json'};
     assert.equal(typeof compareExternal,'function');
+    const options = {iterations:32,minIterations:32,timeBudgetMs:30000};
+    const fresh = solveFreshRiver(c,options);
+    const same = prepareFreshRiver(c).solve(options);
+    assert.equal(fresh.source,'fresh');
+    assert.equal(fresh.solution.iterations,32);
+    assert.deepEqual(fresh.opening,same.opening);
     assert.throws(()=>solveConfig({...c,iterations:100,timeBudgetMs:1e-8}),RiverTimeoutError);
     const runner=await prepareRiverDeadline(toSpot(c));
     try {

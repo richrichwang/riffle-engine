@@ -59,12 +59,12 @@ test('Opening mass is independent of the number of sizes, including capped and b
   );
 });
 
-test('Balanced flop initialization is opt-in and stops at the turn', () => {
+test('Balanced flop initialization on packed starts stops at the turn', () => {
   const c = { ...spot, board: 'Qs 9h 6d', turn: { ...check, betSizes: spot.betSizes } };
-  const normal = solveWideFlop(c);
+  const normal = solveWideFlop({ ...c, openingPrior: 'uniform' });
   assert.equal(normal.openingPrior, 'uniform');
   checkAllHands(normal, [1 / 3, 1 / 3, 1 / 3]);
-  const g = solveWideFlop({ ...c, openingPrior: 'balanced' });
+  const g = solveWideFlop(c);
   assert.equal(g.openingPrior, 'balanced');
   checkAllHands(g, [0.5, 0.25, 0.25]);
   checkAllHands(g.inspect(['check', 'check', '2d']), [1 / 3, 1 / 3, 1 / 3]);
