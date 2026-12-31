@@ -33,6 +33,12 @@ Rules, fixed here and tested in scripts/panel60-score-test.py:
   host. If several directories hold the same comparison for a tree, the
   first directory named is used.
 
+* While v3.0.0 and the candidate are the same binary their comparison is an
+  A/A control. The checks say so: they then measure noise, not a difference.
+* A development file (purpose "development") is not the panel. Its counts
+  and medians are reported with the verdict "development"; no threshold is
+  applied and nothing in it is evidence for the final claim.
+
 Verdicts: pass, fail, unverified. Standard library only.
 """
 import argparse
@@ -188,6 +194,10 @@ def verdicts(panel, observations, shared, replacements=None, ladder=()):
     trees = active_trees(panel, replacements)
     cases = Cases(trees, observations, shared)
     checks, losses = [], []
+    development = panel.get("purpose") == "development"
+    builds = {e: {r.get("binarySha256") for r in observations if r.get("engine") == e and r.get("tree") in trees} for e in ("candidate", "v3.0.0")}
+    same_build = len(builds["candidate"]) == 1 and builds["candidate"] == builds["v3.0.0"] and None not in builds["candidate"]
+    control = {"note": "A/A control: v3.0.0 and the candidate are the same binary, so this measures noise, not a difference"} if same_build else {}
     by = lambda peer, street=None: sorted(i for i, t in trees.items() if t["peer"] == peer and street in (None, t["street"]))
     for peer in PEERS:
         peer_rows = [r for r in observations if r.get("engine") == "peer" and r.get("tree") in trees and trees[r["tree"]]["peer"] == peer]
@@ -204,6 +214,8 @@ def verdicts(panel, observations, shared, replacements=None, ladder=()):
             verdict = threshold([(total, PEER_NEED), (flop, STREET_NEED), (turn, STREET_NEED)])
             if why:
                 verdict = "unverified"
+            elif development:
+                verdict = "development"
             checks.append({"check": f"{peer}, {protocol}: win or tie on at least {PEER_NEED}/30, at least {STREET_NEED}/15 per street",
                            "verdict": verdict, "all": brief(total), "flop": brief(flop), "turn": brief(turn),
                            "strictWins": total["win"], **({"note": why} if why else {})})
@@ -217,14 +229,15 @@ def verdicts(panel, observations, shared, replacements=None, ladder=()):
             mine = median(INF if over else v for (v, over), _ in pairs)
             theirs = median(INF if over else v for _, (v, over) in pairs)
             checks.append({"check": f"{peer}: median gap at equal time no worse than the peer",
-                           "verdict": "pass" if mine <= theirs + EPS else "fail",
+                           "verdict": "development" if development else "pass" if mine <= theirs + EPS else "fail",
                            "candidateMedianPercentOfPot": mine, "peerMedianPercentOfPot": theirs})
     everything = sorted(trees)
     for protocol in PROTOCOLS:
         total = tally(cases, everything, "v3.0.0", protocol)
         losses += total["losses"]
         checks.append({"check": f"v3.0.0, {protocol}: win or tie on at least {BASE_NEED}/60",
-                       "verdict": threshold([(total, BASE_NEED)]), "all": brief(total), "strictWins": total["win"]})
+                       "verdict": "development" if development else threshold([(total, BASE_NEED)]),
+                       "all": brief(total), "strictWins": total["win"], **control})
     for field, label in (("clockMs", "fixed-work runtime"), ("peakKiB", "peak resident memory")):
         ratios, missing = [], 0
         for tree in everything:
@@ -241,7 +254,10 @@ def verdicts(panel, observations, shared, replacements=None, ladder=()):
         entry = {"check": f"{label}: median ratio to v3.0.0 at most {RATIO_MEDIAN}, 95th percentile at most {RATIO_P95}", "trees": len(ratios), "missing": missing}
         if ratios:
             entry.update(medianRatio=median(ratios), p95Ratio=percentile(ratios, 0.95), maxRatio=max(ratios))
-        if missing or not ratios:
+        entry.update(control)
+        if development:
+            entry["verdict"] = "development"
+        elif missing or not ratios:
             entry["verdict"] = "unverified"
         else:
             entry["verdict"] = "pass" if entry["medianRatio"] <= RATIO_MEDIAN + EPS and entry["p95Ratio"] <= RATIO_P95 + EPS else "fail"
@@ -260,8 +276,19 @@ def verdicts(panel, observations, shared, replacements=None, ladder=()):
             reached[key] = {"tree": r["tree"], "engine": r["engine"], "updates": r["iterations"], "clockMs": r["clockMs"],
                             "percentOfPot": value, "evaluator": "shared" if scored is not None else "self-reported"}
     kinds = {c["verdict"] for c in checks}
+    table = []
+    for tree in everything:
+        entry = {"tree": tree, "peer": trees[tree]["peer"], "street": trees[tree]["street"]}
+        for protocol in PROTOCOLS:
+            for engine, other in (("candidate", "peer"), ("v3.0.0", "candidate"), ("peer", "candidate")):
+                got = cases.value(tree, engine, protocol, cases.source(tree, engine, other))
+                entry[f"{protocol} {engine}"] = None if got is None else {"percentOfPot": got[0], "overran": got[1]}
+            for other in ("peer", "v3.0.0"):
+                entry[f"{protocol} vs {other}"] = cases.compare(tree, "candidate", other, protocol)[0]
+        table.append(entry)
     return {
-        "overall": "fail" if "fail" in kinds else "unverified" if "unverified" in kinds else "pass",
+        "perTree": table,
+        "overall": "fail" if "fail" in kinds else "unverified" if "unverified" in kinds else "development" if development else "pass",
         "checks": checks, "losses": losses, "largeLosses": [x for x in losses if x["large"]],
         "failedRuns": failures, "overruns": overruns, "timeToTarget": list(reached.values()),
         "trees": len(trees), "replacements": replacements or [],
@@ -296,11 +323,18 @@ def main():
     for c in result["checks"]:
         detail = {k: v for k, v in c.items() if k not in ("check", "verdict")}
         print(f"| {c['check']} | {c['verdict']} | {json.dumps(detail, default=str)} |")
+    show = lambda v: "-" if v is None else ("inf" if v["percentOfPot"] == INF else f"{v['percentOfPot']:.4f}") + ("*" if v["overran"] else "")
+    print("\nPer tree, exploitability in % of pot (median of five; * overran the budget)")
+    print("| Tree | " + " | ".join(f"{p} {e}" for p in PROTOCOLS for e in ("candidate", "v3.0.0", "peer", "vs peer", "vs v3.0.0")) + " |")
+    print("|---|" + "---|" * 10)
+    for row in result["perTree"]:
+        cells = [show(row[f"{p} {e}"]) if not e.startswith("vs") else row[f"{p} {e}"] for p in PROTOCOLS for e in ("candidate", "v3.0.0", "peer", "vs peer", "vs v3.0.0")]
+        print(f"| {row['tree']} | " + " | ".join(cells) + " |")
     for title, key in (("Losses", "losses"), ("Failed runs", "failedRuns"), ("Overruns above 5%", "overruns"), ("Time to 0.1% of pot", "timeToTarget")):
         print(f"\n{title}: {len(result[key])}")
         for item in result[key]:
             print("  " + json.dumps(item, default=str))
-    return 0 if result["overall"] == "pass" else 1 if result["overall"] == "fail" else 3
+    return 0 if result["overall"] in ("pass", "development") else 1 if result["overall"] == "fail" else 3
 
 
 if __name__ == "__main__":

@@ -60,7 +60,7 @@ class World:
                         status = pick("status", "ok")
                         row = {"kind": "observation", "tree": tree["id"], "peer": tree["peer"], "street": tree["street"],
                                "engine": engine, "protocol": protocol, "repeat": repeat, "status": status, "pot": POT,
-                               "budgetMs": BUDGET if protocol == "timed" else 0}
+                               "budgetMs": BUDGET if protocol == "timed" else 0, "binarySha256": cell.get("binary", engine)}
                         if status == "ok":
                             value = pick("value", self.base[engine])
                             iterations = 1000 * repeat + (1 if protocol == "timed" else 0)
@@ -272,6 +272,35 @@ class ScoreTest(unittest.TestCase):
         # A shared score from another run is never borrowed.
         result = score.verdicts(world.panel, mac[0], linux[1])
         self.assertEqual(check(result, "v3.0.0, fixed")["verdict"], "unverified")
+
+    def test_same_binary_is_reported_as_a_control(self):
+        everything = ids("O") + ids("P")
+        world = World()
+        for protocol in score.PROTOCOLS:
+            world.set(everything, "candidate", protocol, binary="abc").set(everything, "v3.0.0", protocol, binary="abc")
+        result = world.verdicts()
+        for text in ("v3.0.0, fixed", "v3.0.0, timed", "fixed-work runtime", "peak resident memory"):
+            self.assertIn("A/A control", check(result, text)["note"])
+        self.assertNotIn("note", check(result, "poker-flopsolve, fixed"))
+        self.assertNotIn("note", check(World().verdicts(), "v3.0.0, fixed"))
+
+    def test_development_file_gets_no_threshold_verdict(self):
+        world = World()
+        world.panel["purpose"] = "development"
+        world.set(ids("P"), "candidate", "fixed", value=9)
+        result = world.verdicts()
+        self.assertEqual(result["overall"], "development")
+        c = check(result, "poker-flopsolve, fixed")
+        self.assertEqual((c["verdict"], c["all"]["loss"]), ("development", 30))
+        self.assertEqual(len(result["losses"]), 60)  # 30 against the peer and the same 30 against v3.0.0
+        # A peer that was not scored is still withheld.
+        self.assertEqual(check(world.verdicts(unscored={("opensolver", "peer")}), "opensolver, fixed")["verdict"], "unverified")
+
+    def test_per_tree_table(self):
+        result = World().set(["PF01"], "candidate", "timed", overrun=0.2).verdicts()
+        row = next(r for r in result["perTree"] if r["tree"] == "PF01")
+        self.assertEqual(row["fixed candidate"], {"percentOfPot": 1.0, "overran": False})
+        self.assertEqual((row["timed candidate"]["overran"], row["timed vs peer"], row["fixed vs peer"], row["fixed vs v3.0.0"]), (True, "loss", "win", "tie"))
 
     def test_percentile(self):
         self.assertEqual(score.percentile([1, 2, 3, 4, 5], 0.5), 3)
