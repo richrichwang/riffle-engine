@@ -41,6 +41,8 @@ node --import tsx scripts/playbook-verify.mjs out                   # re-score t
 
 `playbook-verify.mjs` reads only the files. It exits 0 when the pair is certified, 1 when a rule fails and 2 when a file is refused.
 
+The installed package does the same without a checkout: `riffle-engine --certify [spot.json] --out folder`, `--check folder` and `--explain folder` ([certified.ts](certified.ts)) call the search and the certificate above unchanged, and a Python checker that shares no code with the engine ships beside them. The [quick start](../../docs/quickstart.md) has the commands.
+
 ## Two evaluators
 
 [certify.ts](certify.ts) threads the fixed seat's reach down the tree and lets the opponent choose per private hand after summing over the hidden hands. It reuses the solver's tree builder and showdown sweeps.

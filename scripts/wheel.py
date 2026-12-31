@@ -26,6 +26,8 @@ License: See bundled LICENSE
 Requires-Python: >=3.10
 Provides-Extra: exact
 Requires-Dist: scipy>=1.11; extra == 'exact'
+Provides-Extra: verify
+Requires-Dist: numpy; extra == 'verify'
 
 Use riffle_engine.solve_river or riffle_engine.compress to analyze a spot.
 """.encode(),
@@ -34,6 +36,9 @@ Use riffle_engine.solve_river or riffle_engine.compress to analyze a spot.
 }
 for path in sorted((root / "python/riffle_engine").glob("*.py")):
     entries["riffle_engine/" + path.name] = path.read_bytes()
+# The independent playbook checker (riffle_engine/verify.py) runs the review's
+# evaluator. It is packaged byte for byte from its reviewed location.
+entries["riffle_engine/third.py"] = (root / "research/solver/review/third.py").read_bytes()
 # The Python API wraps the portable CLI. Leave optional native entry points
 # and benchmarks in the Node tarball and source distribution.
 for pattern in ("package.json", "shared/*.js", "research/solver/*"):

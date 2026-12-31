@@ -1,6 +1,6 @@
 // Offline consumer test. Build the tarball first using npm run solver:pack.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
@@ -185,6 +185,51 @@ try {
   );
   if (process.platform !== 'win32' && process.env.RIFFLE_SKIP_NATIVE !== '1')
     console.log(node('native.mjs'));
+  // Certified playbooks from the installed package alone: export, the
+  // engine's own check, the rules in words, the API, and the Python checker
+  // that ships beside the engine.
+  const made = node(cli, '--certify', '--out', 'certified');
+  assert.match(made, /^Certified: two playbooks/);
+  assert.match(node(cli, '--check', 'certified'), /^CERTIFIED/);
+  assert.match(node(cli, '--explain', 'certified'), /Seat 1: \d+ rules for/);
+  writeFileSync(
+    join(tmp, 'certified.mjs'),
+    `
+    import assert from 'node:assert/strict';
+    import {readFileSync,writeFileSync} from 'node:fs';
+    import {exportCertified,checkCertified,explainCertified} from '@riffle/engine/certified';
+    import spot from '@riffle/engine/compress-example.json' with {type:'json'};
+    const record=exportCertified(spot,'certified-api');
+    assert.equal(record.status,'verified');
+    assert.ok(record.countedRatio>5);
+    for(const name of ['game','full0','full1','book0','book1'])
+      assert.ok(readFileSync('certified-api/'+name+'.json').equals(readFileSync('certified/'+name+'.json')),name);
+    assert.equal(checkCertified('certified-api').exit,0);
+    assert.ok(explainCertified('certified-api').includes('Rule 1'));
+    writeFileSync('certified-api/book0.json',readFileSync('certified-api/book0.json','utf8')+' ');
+    assert.equal(checkCertified('certified-api').exit,2);
+    console.log('Certified playbook export passed at '+record.countedRatio.toFixed(2)+'x');
+  `,
+  );
+  console.log(node('certified.mjs'));
+  for (const [packed, source] of [
+    ['verify/third.py', 'research/solver/review/third.py'],
+    ['verify/verify.py', 'python/riffle_engine/verify.py'],
+    ['quickstart.md', 'docs/quickstart.md'],
+  ])
+    assert.ok(readFileSync(join(pkg, packed)).equals(readFileSync(source)), packed);
+  const python = process.env.RIFFLE_PYTHON || 'python3';
+  const run = (...args) => spawnSync(python, args, options);
+  if (run('-c', 'import numpy').status !== 0)
+    console.log('SKIPPED: the Python checker was not run (no ' + python + ' with numpy).');
+  else {
+    const checker = join(pkg, 'verify/verify.py');
+    const good = run(checker, 'certified');
+    assert.equal(good.status, 0, good.stdout + good.stderr);
+    assert.match(good.stdout, /^VERIFIED/);
+    assert.equal(run(checker, 'certified-api', '--files-only').status, 2);
+    console.log('Python checker from the package passed');
+  }
   node(cli, '--arena', '--html', 'offline.html');
   const html = readFileSync(join(tmp, 'offline.html'), 'utf8');
   assert.ok(html.includes('tabArena') && !html.includes('<!--RIFFLE_INPUT-->'));
