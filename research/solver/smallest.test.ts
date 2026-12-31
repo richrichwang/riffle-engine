@@ -44,7 +44,8 @@ test('exports are certified from disk, smaller than the full policy, and explain
     writeFileSync(files.game, JSON.stringify(gameFile(spot)));
     const results = ([0, 1] as const).map((p) => {
       writeFileSync(files.full[p], JSON.stringify(fullBook(game, p, tables)));
-      const r = smallestPlaybook(game, tables, p, { deadlineMs: 10_000, round: index % 4 === 3 ? 1 : 2 });
+      // All three rounds of the search are exercised across the eight games.
+      const r = smallestPlaybook(game, tables, p, { deadlineMs: 10_000, round: [2, 2, 3, 1][index % 4] });
       writeFileSync(files.book[p], JSON.stringify(r.book));
       return r;
     });

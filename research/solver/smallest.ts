@@ -578,31 +578,13 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
       return { ...node, flow };
     });
   }
-  let resolves = 0;
-  if (round >= 3 && best) {
-    let lo = 1,
-      hi = best.c.nodes.length;
-    while (lo < hi && !expired()) {
-      const mid = (lo + hi) >> 1;
-      const nodes = resolve(cut(Math.min(mid, leaves.length)));
-      resolves++;
-      let passed = false;
-      for (const digits of [1, 2, 3]) {
-        if (expired()) break;
-        if (keep(score(uniform(nodes, digits), 'resolve'))) {
-          passed = true;
-          break;
-        }
-      }
-      if (passed) hi = mid;
-      else lo = mid + 1;
-    }
-  }
-
   // 5. Single extra merges of the best plan, cheapest first.
   let rejected: Scored | undefined;
   let rejectedPair: [Node, Node] | undefined;
-  if (best && round >= 2) {
+  function polish() {
+    if (!best || round < 2) return;
+    rejected = undefined;
+    rejectedPair = undefined;
     for (let pass = 0; pass < 3 && !expired(); pass++) {
       const current: Scored = best;
       const { nodes, digits } = current.c;
@@ -646,6 +628,30 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
       rejected = undefined;
       rejectedPair = undefined;
     }
+  }
+  polish();
+  // Round 3 runs after the merges above, so it can only add to round 2.
+  let resolves = 0;
+  if (round >= 3 && best) {
+    const before = best.bytes;
+    let lo = 1,
+      hi = best.c.nodes.length;
+    while (lo < hi && !expired()) {
+      const mid = (lo + hi) >> 1;
+      const nodes = resolve(cut(Math.min(mid, leaves.length)));
+      resolves++;
+      let passed = false;
+      for (const digits of [1, 2, 3]) {
+        if (expired()) break;
+        if (keep(score(uniform(nodes, digits), 'resolve'))) {
+          passed = true;
+          break;
+        }
+      }
+      if (passed) hi = mid;
+      else lo = mid + 1;
+    }
+    if (best.bytes < before) polish();
   }
   // The next coarser cut explains the result when no single merge was tried.
   if (best && !rejected && !expired()) {
