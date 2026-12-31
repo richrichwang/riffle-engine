@@ -643,6 +643,126 @@ struct Solver {
         for (int k = 0; k < folds; ++k) put(out[8 + k] + base, line[k]);
       }
     }
+#else
+    // Without AVX2 the sweeps below would gather every opponent hand from
+    // up to eight separate rows, twice. Copy the rows once into one record
+    // per hand instead: N showdown reaches, then N fold reaches. Every lane
+    // still receives the same additions in the same order, so the results
+    // are bit for bit those of the generic sweeps.
+    using Quad = float __attribute__((vector_size(16)));
+    static inline Quad get4(const float* p) {
+      Quad x;
+      __builtin_memcpy(&x, p, sizeof(x));
+      return x;
+    }
+    static inline void put4(float* p, Quad x) { __builtin_memcpy(p, &x, sizeof(x)); }
+    // Four rows by four adjacent hands. This transpose is its own inverse.
+    static inline void transpose4(Quad* v) {
+      const Quad a = __builtin_shufflevector(v[0], v[1], 0, 4, 1, 5);
+      const Quad b = __builtin_shufflevector(v[0], v[1], 2, 6, 3, 7);
+      const Quad c = __builtin_shufflevector(v[2], v[3], 0, 4, 1, 5);
+      const Quad e = __builtin_shufflevector(v[2], v[3], 2, 6, 3, 7);
+      v[0] = __builtin_shufflevector(a, c, 0, 1, 4, 5);
+      v[1] = __builtin_shufflevector(a, c, 2, 3, 6, 7);
+      v[2] = __builtin_shufflevector(b, e, 0, 1, 4, 5);
+      v[3] = __builtin_shufflevector(b, e, 2, 3, 6, 7);
+    }
+    // rows[k][j] becomes base[j * stride + k]. Reads exactly n hands per row.
+    static inline void interleave(const float* const* rows, float* base, int n, int stride) {
+      int j = 0;
+      for (; j + 4 <= n; j += 4) {
+        Quad v[4];
+        for (int k = 0; k < 4; ++k) v[k] = get4(rows[k] + j);
+        transpose4(v);
+        for (int k = 0; k < 4; ++k) put4(base + (j + k) * stride, v[k]);
+      }
+      for (; j < n; ++j)
+        for (int k = 0; k < 4; ++k) base[j * stride + k] = rows[k][j];
+    }
+    // base[i * 4 + lane + k] becomes rows[k][i] for the first `used` rows.
+    // Writes exactly n hands per row, as the per-lane stores did.
+    static inline void separate(const float* base, int lane, float* const* rows, int used, int n) {
+      int i = 0;
+      for (; i + 4 <= n; i += 4) {
+        Quad v[4];
+        for (int k = 0; k < 4; ++k) v[k] = get4(base + (i + k) * 4);
+        transpose4(v);
+        for (int k = 0; k < used; ++k) put4(rows[k] + i, v[lane + k]);
+      }
+      for (; i < n; ++i)
+        for (int k = 0; k < used; ++k) rows[k][i] = base[i * 4 + lane + k];
+    }
+    // Kept out of line: the walk that calls this is recursive and must not
+    // carry these buffers in every frame.
+    template <int N>
+    __attribute__((noinline)) void handMajor(const Deal& d, int p, float* scratch) {
+      // A record is one Quad for N == 2 (two showdowns, two folds) and two
+      // for N == 4. The fold lanes always sit in a record's last Quad.
+      // No range holds more than the 1,326 two-card hands.
+      constexpr int size = 2 * N, quads = N / 2, last = quads - 1, limit = 1326;
+      const int count = d.n[p], other = d.n[1 - p];
+      const Row *me = d.rows[p], *you = d.rows[1 - p];
+      float packed[(limit + 1) * size], shown[limit * 4], folded[limit * 4];
+      if constexpr (N == 2) {
+        const float* rows[4] = {in[0], in[1], in[8], in[9]};
+        interleave(rows, packed, other, size);
+      } else {
+        interleave(in, packed, other, size);
+        interleave(in + 8, packed + 4, other, size);
+      }
+      // A hand the opponent cannot hold has `other` as its twin.
+      for (int k = 0; k < size; ++k) packed[other * size + k] = 0.f;
+      // Strictly weaker opponent hands. Only the showdown lanes are kept.
+      Quad blocked[52]{}, total{};
+      int j = 0;
+      for (int i = 0; i < count; ++i) {
+        const Row x = me[i];
+        for (; j < x.lo; ++j) {
+          const Quad v = get4(packed + j * size);
+          total += v;
+          blocked[you[j].a] += v;
+          blocked[you[j].b] += v;
+        }
+        const Quad v = total - blocked[x.a] - blocked[x.b];
+        __builtin_memcpy(scratch + i * N, &v, sizeof(float) * N);
+        // A half record read back as a whole Quad would wait on the store.
+        if constexpr (N == 2) put4(shown + i * 4, v);
+      }
+      // Strictly stronger opponent hands, from the top. The fold lanes
+      // keep accumulating to the bottom for the total compatible mass.
+      Quad above[52][quads]{}, mass[quads]{};
+      const Quad win = N == 2 ? Quad{payoff[0], payoff[1], 0.f, 0.f} : get4(payoff);
+      j = other;
+      for (int i = count; i-- > 0;) {
+        const Row x = me[i];
+        while (j > x.hi) {
+          --j;
+          for (int q = 0; q < quads; ++q) {
+            const Quad v = get4(packed + j * size + 4 * q);
+            mass[q] += v;
+            above[you[j].a][q] += v;
+            above[you[j].b][q] += v;
+          }
+        }
+        const Quad low = get4(N == 2 ? shown + i * 4 : scratch + i * 4);
+        put4(shown + i * 4, (low - (mass[0] - above[x.a][0] - above[x.b][0])) * win);
+      }
+      while (j > 0) {
+        --j;
+        const Quad v = get4(packed + j * size + 4 * last);
+        mass[last] += v;
+        above[you[j].a][last] += v;
+        above[you[j].b][last] += v;
+      }
+      const Quad fee = N == 2 ? Quad{0.f, 0.f, payoff[8], payoff[9]} : get4(payoff + 8);
+      for (int i = 0; i < count; ++i) {
+        const Row x = me[i];
+        const Quad v = mass[last] - above[x.a][last] - above[x.b][last];
+        put4(folded + i * 4, (v + get4(packed + x.twin * size + 4 * last)) * fee);
+      }
+      separate(shown, 0, out, shows, count);
+      separate(folded, N == 2 ? 2 : 0, out + 8, folds, count);
+    }
 #endif
     template <int N>
     void evaluate(const Deal& d, int p, float* scratch) {
@@ -657,6 +777,8 @@ struct Solver {
       for (int i = folds; i < N; ++i) in[8 + i] = in[0];
 #if defined(__AVX2__)
       if constexpr (N == 8) return packed8(d, p, scratch);
+#else
+      if constexpr (N < 8) return handMajor<N>(d, p, scratch);
 #endif
       Word blocked[52]{}, total{};
       const float *a = in[0], *b = in[1], *c = in[2], *e = in[3];
