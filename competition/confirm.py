@@ -35,7 +35,10 @@ The deck stream depends on the deal seed alone, so the expected deal digest is
 computed before play, compared with what the engine dealt and both are recorded.
 Riffle's audit log (RIFFLE_LIVE_LOG) is on for both policies: the row records the
 SHA-256 and feature mode of every book the bot loaded and the table lookups,
-proposals and switches it made.
+proposals and switches it made. A policy with planned books must load exactly
+those. A policy without one (match, or ensemble with its calibrated book) may
+load only a book shipped in engine23, which the code revision freezes; the
+header lists those files' digests under "shipped".
 
 Strategy switches. A policy entry's env freezes them: RIFFLE_LEAD_PROTECTION (1 or
 0; new-plan always writes it for the candidate) and RIFFLE_TRANSLATE_BP (0 is the
@@ -144,6 +147,12 @@ def tree_digest(root=HERE):
             continue
         digest.update(f"{sha256_file(path)}  {relative.as_posix()}\n".encode())
     return digest.hexdigest()
+
+
+def shipped_books(root=HERE):
+    """{file name: SHA-256} of the books shipped with the code in engine23, such as the
+    calibrated book of mode ensemble. The code revision and tree digest freeze them."""
+    return {path.name: sha256_file(path) for path in sorted((root / "engine23").glob("*.bin"))}
 
 
 def code_identity(root=HERE):
@@ -329,7 +338,7 @@ def verify(design, cache, books, allow_dirty=False, installed=None):
         raise Refusal(f"{design['hands']} hands per match, the engine plays {engine['rounds']}")
     engine["hands"] = design["hands"]
     return dict(code=code, books=loaded, kernel=None, harness=harness, engine=engine, strategy=strategy,
-                opponents=guests)
+                opponents=guests, shipped=shipped_books())
 
 
 # ---- The log -----------------------------------------------------------------------------
@@ -387,7 +396,7 @@ def read_rows(path, tolerant=False):
 def differences(old, new):
     """Which frozen parts of two fingerprints differ, in words."""
     found = []
-    for part in ("code", "books", "kernel", "harness", "engine", "strategy", "opponents"):
+    for part in ("code", "books", "kernel", "harness", "engine", "strategy", "opponents", "shipped"):
         a, b = old.get(part), new.get(part)
         if a == b:
             continue
@@ -819,7 +828,11 @@ def live_record(summary):
 
 def prove(policy, live, table, strategy=None):
     """Record a failure unless the bot loaded exactly the planned books, consulted them and
-    played with the strategy switches its entry sets."""
+    played with the strategy switches its entry sets.
+
+    A policy without a planned book may load only books shipped with the code (mode
+    ensemble loads engine23/calibrated.bin), and must consult what it loads.
+    """
     if live is not None and not paired.played_as(dict(strategy=strategy), policy):
         table.fail("riffle", "policy_inactive", f"the bot played with the strategy switches {strategy}; "
                    f"its entry sets {paired.strategy_of(policy)}")
@@ -830,13 +843,18 @@ def prove(policy, live, table, strategy=None):
             table.fail("harness", "harness_error", "the bot left no live-policy record")
         return
     loaded = sorted(str(p.get("sha256")) for p in live["policies"])
-    if loaded != wanted or sorted(p.get("feature_mode") for p in live["policies"]) != modes:
-        if wanted:
-            table.fail("riffle", "policy_inactive", f"the bot loaded {', '.join(loaded) or 'no book'}; the plan "
-                       f"names {', '.join(wanted)} in feature mode {modes}")
-        else:
-            table.fail("harness", "harness_error", f"a policy without books loaded {', '.join(loaded)}")
-    elif wanted and not live["lookups"]:
+    if not wanted:
+        shipped = shipped_books() if loaded else {}
+        strange = sorted(str(p.get("sha256")) for p in live["policies"] if shipped.get(p.get("file")) != p.get("sha256"))
+        if strange:
+            table.fail("harness", "harness_error", f"a policy without planned books loaded {', '.join(strange)}, "
+                       "which the code does not ship")
+        elif loaded and not live["lookups"]:
+            table.fail("riffle", "policy_inactive", "the shipped book was loaded and never consulted: zero table lookups")
+    elif loaded != wanted or sorted(p.get("feature_mode") for p in live["policies"]) != modes:
+        table.fail("riffle", "policy_inactive", f"the bot loaded {', '.join(loaded) or 'no book'}; the plan "
+                   f"names {', '.join(wanted)} in feature mode {modes}")
+    elif not live["lookups"]:
         table.fail("riffle", "policy_inactive", "the planned book was loaded and never consulted: zero table lookups")
 
 

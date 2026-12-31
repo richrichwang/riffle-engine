@@ -342,6 +342,8 @@ fingerprint = verified()
 assert fingerprint["books"] == {"candidate": {"RIFFLE_CANDIDATE": BOOK}, "match": {}}
 assert fingerprint["strategy"] == dict.fromkeys(["candidate", "match"], dict(lead_protection=True, translate_bp=0))
 assert fingerprint["opponents"] == {}
+assert fingerprint["shipped"] == confirm.shipped_books() and "calibrated.bin" in fingerprint["shipped"]
+assert all(len(digest) == 64 for digest in fingerprint["shipped"].values())
 assert fingerprint["code"] == dict(CODE, dirty=False) and fingerprint["engine"]["hands"] == 1000
 
 
@@ -554,6 +556,7 @@ assert refused(lambda: go(log, fingerprint=dict(base, engine=dict(base["engine"]
 assert refused(lambda: go(log, fingerprint=dict(base, strategy=dict(base["strategy"], candidate=dict(
     lead_protection=False, translate_bp=0)))), "strategy differs")
 assert refused(lambda: go(log, fingerprint=dict(base, opponents={"dev-sizes": "0" * 64})), "opponents differs")
+assert refused(lambda: go(log, fingerprint=dict(base, shipped={"calibrated.bin": "0" * 64})), "shipped differs")
 
 
 def other_kernel(folder, modes):
@@ -912,7 +915,7 @@ for label, change, word in [
         ("never consulted", lambda rows: some(rows).update(live=dict(some(rows)["live"], lookups=0)),
          "made no table lookup"),
         ("incumbent with a book", lambda rows: some(rows, "match").update(live=dict(some(rows, "match")["live"], policies=[
-            dict(name="priced", file="priced.bin", sha256="8" * 64, feature_mode=0)])), "planned books"),
+            dict(name="priced", file="priced.bin", sha256="8" * 64, feature_mode=0)])), "does not ship"),
         ("unreadable counts", lambda rows: some(rows).update(live=dict(some(rows)["live"], lookups="many")),
          "unreadable"),
         ("no strategy record", lambda rows: some(rows).pop("strategy"), "strategy switches"),
@@ -1077,6 +1080,21 @@ def engine_tests(cache, books):
         row = play(policy, env=env)
         assert failed(row) == [("riffle", "policy_inactive")], (env, row.get("failure"))
         assert "strategy switches" in row["failure"][0]["detail"] and type(row["chips"]) is int
+    # A policy without a planned book: ensemble loads the calibrated book the code ships, and must consult it.
+    shipped = confirm.shipped_books()
+    ensemble = dict(mode="ensemble", env={}, books={})
+    row = play(ensemble)
+    assert row["status"] == "ok" and row["deals"] == clean["deals"], row.get("failure")
+    assert [(p["file"], p["sha256"], p["feature_mode"]) for p in row["live"]["policies"]] == [
+        ("calibrated.bin", shipped["calibrated.bin"], 2)] and row["live"]["lookups"] > 0
+    assert row["strategy"] == dict(lead_protection=True, locked_hands=0, translate_bp=0)
+    real_shipped = confirm.shipped_books
+    confirm.shipped_books = lambda root=None: dict(shipped, **{"calibrated.bin": "0" * 64})
+    try:
+        row = play(ensemble)
+    finally:
+        confirm.shipped_books = real_shipped
+    assert failed(row) == [("harness", "harness_error")] and "does not ship" in row["failure"][0]["detail"]
     # A scripted development opponent in the same harness: its digest is in the row.
     root = stage()
     spec = dict(stage="development", seed=SEED, opponent="dev-medley", seat=1, label="candidate", policy=candidate,

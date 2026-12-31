@@ -486,6 +486,26 @@ for change in (dict(strategy=None), dict(strategy=dict(lead_protection=False, tr
 rows = [dict(row) for row in full]
 rows[0] = dict(rows[0], fingerprint=dict(rows[0]["fingerprint"], opponents={"dev-sizes": "f" * 64}))
 assert any("development opponents" in p for p in tool.provenance(rows, plan)["problems"])
+# A policy without a planned book may load a book the code ships, as the header lists it, and nothing else.
+calibrated = dict(name="calibrated", file="calibrated.bin", sha256="c" * 64, feature_mode=2, pinned=False)
+rows = [dict(row) for row in full]
+rows[0] = dict(rows[0], fingerprint=dict(rows[0]["fingerprint"], shipped={"calibrated.bin": "c" * 64}))
+for row in rows:
+    if row.get("type") == "session":
+        row["fingerprint_sha256"] = tool.fingerprint_digest(rows[0]["fingerprint"])
+    if row.get("mode") == "match":
+        row["live"] = dict(row["live"], policies=[calibrated], lookups=700)
+shown = tool.provenance(rows, plan)
+assert shown["problems"] == [] and any("no book planned, shipped cccccccccccc" in n for n in shown["notes"])
+other = next(r for r in rows if r.get("mode") == "match")
+other["live"] = dict(other["live"], policies=[dict(calibrated, sha256="d" * 64)])
+found = tool.provenance(rows, plan)["problems"]
+assert len(found) == 1 and "has no planned book and loaded one the code does not ship" in found[0]
+other["live"] = dict(other["live"], policies=[calibrated], lookups=0)
+assert any("made no table lookup" in p for p in tool.provenance(rows, plan)["problems"])
+unlisted = [dict(row) for row in rows]
+unlisted[0] = full[0]                                   # a header that lists no shipped book
+assert sum("does not ship" in p for p in tool.provenance(unlisted, plan)["problems"]) == 640
 assert analyse(full, "new", "match", old)["verdict"]["decision"] == "not promoted"
 assert "160 deal seeds x 2 opponents (4, 5) x 2 seats x 2 policies = 1,280 matches, 1,280,000 hands" in text
 assert tool.small(0.0314) == "0.031" and tool.small(1 / 20001) == "5e-05" and "| 5e-05 |" in text

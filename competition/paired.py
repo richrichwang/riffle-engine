@@ -911,6 +911,8 @@ def provenance(rows, plan):
     modes = {label: sorted(book["feature_mode"] for book in policy["books"].values())
              for label, policy in plan["policies"].items()}
     use = {label: Counter() for label in wanted}
+    held = {label: set() for label in wanted}
+    shipped = fingerprint.get("shipped") if isinstance(fingerprint.get("shipped"), dict) else {}
     for origin, row in dicts:
         if row.get("type") in CONTROL:
             continue
@@ -933,14 +935,19 @@ def provenance(rows, plan):
             problems.append(f"{origin}: {label} did not play with the plan's strategy switches "
                             "and the row records no failure for it")
         loaded = live.get("policies") if isinstance(live.get("policies"), list) else None
-        if loaded is None or sorted(str(p.get("sha256")) for p in loaded if isinstance(p, dict)) != wanted[label] \
+        if loaded is not None and not wanted[label]:
+            # No planned book: only books shipped with the frozen code, as the header lists them.
+            if any(not isinstance(p, dict) or shipped.get(p.get("file")) != p.get("sha256") for p in loaded):
+                problems.append(f"{origin}: {label} has no planned book and loaded one the code does not ship")
+            held[label].update(str(p.get("sha256")) for p in loaded if isinstance(p, dict))
+        elif loaded is None or sorted(str(p.get("sha256")) for p in loaded if isinstance(p, dict)) != wanted[label] \
                 or sorted(p.get("feature_mode") for p in loaded if isinstance(p, dict)) != modes[label]:
             problems.append(f"{origin}: {label} did not load exactly the planned books")
         counts = {k: live.get(k) for k in ("lookups", "proposals", "switches", "decisions")}
         if not all(type(v) is int and v >= 0 for v in counts.values()):
             problems.append(f"{origin}: the live-policy counts are unreadable")
             continue
-        if wanted[label] and not counts["lookups"] and not any(
+        if (wanted[label] or loaded) and not counts["lookups"] and not any(
                 kind == "policy_inactive" for _, kind in failures_or_none(row)):
             problems.append(f"{origin}: {label} made no table lookup and the row records no failure for it")
         use[label].update(matches=1, **counts)
@@ -952,7 +959,9 @@ def provenance(rows, plan):
                          f"lookups, {tally['proposals']:,} proposals, {tally['switches']:,} switches; "
                          f"{tally['idle']} matches without a lookup")
         elif tally["matches"]:
-            notes.append(f"{label}: no book planned; over {tally['matches']} matches {tally['decisions']:,} "
+            notes.append(f"{label}: no book planned" + (f", shipped {', '.join(sorted(d[:12] for d in held[label]))}"
+                                                        if held[label] else "")
+                         + f"; over {tally['matches']} matches {tally['decisions']:,} "
                          f"decisions and {tally['lookups']:,} table lookups")
     return dict(problems=problems, notes=notes)
 
