@@ -2,7 +2,7 @@
 
 December 30, 2026
 
-This page describes a test that has been written and frozen but **not run**. It reports no comparison between Riffle and any other solver. The panel trees have never been given to a solver. Only pilot trees, drawn by the same generator from a different seed, have been solved, and only to size the trees and prove the tools work.
+This page describes a test that has been written and frozen but **not run**. It reports no comparison between Riffle and any other solver. The panel trees have never been given to a solver. Only pilot trees, drawn by the same generator from a different seed, have been solved: to size the trees, to prove the tools work, and as the 20-tree development set described below.
 
 ## The panel
 
@@ -52,11 +52,15 @@ A panel tree may be replaced only for an incompatibility found by the structural
 | `run` | Measures Riffle v3.0.0, the candidate and poker-flopsolve. One fresh process per observation, five repeats, order rotated, one NDJSON row each |
 | `score` | Recomputes each observed policy at its recorded update count and scores it in the shared evaluator |
 | `ladder` | Fixed-work runs at doubling update counts from 8, for time to 0.1% of pot. The answer is the first rung that reaches it, so it can overstate the true time by up to a factor of two |
-| [`scripts/panel60-open.py`](../../scripts/panel60-open.py) | The OpenSolver arm for x86-64 Linux: pinned commit, source fingerprint, one-update audit, then the same measurement with four workers. **Never run** |
+| [`scripts/panel60-open.py`](../../scripts/panel60-open.py) | The OpenSolver arm, on Linux: pinned commit, source fingerprint, one-update audit, then the same measurement with four workers against the unmodified solver binary. Run on pilot trees only |
+| `score --open-bin` | Exports OpenSolver's strategy at every decision of every runout and scores it in the shared evaluator |
 | [`scripts/panel60-score.py`](../../scripts/panel60-score.py) | Turns the rows into one verdict per check: pass, fail or unverified |
 | [`scripts/panel60-score-test.py`](../../scripts/panel60-score-test.py) | Tests of the scorer on synthetic records |
 | [`scripts/short1000.mjs`](../../scripts/short1000.mjs) | 1,000 fresh native river solves at 512 updates with full output, idle and under contention. 99th percentile below 50 ms in each, every solve equal to the TypeScript reference within 1e-9 |
-| [`docker/clean-linux`](../../docker/clean-linux) | Dockerfile and scripts for a clean Linux run. **Never built** |
+| [`scripts/panel60-dev.py`](../../scripts/panel60-dev.py) | Picks the 20-tree development set from the pilot trees |
+| [`scripts/panel60-docker.sh`](../../scripts/panel60-docker.sh), [`panel60-linux.sh`](../../scripts/panel60-linux.sh) | One resumable command for the Linux image: builds, audit, both arms, shared scoring, verdict. No network |
+| [`scripts/ts-plain.mjs`](../../scripts/ts-plain.mjs) | Lets Node run the TypeScript sources without tsx, whose compiler binary is not in the image |
+| [`docker/clean-linux`](../../docker/clean-linux) | The campaign Dockerfile. Its plain build is the recipe of the image used here; the pinned build and its npm cache layer have **never been built** |
 
 ### The shared evaluator
 
@@ -64,13 +68,29 @@ Every strength number comes from one program: Riffle's TypeScript replay of the 
 
 Riffle's policies are exported from the native solver at the recorded update count and must reproduce the values of the measured run exactly. poker-flopsolve's policy is read in process on a rerun at the recorded count, through the tree audit of [`flop12audit.mjs`](../../scripts/flop12audit.mjs).
 
-This harness cannot export OpenSolver's full strategy. Its rows carry only its own report, and the scorer returns **unverified** for the OpenSolver strength checks instead of scoring them.
+### OpenSolver's strategy
+
+OpenSolver prints its average strategy for any decision, on any runout, through `show_strategy`: one row of 1,326 numbers per action. `score --open-bin` solves the tree again to the recorded update count, checks that the solver's report equals the measured run's, then asks for every decision of the physical tree and fills the evaluator's policy table with the numbers as printed. Nothing is renormalized or approximated.
+
+Along the way it checks, at every decision of every runout, against Riffle's own tree:
+
+- the set of actions, by OpenSolver's child identifiers;
+- the chips each seat has put in after each action, and the starting pot;
+- the board;
+- that the hands with a strategy are exactly Riffle's live hands, and that each sums to one within 0.00001;
+- at every chance node reached, that one card is dealt for each card not on the board and none that is.
+
+Then the evaluator's two seat values, two best-response values and exploitability for the exported table must agree with OpenSolver's own report within 0.002 chips plus 0.00001 of the pot. OpenSolver prints three decimals from single-precision sums; the allowance covers that and is at most 0.0026 percentage point of the pot in this panel, against a tie band of 0.01. Agreement of those five numbers is the check on chance probabilities, showdowns and the payoff convention: a different deal weight or split rule would move them. Rake is zero in both: the harness never sets it and OpenSolver starts each tree at zero. A row that fails any of this is recorded as not reproduced, with the reason, and the scorer then returns **unverified** for OpenSolver's strength checks.
+
+On three pilot trees, with a build of the same source that prints nine decimals, the largest disagreement was 0.00005 chips over 38,276 flop decisions and 0.000009 chips on the turns. Four-worker OpenSolver runs repeated exactly at a fixed update count, which is what lets a timed run be exported afterwards. The nine-decimal build is for that validation only; every measurement uses the unmodified binary.
+
+Without `--open-bin`, OpenSolver's rows are left unscored and its strength checks are **unverified**.
 
 ### Clocks
 
 The clock starts before tree construction and covers setup and training. Each row also records the caller's wall time for the whole process, setup time alone, peak resident memory and, in the timed protocol, the overrun past the budget.
 
-Riffle and OpenSolver stop themselves. poker-flopsolve is stepped by this harness, so the harness has to choose its stop rule. The default, `within`, starts another update only if it would finish inside the budget at the pace of the slowest update so far, and always runs at least one. That keeps the harness from making the peer overrun. `--peer-stop after` gives the rule the archived studies used: stop at the first update that ends past the budget. The rule is written into every timed peer row.
+Riffle and OpenSolver stop themselves; OpenSolver is given the budget less its setup time. poker-flopsolve is stepped by this harness, so the harness has to choose its stop rule. The default, `within`, starts another update only if it would finish inside the budget at the pace of the slowest update so far, and always runs at least one. That keeps the harness from making the peer overrun. `--peer-stop after` gives the rule the archived studies used: stop at the first update that ends past the budget. The rule is written into every timed peer row.
 
 ## Scoring rules
 
@@ -86,18 +106,32 @@ Fixed in the scorer and covered by its tests:
 - Every loss is listed. Every failed run and every overrun above 5% is listed.
 - Two solvers are compared only within one run directory, so on one host.
 
-Four choices here interpret the plan and need review before the run:
+- While v3.0.0 and the candidate are the same binary, their checks are an A/A control and are labeled so: they measure noise.
+
+Four choices here interpret the plan. All four were accepted on December 30, 2026:
 
 1. Overrun is judged on the median clock over the five repeats, in line with medians per tree. Every single repeat above 5% is still listed.
 2. The 95th percentile uses linear interpolation between ranks.
 3. A loss is called large above 0.10 percentage point. The plan asks for large losses to be listed and gives no number. All losses are listed either way.
 4. The peer stop rule above.
 
+## The development set
+
+[`scripts/panel60-dev.py`](../../scripts/panel60-dev.py) keeps 20 of the pilot trees: five per peer per street, one at each stack depth, textures in rotation. They share no flop or turn with the panel, its reserves or any archived fixture. They are for measuring where the solver stands and for tuning it. A result on them is never part of the final evidence, and the scorer gives a development file no pass or fail: only counts, medians and a per-tree table.
+
+```
+python3 scripts/panel60-fixtures.py --pilot | python3 scripts/panel60-dev.py > dev20.json
+scripts/panel60-docker.sh panel REPO OPENSOLVER dev20.json OUT
+```
+
 ## Limits
 
 - The panel has not been run. Nothing here supports a claim about OpenSolver, poker-flopsolve or any other solver.
-- OpenSolver's 30 trees need x86-64 Linux and native builds with OpenMP. On the macOS machine used to write this, four-worker Riffle runs fail with "Build with OpenMP for multiple threads", so the 54-of-60 check against v3.0.0 cannot complete there either.
-- Whether OpenSolver accepts every tree is unknown until its one-update audit runs. The reserve list exists for that.
+- OpenSolver's 30 trees need Linux and native builds with OpenMP. On the macOS machine used to write this, four-worker Riffle runs fail with "Build with OpenMP for multiple threads"; the whole panel runs in the Linux image on that machine instead.
+- Whether OpenSolver accepts every panel tree is unknown until its one-update audit runs on them, immediately before measurement. It accepted every pilot tree tried. The reserve list exists for a failure.
+- The flop size ceiling is a limit of this 16 GB machine and its 3 s and 4 s clocks, not of any solver.
+- In the Linux image four CPUs are a time quota spread over the machine's ten cores, not four pinned cores.
+- OpenSolver's binary carries its build time, so its checksum differs between builds of the same source. Each run directory builds it once and records the checksum.
 - Cost ratios need an idle machine. In the pilot, two byte-identical Riffle builds differed by a factor of 1.4 in paired median clock on a busy machine. Running the baseline against itself beside the real run would show the noise floor.
 - Timed results need an idle machine. On a busy one a flop update can take longer than 5% of the budget, and the overrun rule then decides the tree.
 - The short-job test pins the caller to one CPU where the system allows it. macOS does not. There `--unpinned` puts a busy worker on every logical CPU for the loaded condition and accepts the idle condition only when the one-minute load average is below 1 at the start. The two forms of contention are not the same test and should not be pooled.

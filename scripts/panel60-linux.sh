@@ -89,7 +89,8 @@ fi
 step "shared evaluator"
 run_node scripts/panel60-run.mjs score "$trees" "${common[@]}" --open-bin "$open" "${ids[@]}" 2>> "$out/score.log"
 step scorer
-python3 scripts/panel60-score.py --panel "$trees" --out "$out/verdict.json" "$out" > "$out/verdict.txt"; code=$?
+fewer=(); [ "$purpose" != development ] || fewer=(--repeats "${REPEATS:-5}")
+python3 scripts/panel60-score.py --panel "$trees" --out "$out/verdict.json" "${fewer[@]}" "$out" > "$out/verdict.txt"; code=$?
 head -16 "$out/verdict.txt" | cut -c1-240
 step "finished, scorer exit $code"
 exit "$code"

@@ -37,7 +37,8 @@ Rules, fixed here and tested in scripts/panel60-score-test.py:
   A/A control. The checks say so: they then measure noise, not a difference.
 * A development file (purpose "development") is not the panel. Its counts
   and medians are reported with the verdict "development"; no threshold is
-  applied and nothing in it is evidence for the final claim.
+  applied and nothing in it is evidence for the final claim. --repeats N
+  scores a development run of fewer than five repeats.
 
 Verdicts: pass, fail, unverified. Standard library only.
 """
@@ -305,9 +306,14 @@ def main():
     parser.add_argument("--panel", type=Path, required=True)
     parser.add_argument("--replacements", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--repeats", type=int, help="development files only: repeats per case (the panel always needs five)")
     parser.add_argument("directories", type=Path, nargs="+")
     args = parser.parse_args()
     panel = json.loads(args.panel.read_text())
+    if args.repeats and args.repeats != REPEATS:
+        if panel.get("purpose") != "development":
+            sys.exit("--repeats applies to development files only")
+        globals()["REPEATS"] = args.repeats
     observations, shared, ladder = [], [], []
     for d in args.directories:
         observations += read(d / "raw.ndjson")
@@ -315,7 +321,7 @@ def main():
         ladder += read(d / "ladder.ndjson")
     replacements = json.loads(args.replacements.read_text()) if args.replacements else None
     result = verdicts(panel, observations, shared, replacements, ladder)
-    result["purpose"] = panel.get("purpose")
+    result["purpose"], result["repeats"] = panel.get("purpose"), REPEATS
     if args.out:
         args.out.write_text(json.dumps(result, indent=1, default=str) + "\n")
     print(f"Overall: {result['overall']} ({result['trees']} trees, {panel.get('purpose')} file)\n")
@@ -324,7 +330,7 @@ def main():
         detail = {k: v for k, v in c.items() if k not in ("check", "verdict")}
         print(f"| {c['check']} | {c['verdict']} | {json.dumps(detail, default=str)} |")
     show = lambda v: "-" if v is None else ("inf" if v["percentOfPot"] == INF else f"{v['percentOfPot']:.4f}") + ("*" if v["overran"] else "")
-    print("\nPer tree, exploitability in % of pot (median of five; * overran the budget)")
+    print(f"\nPer tree, exploitability in % of pot (median of {REPEATS} repeats; * overran the budget)")
     print("| Tree | " + " | ".join(f"{p} {e}" for p in PROTOCOLS for e in ("candidate", "v3.0.0", "peer", "vs peer", "vs v3.0.0")) + " |")
     print("|---|" + "---|" * 10)
     for row in result["perTree"]:
