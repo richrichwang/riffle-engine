@@ -24,7 +24,7 @@ RIFFLE_TRANSLATE_BP=<bound>. Rerun the same command to resume: a changed policy,
 book, switch, opponent, seed list or code revision is a refusal.
 
 `summary` reads the log and prints, all labelled DEVELOPMENT:
-  1. the policies and what each froze;
+  1. the policies and what each froze: mode, planned book or the shipped book its bot loaded, switches;
   2. every policy against every opponent: record, match score, chip rate with a 95%
      interval over whole seeds, failures, table lookups with off-tree and unvisited
      counts from the live log, clock, elapsed time and peak memory;
@@ -241,11 +241,18 @@ def summarise(header, items, draws=paired.DRAWS, seed=paired.SEED):
     comparisons = {label: against(items, label, incumbent, opponents, seeds, public, draws, seed)
                    for label in policies if label != incumbent}
     planned = len(policies) * len(opponents) * len(seeds) * 2
+    loaded = {label: set() for label in policies}       # the books each policy's bot reported, planned or shipped
+    for row in rows:
+        live = row.get("live") if isinstance(row.get("live"), dict) else {}
+        if row.get("mode") in loaded:
+            loaded[row["mode"]].update((str(p.get("file")), str(p.get("sha256"))) for p in live.get("policies") or []
+                                       if isinstance(p, dict))
     have = {(row.get("mode"), row.get("opponent"), row.get("seed"), row.get("seat")) for row in rows}
     return dict(stage="development", name=design["name"], design_sha256=header["plan"]["sha256"],
                 code=header["fingerprint"].get("code"), kernel=header["fingerprint"].get("kernel", {}).get("sha256"),
                 scripted=header["fingerprint"].get("opponents") or {}, policies=policies, opponents=opponents,
                 public=public, seeds=seeds, hands=design["hands"], incumbent=incumbent,
+                loaded={label: sorted(found) for label, found in loaded.items()},
                 planned=planned, played=len(rows),
                 bootstrap=dict(draws=draws, seed=seed), cells=cells, comparisons=comparisons,
                 selection=select(policies, incumbent, comparisons, opponents, final=len(have) >= planned))
@@ -279,7 +286,8 @@ def render(summary):
              "| Label | Mode | Books | Lead protection | Translation bound (bp) |", "|---|---|---|---|---:|"]
     for label, policy in policies.items():
         switches = paired.strategy_of(policy)
-        books = ", ".join(f"{b['file']} {b['sha256'][:12]}" for b in policy["books"].values()) or "shipped or none"
+        books = ", ".join(f"{b['file']} {b['sha256'][:12]}" for b in policy["books"].values()) or ", ".join(
+            f"{file} {digest[:12]} (shipped with the code)" for file, digest in summary["loaded"][label]) or "none"
         lines.append(f"| {label}{' (incumbent)' if label == incumbent else ''} | {policy['mode']} | {books} | "
                      f"{'on' if switches['lead_protection'] else 'off'} | {switches['translate_bp']} |")
     lines += ["", "## 2. Every policy against every opponent (DEVELOPMENT)", "",

@@ -673,7 +673,7 @@ text = screen.render(summary)
 assert text.startswith("# DEVELOPMENT screen") and text.count("DEVELOPMENT") == 5
 assert "Selected for confirmation: q0." in text and "rule riffle-dev-select/1" in text
 assert "| q0-t150-nolp | candidate | q0.h4.bin " + BOOK[:12] + " | off | 150 |" in text
-assert "| match (incumbent) | match | shipped or none | on | 0 |" in text
+assert "| match (incumbent) | match | none | on | 0 |" in text and summary["loaded"]["q0"] == [("q0.h4.bin", BOOK)]
 assert "| q0 | 5 | 8/8 | 8/0/0 | 100.0 | +5.0 [+5.0, +5.0] | none | 8,000 | 3,600 | 400 |" in text
 assert "dev-sizes (" + confirm.local.digest("dev-sizes")[:12] + ")" in text and "supports no claim" in text
 # An unfinished log shows the working and selects nothing.
