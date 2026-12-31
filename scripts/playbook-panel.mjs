@@ -1,6 +1,6 @@
 // Run a river panel through one export method, one game per child process.
 //   node --import tsx scripts/playbook-panel.mjs <panel.json> <out dir> <current|smallest> [solve target fraction] [--only a,b]
-//   node --import tsx scripts/playbook-panel.mjs --summary <out dir>
+//   node --import tsx scripts/playbook-panel.mjs --summary <out dir or results.ndjson>
 // Finished games are skipped, so the same command resumes an interrupted run.
 // A child that exceeds the hard limit is recorded as a timeout and counts as 1x.
 import { spawnSync } from 'node:child_process';
@@ -77,7 +77,7 @@ export function summarize(results) {
   };
 }
 const load = (out) =>
-  readFileSync(join(out, 'results.ndjson'), 'utf8')
+  readFileSync(out.endsWith('.ndjson') ? out : join(out, 'results.ndjson'), 'utf8')
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
