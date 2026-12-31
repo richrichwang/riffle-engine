@@ -8,6 +8,7 @@
 //        [--all-trees] [--measure-panel]
 //   node --import tsx scripts/panel60-run.mjs score TREES.json --out DIR \
 //        --base-root V300_SOURCE --base-bin V300_BINARY --candidate-bin BINARY [--ids A,B]
+//        [--open-bin OPENSOLVER]
 //   node --import tsx scripts/panel60-run.mjs ladder TREES.json --out DIR (same options)
 //
 // validate  builds every tree three ways and compares them. No solver runs.
@@ -19,13 +20,15 @@
 // ladder    fixed-work runs at doubling update counts, for time to 0.1% of pot.
 //
 // OpenSolver trees are measured by scripts/panel60-open.py on Linux, which
-// calls this file for the Riffle side.
+// calls this file for the Riffle side. `score --open-bin` then exports
+// OpenSolver's strategy at every decision of every runout and scores it in
+// the same evaluator.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = fileURLToPath(import.meta.url);
@@ -228,8 +231,9 @@ async function validate(file) {
   const count = (peer, street, list) => list.filter((t) => t.peer === peer && t.street === street).length;
   for (const peer of ['opensolver', 'poker-flopsolve'])
     for (const street of ['flop', 'turn']) {
-      assert.equal(count(peer, street, data.panel), 15);
-      assert.equal(count(peer, street, data.reserve), 5);
+      // The panel and pilot files hold 15 and 5 reserves per group; a development file holds 5 and none.
+      assert.equal(count(peer, street, data.panel), data.purpose === 'development' ? 5 : 15);
+      assert.equal(count(peer, street, data.reserve), data.purpose === 'development' ? 0 : 5);
     }
   console.log(JSON.stringify({ file: digest, purpose: data.purpose, trees: trees.length, failed }));
   process.exitCode = failed ? 1 : 0;
@@ -310,7 +314,8 @@ function host() {
 /** One observation in a fresh process. Never throws: failures become rows. */
 export function measure(request, limitMs) {
   const start = performance.now();
-  const child = spawnSync(process.execPath, ['--import', 'tsx', HERE, 'observe'], {
+  // The child loads TypeScript the way this process does (tsx, or scripts/ts-plain.mjs).
+  const child = spawnSync(process.execPath, [...process.execArgv, HERE, 'observe'], {
     cwd: REPO, input: JSON.stringify(request), encoding: 'utf8', timeout: limitMs, maxBuffer: 1 << 26,
     env: { ...process.env, OMP_NUM_THREADS: String(request.threads ?? 1) },
   });
@@ -484,6 +489,20 @@ async function evaluator(tree) {
       }
       return { reproduced: true, shared: score(table) };
     },
+    /** OpenSolver: solve again to the same update count, export every row, score. */
+    async open(binary, iterations, expect) {
+      const { table, self, checked } = await openExport(binary, tree, states, cardName, iterations);
+      if (expect)
+        for (const field of ['ev', 'floorEV', 'exploitability', 'iterations'])
+          if (JSON.stringify(self[field]) !== JSON.stringify(expect[field])) return { reproduced: false, field };
+      const shared = score(table);
+      // The solver's own report must describe the policy that was exported.
+      // It prints three decimals in single precision; allow 0.002 chips plus 0.00001 of the pot.
+      const delta = Math.max(Math.abs(shared.exploitability - self.exploitability), ...[0, 1].map((p) => Math.abs(shared.ev[p] - self.ev[p])),
+        ...[0, 1].map((p) => Math.abs(shared.floorEV[p] - self.floorEV[p])));
+      if (!(delta <= 0.002 + 1e-5 * c.pot)) return { reproduced: false, field: `exported policy disagrees with the solver's own report by ${delta} chips` };
+      return { reproduced: true, shared, exportChecks: { ...checked, maxAbsDeltaFromOwnReport: delta } };
+    },
     /** poker-flopsolve: rerun to the same update count, read its policy in process. */
     async peer(iterations, expect) {
       const { run, snapshot, stats } = await flopsolveRun(c, iterations, 0);
@@ -497,6 +516,183 @@ async function evaluator(tree) {
       return { reproduced: true, shared: score(table), selfAgain: stats };
     },
   };
+}
+
+// ------------------------------------------------------- OpenSolver export
+// A line-oriented session with the solver's text interface.
+function openSession(binary) {
+  const child = spawn(binary, [], { cwd: dirname(binary), stdio: ['pipe', 'pipe', 'inherit'], env: { PATH: process.env.PATH, LC_ALL: 'C' } });
+  let rest = '';
+  let segment = [];
+  const ready = [];
+  let wake = null;
+  let ended = false;
+  child.stdout.setEncoding('latin1');
+  child.stdout.on('data', (chunk) => {
+    const parts = (rest + chunk).split('\n');
+    rest = parts.pop();
+    for (const line of parts) {
+      if (line === 'is_ready ok!') {
+        ready.push(segment);
+        segment = [];
+      } else segment.push(line);
+    }
+    wake?.();
+  });
+  child.stdout.on('end', () => {
+    ended = true;
+    wake?.();
+  });
+  return {
+    /** Send commands; each is answered up to its own "is_ready ok!". */
+    send(commands) {
+      child.stdin.write(commands.map((c) => c + '\nis_ready\n').join(''));
+    },
+    async next() {
+      while (!ready.length) {
+        assert.ok(!ended, 'OpenSolver stopped answering');
+        await new Promise((r) => (wake = r));
+      }
+      return ready.shift();
+    },
+    close() {
+      child.stdin.end('exit\n');
+    },
+  };
+}
+
+/**
+ * OpenSolver's average strategy at every decision of the shared evaluator's
+ * tree, as that evaluator's policy table. Nothing is approximated: each row
+ * is the solver's own number for that hand, action and runout. On the way,
+ * at every decision of every runout: the actions and their order, the chips
+ * both seats have put in after each action, the board, and which hands are
+ * live must all equal Riffle's. Every chance node reached must deal exactly
+ * the cards not yet on the board.
+ */
+async function openExport(binary, tree, states, cardName, iterations) {
+  const c = tree.config;
+  const first = c.board.split(' ');
+  const s = openSession(binary);
+  const one = async (command) => (s.send([command]), s.next());
+  // The lines end at their last bet, as scripts/panel60-open.py sends them.
+  const lines = [];
+  for (const line of tree.lines) {
+    let last = -1;
+    line.forEach((v, i) => {
+      if (v > (i ? line[i - 1] : 0)) last = i;
+    });
+    const cut = line.slice(0, last + 1).join(' ');
+    if (last >= 0 && !lines.includes(cut)) lines.push(cut);
+  }
+  const setup = ['set_range OOP ' + c.oop, 'set_range IP ' + c.ip, 'set_board ' + first.join(''), `set_pot 0 0 ${c.pot}`, `set_eff_stack ${c.stack}`,
+    ...lines.map((x) => 'add_line ' + x), `set_threads ${tree.threads}`, 'build_tree', 'set_info_freq 1000000'];
+  s.send(setup);
+  for (const command of setup) {
+    const answer = await s.next();
+    assert.ok(answer.some((x) => x.endsWith(' ok!')) && !answer.some((x) => /ERROR|failed|too long/i.test(x)), command.slice(0, 40) + ': ' + answer.join(' '));
+  }
+  const solved = (await one(`go ${iterations} steps\nwait_for_solver`)).concat(await one('calc_results'));
+  const value = (name) => Number(solved.findLast((x) => x.startsWith(name + ': ')).split(': ')[1]);
+  const self = { ev: [value('EV OOP'), value('EV IP')], floorEV: [c.pot - value("IP's MES"), c.pot - value("OOP's MES")], exploitability: value('Exploitable for'),
+    iterations: Number((await one('show_iters')).at(-1)) };
+  assert.equal(Number((await one('show_effective_stack')).at(-1)), c.stack);
+  const order = new Map((await one('show_hand_order'))[0].trim().split(' ').map((h, i) => [[h.slice(0, 2), h.slice(2)].sort().join(''), i]));
+  assert.equal(order.size, 1326);
+  const hands = new WeakMap();
+  const table = new Array(states.length);
+  const seen = new Set();
+  let checked = { decisions: 0, chanceNodes: 0, rows: 0 };
+  // Where a state sits in OpenSolver's tree, and what each of its actions must lead to.
+  const locate = (state) => {
+    let id = 'r:0', base = 0, owed = 0, paid = 0, board = [...first];
+    const splits = [];
+    for (const token of state.path) {
+      if (/^[2-9TJQKA][shdc]$/.test(token)) {
+        splits.push([id, [...board]]);
+        id += ':' + token;
+        board.push(token);
+        base = paid = owed;
+      } else if (token === 'check' || token === 'call') {
+        id += ':c';
+        paid = owed;
+      } else {
+        const total = base + Number(token.split(' ').at(-1));
+        id += ':b' + total;
+        [paid, owed] = [owed, total];
+      }
+    }
+    // Chips in so far: the actor has `paid`, the other seat `owed`.
+    const invested = state.player === 0 ? [paid, owed] : [owed, paid];
+    const children = state.actions.map((action) => {
+      const after = [...invested];
+      if (action === 'fold') return [id + ':f', after];
+      if (action === 'check' || action === 'call') return (after[state.player] = owed), [id + ':c', after];
+      const total = base + Number(action.split(' ').at(-1));
+      return (after[state.player] = total), [id + ':b' + total, after];
+    });
+    return { id, board, splits, children };
+  };
+  const BATCH = 64;
+  for (let from = 0; from < states.length; from += BATCH) {
+    const batch = states.slice(from, from + BATCH).map((state, k) => ({ state, at: from + k, ...locate(state) }));
+    const asked = [];
+    for (const b of batch) {
+      for (const [split, board] of b.splits)
+        if (!seen.has(split)) {
+          seen.add(split);
+          asked.push(['split', board]);
+          s.send(['show_children ' + split]);
+        }
+      asked.push(['children', b], ['strategy', b]);
+      s.send(['show_children ' + b.id, 'show_strategy ' + b.id]);
+    }
+    for (const [kind, b] of asked) {
+      const answer = await s.next();
+      if (kind === 'split') {
+        // b is the board before the deal: one child per card not on it.
+        const dealt = answer.filter((x, i) => i && /^child \d+:$/.test(answer[i - 1])).map((x) => x.split(':').at(-1));
+        assert.equal(dealt.length, 52 - b.length, 'chance node deals the wrong number of cards');
+        assert.ok(new Set(dealt).size === dealt.length && dealt.every((x) => /^[2-9TJQKA][shdc]$/.test(x) && !b.includes(x)), 'chance node deals a board card');
+        checked.chanceNodes++;
+      } else if (kind === 'children') {
+        const blocks = [];
+        answer.forEach((x, i) => {
+          if (/^child \d+:$/.test(x)) blocks.push({ id: answer[i + 1], board: answer[i + 3].trim(), chips: answer[i + 4].trim().split(' ').map(Number) });
+        });
+        assert.deepEqual(blocks.map((x) => x.id).sort(), b.children.map((x) => x[0]).sort(), 'actions differ at ' + b.id);
+        b.rowOf = b.children.map(([id, after]) => {
+          const k = blocks.findIndex((x) => x.id === id);
+          assert.deepEqual(blocks[k].chips, [...after, c.pot], 'chips differ after ' + id);
+          assert.equal(blocks[k].board, b.board.join(' '), 'board differs at ' + id);
+          return k;
+        });
+        checked.decisions++;
+      } else {
+        const { state } = b;
+        assert.equal(answer.length, state.actions.length, 'strategy rows at ' + b.id);
+        let where = hands.get(state.hands);
+        if (!where) hands.set(state.hands, (where = state.hands.map((h) => order.get(h.map(cardName).sort().join('')))));
+        const a = state.actions.length;
+        const rows = answer.map((x) => x.trim().split(' '));
+        const mix = new Float64Array(state.hands.length * a);
+        // Card removal: every hand Riffle holds here has a full distribution, and no other hand has any.
+        let live = 0;
+        for (let i = 0; i < 1326; i++) if (rows.some((r) => r[i] !== '0')) live++;
+        assert.equal(rows[0].length, 1326);
+        assert.equal(live, state.hands.length, 'live hands differ at ' + b.id);
+        where.forEach((at, j) => {
+          let sum = 0;
+          for (let i = 0; i < a; i++) sum += mix[j * a + i] = Number(rows[b.rowOf[i]][at]);
+          assert.ok(Math.abs(sum - 1) < 1e-5, 'strategy does not sum to one at ' + b.id);
+        });
+        table[b.at] = mix;
+        checked.rows += state.hands.length;
+      }
+    }
+  }
+  s.close();
+  return { table, self, checked };
 }
 
 function rows(file) {
@@ -515,8 +711,8 @@ async function scoreAll(file, o) {
     // every observation of that engine that stopped at the same count.
     const wanted = new Map();
     for (const r of observed.filter((x) => x.tree === tree.id)) {
-      // OpenSolver's policy cannot be exported: its rows stay unscored.
-      if (r.engine === 'peer' && tree.peer !== 'poker-flopsolve') continue;
+      // OpenSolver's rows are scored only when its binary is given.
+      if (r.engine === 'peer' && tree.peer !== 'poker-flopsolve' && !o['open-bin']) continue;
       const id = [r.tree, r.engine, r.iterations].join('|');
       if (!have.has(id) && !wanted.has(id)) wanted.set(id, r);
     }
@@ -528,7 +724,10 @@ async function scoreAll(file, o) {
       const t = performance.now();
       let result;
       try {
-        result = r.engine === 'peer' ? await judge.peer(r.iterations, { ...r.self, iterations: r.iterations }) : await judge.riffle(set[r.engine], r.iterations, { ...r.self, iterations: r.iterations });
+        const expect = { ...r.self, iterations: r.iterations };
+        if (r.engine !== 'peer') result = await judge.riffle(set[r.engine], r.iterations, expect);
+        else if (tree.peer === 'poker-flopsolve') result = await judge.peer(r.iterations, expect);
+        else result = await judge.open(resolve(o['open-bin']), r.iterations, expect);
       } catch (error) {
         result = { reproduced: false, field: 'export failed: ' + String(error.message).split('\n')[0].slice(0, 200) };
       }
@@ -536,6 +735,7 @@ async function scoreAll(file, o) {
         kind: 'shared', tree: tree.id, engine: r.engine, iterations: r.iterations, pot: tree.config.pot,
         evaluator: 'riffle wide.ts replay, sha256 ' + evaluatorSha, decisions: judge.states.length,
         reproduced: result.reproduced, ...(result.reproduced ? { shared: result.shared } : { reason: result.field }),
+        ...(result.exportChecks ? { exportChecks: result.exportChecks } : {}),
         self: r.self, treesSha256: digest, scoringMs: performance.now() - t,
       };
       appendFileSync(out, JSON.stringify(line) + '\n');

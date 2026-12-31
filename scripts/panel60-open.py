@@ -1,35 +1,35 @@
 #!/usr/bin/env python3
-"""OpenSolver arm of the solver panel (plan section 4). x86-64 Linux only.
+"""OpenSolver arm of the solver panel (plan section 4). Linux only.
 
-This file has not been run: it was written on a machine that cannot build
-OpenSolver. It reuses the archived, tested pieces of scripts/blind20.py
-(peer build, command stream, VmHWM memory reading) and scripts/open19.py
-(pinned commit and source fingerprint).
+    python3 scripts/panel60-open.py audit TREES.json SOURCE --open-bin SOLVER --candidate-bin BIN
+    python3 scripts/panel60-open.py run   TREES.json SOURCE --open-bin SOLVER --out DIR \\
+        --base-root V300_SOURCE --base-bin V300_BINARY --candidate-bin BIN [--ids A,B] [--repeats 5]
+        [--measure-panel]
 
-    src=/path/to/OpenSolver              # git checkout of open19.UPSTREAM, built with
-                                         #   make -C "$src" -j1 CXX=g++ solver
-    python3 scripts/blind20.py build "$src" "$work"          # makes $work/precise
-    taskset -c 3   python3 scripts/panel60-open.py audit TREES.json "$src" "$work" --candidate-bin BIN
-    taskset -c 4-7 python3 scripts/panel60-open.py run   TREES.json "$src" "$work" --out DIR \\
-        --base-root V300_SOURCE --base-bin V300_BINARY --candidate-bin BIN [--measure-panel]
+SOURCE is a checkout of weston/OpenSolver at the pinned commit. Its commit
+and source fingerprint are checked before anything runs; both constants are
+read from scripts/open19.py. SOLVER is the unmodified binary built from it:
+
+    make -C SOURCE -j4 CXX=g++ solver
 
 audit  One update of uniform play on every OpenSolver tree, before any
        measurement. OpenSolver builds its tree from the cumulative wager
-       lines; every child of every decision must match the tree derived from
-       those lines, Riffle's street-menu tree must offer the same actions at
-       every decision, the ranges must match, and both seat values and both
-       best-response floors must agree with Riffle on the street-menu form
-       of the same tree within 0.002 chips. A tree that fails goes to the
+       lines; every child of every decision on a sample runout must match
+       the tree derived from those lines, Riffle's street-menu tree must
+       offer the same actions at every decision, the ranges must match hand
+       by hand, and both seat values and both best-response values must
+       agree with Riffle within 0.002 chips. A tree that fails goes to the
        reserve list; nothing else may replace a tree.
 run    32 flop and 48 turn updates, then 3 s and 1 s clocks, four workers,
        five repeats with the order of the three solvers rotated. One NDJSON
        row per observation in DIR/raw.ndjson, same layout as the rows of
-       scripts/panel60-run.mjs. Crashes and timeouts are rows too.
+       scripts/panel60-run.mjs. Crashes, timeouts and kills are rows too.
 
-OpenSolver's strategy cannot be exported by this harness, so its rows carry
-only its own report. scripts/panel60-score.py then returns "unverified" for
-the OpenSolver strength checks instead of scoring them. The two Riffle
-builds on these trees are scored by `panel60-run.mjs score` as usual.
+OpenSolver stops itself: "go N steps" or "go T seconds", with the time left
+after setup. Its strategy is exported and scored afterwards by
+`panel60-run.mjs score --open-bin SOLVER`.
+
+Node is started as $NODE_TS (default "node --import tsx").
 """
 import argparse
 import datetime
@@ -38,26 +38,46 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
+import shlex
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 ORDERS = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0], [1, 0, 2], [0, 2, 1]]
 NAMES = ["v3.0.0", "candidate", "peer"]
+NODE = shlex.split(os.environ.get("NODE_TS", "node --import tsx"))
+ENV = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"}
 
 
-def harness():
-    cpuinfo = Path("/proc/cpuinfo")
-    if platform.system() != "Linux" or platform.machine() != "x86_64" or "model name" not in cpuinfo.read_text():
-        sys.exit("The OpenSolver arm needs x86-64 Linux.")
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import blind20
-    return blind20
+def pins():
+    """The pinned commit, file list and fingerprint, read from scripts/open19.py without running it."""
+    text = (ROOT / "scripts/open19.py").read_text()
+    commit = re.search(r'^UPSTREAM = "([0-9a-f]{40})"', text, re.M)[1]
+    names = re.search(r'for name in """(.*?)"""', text, re.S)[1].split()
+    fingerprint = re.search(r'hexdigest\(\) != "([0-9a-f]{64})"', text)[1]
+    return commit, ["Makefile", *("src/" + n for n in names), "tests/pio_compare/bench_flop.txt"], fingerprint
+
+
+def source_check(directory):
+    commit, files, fingerprint = pins()
+    head = subprocess.run(["git", "-C", str(directory), "rev-parse", "HEAD"], text=True, stdout=subprocess.PIPE, check=True).stdout.strip()
+    assert head == commit, f"OpenSolver is at {head}, expected {commit}"
+    payload = "".join(hashlib.sha256((directory / f).read_bytes()).hexdigest() + "  " + f + "\n" for f in files)
+    assert hashlib.sha256(payload.encode()).hexdigest() == fingerprint, "OpenSolver source fingerprint differs"
+    return commit
 
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def cpu():
+    lines = Path("/proc/cpuinfo").read_text().splitlines()
+    name = next((s.split(":", 1)[1].strip() for s in lines if s.startswith("model name")), None)
+    return name or platform.machine()
 
 
 def trim(lines):
@@ -136,11 +156,92 @@ def derive(g):
     return decisions, paths, menus, counts
 
 
+def commands(g, threads):
+    return ["set_range OOP " + g["oop"], "set_range IP " + g["ip"], "set_board " + g["board"].replace(" ", ""),
+            f"set_pot 0 0 {g['pot']}", f"set_eff_stack {g['stack']}",
+            *["add_line " + " ".join(map(str, line)) for line in g["lines"]],
+            f"set_threads {threads}", "build_tree", "node_count", "set_info_freq 1000000"]
+
+
+def run_open(binary, g, threads, mode, audit_keys=None, limit=600):
+    """One OpenSolver solve in a fresh process. The clock starts before the tree is described."""
+    with subprocess.Popen([str(binary)], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=ENV, cwd=Path(binary).parent) as proc:
+        watchdog = threading.Timer(limit, proc.kill)
+        watchdog.start()
+
+        def send(*lines):
+            proc.stdin.write("\n".join(lines) + "\n")
+            proc.stdin.flush()
+
+        def until(marker):
+            result = []
+            for line in proc.stdout:
+                row = line.rstrip()
+                if row == marker:
+                    return result
+                if re.search("ERROR|failed|too long", row, re.I):
+                    raise ValueError(row)
+                result.append(row)
+            raise EOFError(marker)
+
+        try:
+            send("show_version", "is_ready")
+            assert until("is_ready ok!")[-1].startswith("OpenSolver")
+            start = time.monotonic_ns()
+            send(*commands(g, threads), "is_ready")
+            ready = until("is_ready ok!")
+            setup = (time.monotonic_ns() - start) / 1e6
+            assert "build_tree ok!" in ready and "set_threads ok!" in ready
+            if mode == "timed":
+                left = g["budgetMs"] - setup
+                go = f"go {max(left, 0) / 1000:.9f} seconds"
+            else:
+                go = f"go {1 if mode == 'audit' else g['iterations']} steps"
+            send(go, "wait_for_solver", "show_iters", "is_ready")
+            result = until("wait_for_solver ok!")
+            elapsed = (time.monotonic_ns() - start) / 1e6
+            iterations = int(until("is_ready ok!")[-1])
+            stop = next((x for x in result if x.startswith("SOLVER: stopped")), "")
+            if mode != "timed":
+                assert iterations == (1 if mode == "audit" else g["iterations"]), f"stopped at {iterations} updates: {stop}"
+            peak = int(re.search(r"VmHWM:\s+(\d+) kB", Path(f"/proc/{proc.pid}/status").read_text())[1])
+
+            def value(key):
+                return float(next(x for x in result if x.startswith(key + ": ")).split(": ")[1])
+
+            out = {"iterations": iterations, "setup": setup, "clock": setup + 1000 * value("running time"), "elapsed": elapsed,
+                   "peakKiB": peak, "ev": [value("EV OOP"), value("EV IP")],
+                   "floorEV": [g["pot"] - value("IP's MES"), g["pot"] - value("OOP's MES")],
+                   "exploitability": value("Exploitable for"), "stop": stop.removeprefix("SOLVER: stopped ").strip("()")}
+            if audit_keys is not None:
+                send("show_hand_order", "show_range OOP r:0", "show_range IP r:0", "is_ready")
+                order, *ranges = until("is_ready ok!")
+                order = ["".join(sorted((h[:2], h[2:]))) for h in order.split()]
+                assert len(set(order)) == 1326 and len(ranges) == 2
+                out["ranges"] = []
+                for line in ranges:
+                    weights = list(map(float, line.split()))
+                    assert len(weights) == len(order)
+                    out["ranges"].append({h: w for h, w in zip(order, weights) if w})
+                for key, expected in audit_keys.items():
+                    send("show_children " + key, "is_ready")
+                    answer = "\n".join(until("is_ready ok!"))
+                    children = re.findall(r"child \d+:\n(\S+)\n(\S+)", answer)
+                    assert children == [(key + ":" + tag, kind) for tag, kind in expected.items()], key
+            proc.stdin.close()
+            assert proc.wait(timeout=30) == 0
+            return out
+        finally:
+            watchdog.cancel()
+            if proc.poll() is None:
+                proc.kill()
+
+
 def riffle(request, limit):
     """One Riffle solve in a fresh process, through the shared Node worker."""
     start = time.monotonic_ns()
     try:
-        child = subprocess.run(["node", "--import", "tsx", "scripts/panel60-run.mjs", "observe"], cwd=ROOT, text=True,
+        child = subprocess.run([*NODE, "scripts/panel60-run.mjs", "observe"], cwd=ROOT, text=True,
                                input=json.dumps(request), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=limit,
                                env={**os.environ, "OMP_NUM_THREADS": str(request["threads"])})
     except subprocess.TimeoutExpired:
@@ -148,21 +249,22 @@ def riffle(request, limit):
     end = (time.monotonic_ns() - start) / 1e6
     if child.returncode:
         memory = any(x in child.stderr for x in ("bad_alloc", "Cannot allocate", "out of memory")) or child.returncode == -9
-        return {"status": "oom" if memory else "crash", "endToEndMs": end, "error": child.stderr.strip()[-400:]}
+        text = [x for x in child.stderr.splitlines() if re.match("[A-Za-z]", x) and not x.startswith(("Node.js", "node:"))][:3]
+        return {"status": "oom" if memory else "crash", "endToEndMs": end, "error": " | ".join(text)[:400]}
     return {"status": "ok", "endToEndMs": end, **json.loads(child.stdout.strip().splitlines()[-1])}
 
 
-def opensolver(b, peer, tree, mode):
+def opensolver(binary, tree, mode, limit):
     start = time.monotonic_ns()
+    took = lambda: (time.monotonic_ns() - start) / 1e6
     try:
-        out = b.run_open(peer, game(tree), tree["threads"], mode)
-    except subprocess.TimeoutExpired:
-        return {"status": "timeout", "endToEndMs": (time.monotonic_ns() - start) / 1e6}
-    except MemoryError as error:
-        return {"status": "oom", "endToEndMs": (time.monotonic_ns() - start) / 1e6, "error": str(error)[:400]}
+        out = run_open(binary, game(tree), tree["threads"], mode, limit=limit)
+    except EOFError as error:  # the process ended early: killed by the watchdog, by the kernel, or crashed
+        late = took() >= 1000 * limit
+        return {"status": "timeout" if late else "crash", "endToEndMs": took(), "error": "output ended before " + str(error)}
     except Exception as error:  # a peer failure is a result, not a reason to stop the panel
-        return {"status": "crash", "endToEndMs": (time.monotonic_ns() - start) / 1e6, "error": repr(error)[:400]}
-    return {"status": "ok", "endToEndMs": (time.monotonic_ns() - start) / 1e6, **out}
+        return {"status": "crash", "endToEndMs": took(), "error": repr(error)[:400]}
+    return {"status": "ok", "endToEndMs": took(), **out}
 
 
 def finish(tree, protocol, result):
@@ -171,29 +273,28 @@ def finish(tree, protocol, result):
     return {"status": "ok", "iterations": result["iterations"], "setupMs": result["setup"], "clockMs": result["clock"],
             "elapsedMs": result["elapsed"], "endToEndMs": result["endToEndMs"], "peakKiB": result["peakKiB"],
             "overrun": result["clock"] / tree["budgetMs"] - 1 if protocol == "timed" else None,
-            "workers": result.get("threads", tree["threads"]),
+            "workers": result.get("threads", tree["threads"]), **({"stop": result["stop"]} if "stop" in result else {}),
             "self": {"ev": result["ev"], "floorEV": result["floorEV"], "exploitability": result["exploitability"]}}
 
 
 def load(path, ids):
     data = json.loads(Path(path).read_text())
-    trees = [t for t in data["panel"] + data["reserve"] if t["peer"] == "opensolver" and (not ids or t["id"] in ids)]
+    trees = [t for t in data["panel"] + data.get("reserve", []) if t["peer"] == "opensolver" and (not ids or t["id"] in ids)]
     assert trees, "no OpenSolver trees selected"
     return data, trees
 
 
-def audit(args, b):
+def audit(args):
     data, trees = load(args.trees, args.ids)
-    assert len(os.sched_getaffinity(0)) == 1, "pin the audit to one CPU"
-    peer = args.work.resolve() / "precise"
     failed = 0
     for tree in trees:
         try:
             g = game(tree)
             branches, paths, menus, counts = derive(g)
             assert counts[-len(tree["shape"]["decisions"]):] == tree["shape"]["decisions"], "decision counts"
-            o = b.run_open(peer, g, 1, "audit", branches)
-            b.check(g, o, "audit")
+            o = run_open(args.open_bin.resolve(), g, 1, "audit", branches)
+            assert abs(sum(o["ev"]) - g["pot"]) < 0.002 and o["iterations"] == 1
+            assert abs((g["pot"] - sum(o["floorEV"])) / 2 - o["exploitability"]) < 0.002
             config = dict(tree["config"], openingPrior="uniform")
             r = riffle({"engine": "riffle", "root": str(ROOT), "binary": str(args.candidate_bin.resolve()),
                         "config": config, "iterations": 1, "budgetMs": 0, "threads": 1, "inspect": paths, "audit": True}, 600)
@@ -212,18 +313,19 @@ def audit(args, b):
     return 1 if failed else 0
 
 
-def run(args, b):
+def run(args, commit):
     data, trees = load(args.trees, args.ids)
     if data["purpose"] == "panel" and not args.measure_panel:
         sys.exit("This is the frozen panel. Pass --measure-panel to run solvers on it.")
     cpus = sorted(os.sched_getaffinity(0))
-    assert len(cpus) == 4, "pin the run to four CPUs on distinct physical cores"
-    peer = args.work.resolve() / "precise"
+    assert len(cpus) >= 4, "four workers need four CPUs"
+    quota = Path("/sys/fs/cgroup/cpu.max")
+    peer = args.open_bin.resolve()
     engines = {"v3.0.0": {"engine": "riffle", "root": str(args.base_root.resolve()), "binary": str(args.base_bin.resolve())},
                "candidate": {"engine": "riffle", "root": str(ROOT), "binary": str(args.candidate_bin.resolve())}}
-    hashes = {"v3.0.0": digest(args.base_bin), "candidate": digest(args.candidate_bin),
-              "peer": "OpenSolver@" + b.open19.UPSTREAM + " " + digest(peer)}
-    host = {"cpu": b.open19.CPU, "cpus": cpus, "platform": "linux", "arch": platform.machine()}
+    hashes = {"v3.0.0": digest(args.base_bin), "candidate": digest(args.candidate_bin), "peer": "OpenSolver@" + commit + " " + digest(peer)}
+    host = {"cpu": cpu(), "cpus": cpus, "cpuQuota": quota.read_text().strip() if quota.exists() else None,
+            "platform": "linux", "arch": platform.machine()}
     args.out.mkdir(parents=True, exist_ok=True)
     raw = args.out / "raw.ndjson"
     done = set()
@@ -244,21 +346,21 @@ def run(args, b):
                         if (tree["id"], protocol, repeat, name) in done:
                             continue
                         budget = tree["budgetMs"] if protocol == "timed" else 0
+                        limit = max(120, 0.06 * tree["budgetMs"])
                         if name == "peer":
-                            result = opensolver(b, peer, tree, protocol)
+                            result = opensolver(peer, dict(tree, budgetMs=tree["budgetMs"]), protocol, limit)
                         else:
                             result = riffle({**engines[name], "config": tree["config"], "iterations": tree["iterations"],
-                                             "budgetMs": budget, "threads": tree["threads"]}, max(120, 0.06 * tree["budgetMs"]))
+                                             "budgetMs": budget, "threads": tree["threads"]}, limit)
                         row = {"kind": "observation", "tree": tree["id"], "peer": tree["peer"], "street": tree["street"],
                                "protocol": protocol, "engine": name, "pot": tree["config"]["pot"], "threads": tree["threads"],
                                "targetIterations": tree["iterations"], "budgetMs": budget, "repeat": repeat, "order": order,
                                "position": position, **finish(tree, protocol, result), "binarySha256": hashes[name],
                                "treesSha256": trees_digest, "purpose": data["purpose"], "host": host,
                                "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-                        if name == "peer":
-                            row["evaluator"] = "self-reported only: no policy export"
                         print(json.dumps(row), file=log, flush=True)
-                        print(tree["id"], protocol, repeat, name, row["status"], file=sys.stderr, flush=True)
+                        note = f"{row['iterations']} updates, clock {row['clockMs']:.0f} ms" if row["status"] == "ok" else row.get("error", "")
+                        print(tree["id"], protocol, "repeat", repeat, name + ":", row["status"], note, file=sys.stderr, flush=True)
     return 0
 
 
@@ -266,8 +368,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["audit", "run"])
     parser.add_argument("trees", type=Path)
-    parser.add_argument("opensolver", type=Path, help="source checkout at the pinned commit, already built")
-    parser.add_argument("work", type=Path, help="folder holding the precise build made by blind20.py build")
+    parser.add_argument("opensolver", type=Path, help="source checkout at the pinned commit")
+    parser.add_argument("--open-bin", type=Path, required=True, help="the solver binary built from that checkout")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--base-root", type=Path)
     parser.add_argument("--base-bin", type=Path)
@@ -276,15 +378,13 @@ def main():
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--measure-panel", action="store_true")
     args = parser.parse_args()
-    b = harness()
-    # Pinned revision and source fingerprint, checked before anything runs.
-    head = subprocess.run(["git", "-C", str(args.opensolver), "rev-parse", "HEAD"], text=True, stdout=subprocess.PIPE, check=True).stdout.strip()
-    assert head == b.open19.UPSTREAM, f"OpenSolver is at {head}, expected {b.open19.UPSTREAM}"
-    b.open19.source_check(args.opensolver.resolve())
+    if platform.system() != "Linux":
+        sys.exit("The OpenSolver arm needs Linux (peak memory is read from /proc).")
+    commit = source_check(args.opensolver.resolve())  # pinned revision and fingerprint, before anything runs
     if args.command == "audit":
-        return audit(args, b)
+        return audit(args)
     assert args.out and args.base_root and args.base_bin, "run needs --out, --base-root and --base-bin"
-    return run(args, b)
+    return run(args, commit)
 
 
 if __name__ == "__main__":
