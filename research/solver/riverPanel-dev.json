@@ -1,0 +1,1690 @@
+{
+ "format": "riffle-river-panel-1",
+ "name": "dev",
+ "version": 1,
+ "seed": 20261230,
+ "perCategory": 12,
+ "excluded": 1995,
+ "games": [
+  {
+   "id": "dev-paired-01",
+   "category": "paired",
+   "board": "Ks Qc 9h 5d Qd",
+   "pot": 80,
+   "stack": 400,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,88:0.25,99:0.25,77:0.25,AKs:0.25,55,AKo:0.5,66:0.25,AQs:0.25,AJs,KQs,KTs,ATs,QJs:0.5,KQo,KJs,QTs:0.5,AQo:0.75,J9s:0.25,JTs:0.25,A7s,A6s:0.75,A9s:0.5,33,Q9s,AJo,44,K8s,Q8s:0.5,ATo,K9s,A8s,A5s,KJo,JTo,Q7s,T9s,A7o,KTo,QJo:0.5,K7s,K8o,K4s,A9o,K9o,22:0.25,Q5s,QTo:0.5,A4s,A8o,K5s,K6s,J8s,T7s,Q6s,T8s:0.5,A5o:0.75,98s,A2s,A6o,A3s,Q4s,J7s:0.75,97s:0.5,K2s:0.5,J6s:0.5,T9o:0.5,Q9o:0.5,A3o:0.5,J5s:0.5,J9o:0.5,Kc3d:0.5,Ad6s:0.25,Ac3s:0.5",
+   "ip": "AA,KK:0.75,QQ:0.75,JJ:0.25,TT,99:0.5,88:0.75,77,AKs,AQs,55,66,KJs:0.25,QJs:0.5,6c5h:0.5,Th2s:0.75,5c4s:0.5,Ah5s:0.75,Kc7d:0.5",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     0.5,
+     1.25
+    ]
+   ],
+   "raiseSizes": [
+    0.6
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "linear"
+    ],
+    "depth": "deep",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-paired-02",
+   "category": "paired",
+   "board": "Js 6s 5s 9c 5h",
+   "pot": 200,
+   "stack": 300,
+   "oop": "AA,KK,QQ,JJ:0.5,TT,99,88:0.75,77,AKs:0.5,66,KQs:0.25,55:0.75,KJs,AQs:0.25,KJo:0.75,A7s:0.5,JTs:0.5,K7s,A8s,J8s,K6s:0.5,Q8s:0.5,Q7s:0.25,Kh7c:0.25,Jd8h:0.5,Jh6h:1",
+   "ip": "AA:0.25,KK:0.25,JJ:0.25,QQ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,KQs:0.25,66:0.25,QJs:0.25,KJs:0.25,AQs:0.25,ATs:0.25,AKo,KQo,JTs,55,A9s:0.75,QTs,44,AJs,QJo,AQo:0.25,AJo,KTs,K9s,A8s,K7s,A5s,33,Q8s,A9o,A8o,J8s:0.5,A4s:0.25,A7s:0.5,QTo,Q9s:0.25,KJo:0.75,A3s,J9s,T8s,KTo,K5s,K6s,K9o,K8s,ATo,Q9o,JTo:0.25,A6s:0.25,T9s,Q7s,K4s,T9o,K7o,J9o:0.25,98s,Q4s,K3s,K8o,A2s,J6s,22:0.25,T7s,J8o,J4s:0.75,K5o:0.75,K2s,A6o,Q8o,Q7o,Q6s,A7o,Q3s:0.25,J7s,J7o:0.5,T5s:0.25,J5s:0.75,T4s:0.5,97s:0.75,Q5s,T8o:0.25,A4o,T7o,87s:0.5,K6o,J2s,A5o,A3o,Q6o,T6s:0.25,K4o,Q2s:0.5,76s,J3s,Q3o,95s,93s,T6o:0.75,98o,A2o,96s:0.25,Q2o:0.5,96o,86s,Q4o,97o,85s,J5o,75s:0.5,K2o:0.5,J6o:0.5,84s:0.5,T5o:0.25,87o:0.25,K3o:0.5,74s:0.75,Q5o:0.5,T2s:0.5,65s:0.75,T3s:0.5,94s:0.25,Ac5d:1,7h5d:0.75",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "capped"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-paired-03",
+   "category": "paired",
+   "board": "7c 9c 9s 9h 5c",
+   "pot": 80,
+   "stack": 32,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,99,88:0.5,66,77,AKs,AJs,KQs,QJs:0.25,AQs,AQo:0.5,55,A9s,KJs,A8s:0.75,AKo,ATs,44,KTs,Q9s,A6s:0.5,JTs,QTs,K9s,KTo,A5s:0.25,KQo,T9s:0.5,KJo,A7s,33,AJo:0.5,J9s,K8s,ATo,K7s,K6s:0.25,QJo,A9o,K9o,Q8s,K7o,QTo,T8s,Q7s,Q9o,A2s,T7s:0.75,K6o:0.5,JTo:0.25,A3s,K5s:0.25,22,A8o,Q8o,A4s,K3s,A5o:0.75,A7o:0.25,J8s:0.75,J6s,Q4s,Q5s:0.75,96s,98s,K8o:0.5,Q6o:0.25,Q3s:0.5,T9o:0.75,Q6s,K4s,A6o,J9o,J3s:0.25,J7s,J5s:0.75,87s:0.5,A4o,J8o,J7o,A3o,K2s:0.25,K4o,97s,Q7o,J4s:0.5,T5s:0.5,K3o:0.5,T7o:0.5,98o:0.75,Q5o:0.5,87o:0.5,T6s:0.5,T8o:0.5,95s:0.5,94s:0.5,T4s:0.25,Q4o:0.5,Th5h:0.75,7s4s:0.75,9d5d:0.5,Kh6s:1,Ac8c:0.25",
+   "ip": "AA:0.25,KK,QQ,JJ,TT,99:0.25,88:0.75,77:0.5,KQs,AKs,AQs,66,AKo,QJs,KJs:0.25,55:0.75,AJs,KQo:0.5,44:0.5,ATs:0.5,AcTh:0.75,AcTd:0.5",
+   "betSizes": [
+    [
+     0.66,
+     1.5
+    ],
+    [
+     0.66,
+     1.5
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "capped"
+    ],
+    "depth": "shallow",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-paired-04",
+   "category": "paired",
+   "board": "Kd Qs Jd Kh 4h",
+   "pot": 80,
+   "stack": 120,
+   "oop": "AA:0.25,KK,QQ:0.25,JJ,TT,99,77,88,AKs:0.75,66,KQs,55,AKo,AQs:0.75,AQo:0.25,ATs,KQo,44,KJs:0.5,AJs,A9s:0.25,QJs:0.25,QTs,KTs,JTs,K8s,Q9s:0.5,QJo,KJo,33,K9s,QTo:0.5,A8s,AJo,KTo:0.5,ATo,A4s,Q8s,A7s:0.25,JTo,K9o,K6s:0.25,A6s,J7s,A5s,J9s,T8s,Q7s,T9s,K7s,A9o,T7s,J8s:0.25,K5s,A3s:0.25,T9o,Q6s,K3s:0.25,K4s,J9o,K7o:0.25,J6s,A8o,A6o,J5s,Q4s,Q9o:0.75,98s,A7o:0.5,K2s,K6o,A2s,K8o,T8o,97s,98o:0.5,22,T6s,J4s,A3o,Q5s,Q8o,Q5o:0.5,A5o:0.5,J8o,K3o:0.5,A4o,87s:0.75,A2o,94s,J3s,Q4o,Q3o,Q2s:0.5,Q6o:0.25,J2s:0.5,Q3s:0.5,75s:0.75,Q7o:0.5,T5s:0.5,K5o:0.5,86s:0.5,65s:0.5,T4s:0.5,96s:0.5,K4o:0.5,Ac6d:0.25,Ks2c:1,7c2c:0.75,Ah3s:0.5,As4c:1",
+   "ip": "AA:0.25,KK,QQ:0.75,JJ:0.75,TT,99,88,77:0.75,66:0.25,KQs,AQs,AKs:0.25,KJs,QJs:0.75,55,AKo,AJs,A8s:0.25,KQo:0.75,44,ATs,KTs,KJo,AJo,QTs:0.75,AQo:0.25,A9s:0.5,JTs,K9s:0.75,A5s,Q9s,T9s,A7s,A8o,KTo,J8s,A6s,QJo,K8s,J9s:0.75,K5s,33:0.5,K7s,A9o:0.75,QTo,Q9o,ATo,K9o,A4s:0.5,Q5s,Q6s,A7o:0.5,22:0.75,Q8s,K4s,T8s,Q8o,J6s,Q2s,K2s,T6s,Q4s,K6o:0.25,Q5o,97o,95s,J8o,J4s:0.75,T5s:0.5,A3o:0.5,K4o:0.75,Q3s,Q6o,96s,94s,Q4o,J3s,T8o,J6o:0.75,87o,J4o,98o:0.5,T6o,86s:0.5,85s:0.5,T5o:0.25,J7o:0.5,J2s:0.5,65s:0.5,T7o:0.5,T4s:0.25,84s:0.75,Q3o:0.5,TdTh:0.5,Jc6h:0.25,9d6d:0.25,Ks5h:1",
+   "betSizes": [
+    [
+     0.25,
+     1
+    ],
+    [
+     0.25,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "polar"
+    ],
+    "depth": "medium",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-paired-05",
+   "category": "paired",
+   "board": "2d 5d Qh 6h 2h",
+   "pot": 150,
+   "stack": 750,
+   "oop": "AA,KK,QQ:0.25,JJ:0.25,TT,99,88,77,66:0.25,AKs:0.75,KQs,AKo:0.5,AJs:0.5,9c4s:1,TcTh:1,8s4h:0.25",
+   "ip": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,77:0.25,88:0.25,AKs:0.25,66:0.25,55:0.25,AQs,KJs,KQs,QTs,AJs,KTs,AKo:0.25,JTs:0.75,Q9s,QJs,AJo,A9s,K9s,ATs:0.75,KQo,A8s,AQo,ATo,A7s,QJo:0.25,K7s,K8s,44,QTo:0.5,K6s:0.75,KJo:0.5,J9s,A6s,Q8s,33,98s:0.25,KTo:0.25,A9o,T9s,Q7s,J8s,A3s,K5s,T9o,K9o,K3s,Q5s:0.75,Q6s,A4s,K7o:0.25,A7o,Q8o,K8o,A5s,T8s:0.25,A8o:0.5,JTo,A5o,Q3s,J9o,97s,A2s,J7s,A4o,Q9o,K4s,K2s,J5s,98o,22,J7o,T8o,T7s:0.25,Q4s:0.75,A6o:0.75,76s,A3o,J4s,T5s,97o:0.75,J6o,Q5o,J6s,K6o,K3o,T4s,87s,96s,86s,K2o,K5o:0.75,T7o,J8o,75s,T6s:0.5,A2o,Q6o,Q7o,94s,J2s:0.25,95s,T6o,Q3o,K4o:0.5,T2s:0.25,Q2s:0.75,87o:0.5,J5o:0.5,Q4o:0.5,74s:0.5,J3s:0.5,T3s:0.5,64s:0.5,96o:0.5,85s:0.25,J2o:0.5,Ah8c:0.5,Jd8d:0.75",
+   "betSizes": [
+    [
+     0.5,
+     1,
+     2
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "capped"
+    ],
+    "depth": "deep",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-paired-06",
+   "category": "paired",
+   "board": "9h 9s Ts 8s 7h",
+   "pot": 200,
+   "stack": 160,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,66:0.25,AKo:0.25,AJs:0.25,KJs:0.25,AQs:0.25,KQs,QTs,ATs,55:0.75,QJs,AJo:0.75,A8s,AQo,JTs,KTs,Q9s,K8s:0.75,44,KQo:0.75,A7s,A9s,K9s:0.5,QJo,K7s:0.5,A6s,KTo,J8s,A4s,J9s,ATo,K6s,KJo,K9o,A3s:0.5,QTo,K5s,J9o,T9s:0.75,33,T8s,A7o,97s,A6o,A9o,Q7s,Q8s,JTo,Q4s,A5s:0.25,Q9o,K8o,Q5s:0.5,A8o,87s,Q7o:0.75,T7s,Q8o,T8o,A5o:0.25,A4o,Q6s,98s,T9o,J7s,K6o:0.25,98o:0.75,K4s,A2s,22:0.5,Q3s,K3s,T6s,K2s,T5s:0.5,K7o,K4o,J6s,J3s,A2o,J4s,T4s,J8o:0.5,Q4o,Q6o,A3o,J5s:0.25,96s:0.5,J2s:0.5,87o:0.75,76s,Q2s,93s:0.5,K5o,J4o,J5o,86s,84s:0.5,T5o,97o:0.5,Q5o:0.25,K2o:0.75,T7o:0.25,J7o:0.5,T6o:0.5,95s:0.5,Q3o:0.5,85s:0.5,K3o:0.5,T2s:0.5,J6o:0.5,65s:0.5,T3s:0.75,Q2o:0.25,54s:0.5,J2o:0.5,Qc2s:0.5,Jh7s:0.25,3s2h:0.5",
+   "ip": "AA,KK,QQ,JJ,TT:0.25,88,99,77,AKs,66:0.25,55,AKo,AQs,KQs:0.5,KJs,QTs,QJs,A9s,ATs:0.25,JTs,AJs:0.5,KQo,44,A7s,AQo,KTs,K9s,33,QTo,AJo,J9s,JTo,Q9s,QJo,ATo,Q7s:0.25,A8s:0.5,K7s:0.25,KJo:0.5,A9o,A6s,22:0.75,Q8s:0.5,K6s:0.25,Q5s,K8s,T9s,K9o,A5s:0.75,KTo,A2s:0.5,J9o,K7o,Q4s,97s:0.5,A7o,K5s,Q9o,J6s,J8s,K2s,A8o,A3s:0.25,J5s,98s:0.25,A4s:0.25,J8o,T8s,Q7o,A5o,Q6s:0.75,K8o:0.25,87s,A2o,93s,Q4o,76s:0.25,Q5o:0.5,Q6o,J6o:0.5,95s:0.25,J5o:0.75,T7o,96o:0.75,76o,T4s:0.25,74s,94s,T6o,75s,K2o,86o,65s,85s:0.25,Q3o,92s,83s,95o,J4o:0.25,T5o:0.5,Q2o,T2s,84s:0.5,54s:0.75,T4o,93o,64s,94o:0.75,J3o:0.5,92o:0.5,T2o:0.5,63s:0.5,75o:0.5,J2o:0.5,83o:0.5,T3o:0.5,52s:0.5,85o:0.25,82s:0.5,73s:0.5,53s:0.5,72s:0.5,AdJd:1,6d6h:1,As7d:0.25",
+   "betSizes": [
+    [
+     0.33,
+     0.75,
+     1.5
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "capped",
+     "polar"
+    ],
+    "depth": "shallow",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-paired-07",
+   "category": "paired",
+   "board": "Ts Jh Js 3c 6s",
+   "pot": 60,
+   "stack": 180,
+   "oop": "AA,KK,JJ:0.5,QQ,TT,99,88,77,AKs:0.75,66,AQs:0.5,KQs:0.75,55,AKo,J4o,75s,64s,T6o:0.5,74s,76o,T3o,75o:0.5,T4o:0.75,Q2o:0.5,Ks7d:1,Qc8c:0.25,QsJd:0.25,Qc7s:0.5",
+   "ip": "AA,KK:0.75,QQ:0.25,JJ:0.5,TT,99,88:0.5,77,66:0.25,KQs,AKs,KJs,AJs,AQs,55,QJs,KQo:0.25,AKo,AQo,44,A9s:0.25,Q9s:0.75,QTs,ATs,KTs,JTs,A8s,33,A9o,AJo:0.25,QTo,A6s,A5s,KJo,QJo,T9s,Q7s,KTo:0.5,K9s,K5s,A7s,J8s:0.75,K8s:0.25,J9s,K7s,A8o,22,ATo,Q8s,K8o,JTo,K9o,J9o,Q5s,Q9o,97s,A3s:0.25,K6s,A4s,K4s,A4o,T5s,K4o:0.25,J4o,J6o,T3s,J4s,94s,Q5o,95s,Q3o,92s,T7o,J5o,75s,Q4o,T2s,J3o,64s,85s:0.75,65s,T4o:0.5,93s,Q2o:0.25,76o,T5o,73s,J2o,85o,86o:0.25,75o:0.5,93o:0.25,84s:0.25,74s:0.5,83s:0.5,96o:0.25,72s:0.25,82s:0.5,84o:0.5,94o:0.5,53s:0.5,Qd2h:0.5,Qc6d:0.25,Kd4s:1",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     0.5
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "polar"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-paired-08",
+   "category": "paired",
+   "board": "Kc 5s Kd Qc Qd",
+   "pot": 150,
+   "stack": 900,
+   "oop": "AA:0.25,KK,QQ:0.5,JJ,TT,99,88:0.75,77,66:0.25,AKs,AQs:0.75,55,QJs:0.25,AKo,KQs,ATs,AJs,44,AQo:0.25,KJs:0.5,KTs:0.5,QJo:0.5,3c2c:0.75,KhTh:1",
+   "ip": "AA,KK,QQ:0.75,JJ:0.75,TT:0.25,99:0.5,88,77,66,AQs,KQs,AKs:0.25,AJs,55,AKo,K9o:0.75,A6o:0.5,22,T8s,Q8o,K4s,J5s,J9o:0.5,K3s:0.75,T8o:0.25,6c4d:0.5,KhKs:1,Qh8s:0.5,AhJh:0.25",
+   "betSizes": [
+    [
+     0.5,
+     1.25
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.6
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "polar"
+    ],
+    "depth": "deep",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-paired-09",
+   "category": "paired",
+   "board": "8c 8h Ad 6c Tc",
+   "pot": 120,
+   "stack": 480,
+   "oop": "KK:0.25,AA:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,AKs:0.25,77:0.5,66,KQs:0.5,55,AQs,AKo,ATs,KQo:0.75,KJs,KTs:0.25,QJs,AJo:0.5,QTs:0.75,AJs,K9s,44:0.75,A9s,Q9s,AQo,QJo:0.5,JTs,J9s,KJo,T9s:0.5,Q8s:0.75,A7s,A6s,A8o,A8s:0.5,ATo,J8s:0.25,K8s,33,A4s,A5s,Q7s,Q5s,Q6s:0.5,KTo,K7s,QTo,K5s,K8o,K6s:0.25,K9o,97s:0.75,A9o:0.5,JTo:0.5,J6s,J9o:0.25,A2s,K7o:0.5,A7o,K3s:0.25,A3s,98s,T8s:0.25,J7s,Q9o,A5o,T7s,22,87s,K5o:0.5,A4o:0.5,Q4s,T6s,Q8o,A2o,Q6o:0.75,K4s:0.5,K2s:0.25,A3o,Q3s:0.25,A6o:0.5,J4s,T9o,76s,J8o,J5s,96s:0.5,K6o:0.5,Q2s:0.25,98o:0.5,J6o:0.5,87o:0.5,T5s:0.5,Q7o:0.75,97o:0.5,K4o:0.75,T3s:0.5,7c6d:0.5,Js9c:1,4h3s:0.25,5c5d:0.25,JcJh:0.5",
+   "ip": "AA,KK,QQ,JJ,TT,99,77,88,AKs,66:0.75,AJs,QJs,KJs:0.5,KQs:0.25,AQs,44,55,AKo:0.5,KQo,AJo,A8s,AQo,KTs,QTs,A9s,JTs,A6s,ATs,K7s:0.5,KTo,KJo,ATo,A9o,J9s,33,QJo,Q9s,A8o,A7s,T9s:0.5,K8s:0.5,A4s:0.75,K9s,T8s,22,A5s,A3s,Q8s:0.75,A2s,98s,K6s,K2s,JTo:0.5,J6s,Q7s:0.25,Q7o,Q9o,A7o:0.25,J9o,J7s,A3o,T8o,Q5s:0.75,K5s,96s,Q3s:0.75,Q6s,K8o,K5o:0.5,K3s:0.5,K4s:0.5,97s:0.5,Q4s:0.5,T6s:0.5,A4o:0.5,87s:0.25,KhQd:0.75,AsKc:1,9h7h:0.25",
+   "betSizes": [
+    [
+     0.5
+    ],
+    [
+     0.33,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    0.6
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "capped",
+     "polar"
+    ],
+    "depth": "deep",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-paired-10",
+   "category": "paired",
+   "board": "7c 3s 5h 9c 5s",
+   "pot": 80,
+   "stack": 160,
+   "oop": "AA:0.5,KK,QQ,JJ,TT,99,88,77:0.25,AKs:0.5,66,AQs:0.25,AKo,55,KQs:0.5,ATs,QJs,KJs:0.25,44,A9s:0.25,AJs,AQo,QTs,AJo:0.25,Q9s,KQo,A7s:0.25,KTs:0.5,K9s:0.5,Ad2h:0.5,Ah9s:1,6s4d:0.5",
+   "ip": "AA,KK:0.5,QQ,JJ,99,TT:0.5,88,77:0.25,AKs,66,AQs:0.25,KQs,AJs:0.5,55:0.5,KJs,AQo,AKo,44,KQo:0.5,QJs,ATs:0.5,KJo:0.5,KTs:0.5,AsTc:0.25,8c4h:0.75",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     0.33
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-paired-11",
+   "category": "paired",
+   "board": "3s 6h Qs 3h 2c",
+   "pot": 60,
+   "stack": 24,
+   "oop": "AA,KK,QQ,JJ,TT,99,88,77:0.75,66,KQs:0.75,AKs,AQs:0.25,KJs:0.5,AJs,AQo,KTs,55,AKo:0.75,K9s:0.5,QJs:0.5,44:0.5,Td3c:0.75,Kd8s:1",
+   "ip": "AA:0.25,KK:0.25,QQ,JJ:0.75,TT:0.25,88,99,77,66,KQs:0.25,AQs,AJs,AKs:0.75,KJs,55:0.5,ATs,QJs:0.75,AQo,A9s,AKo:0.75,KJo,KQo:0.5,KTs:0.5,JTs:0.5,Jd9c:0.75,8c3c:0.75,Th5c:0.75,Qc5s:0.75",
+   "betSizes": [
+    [
+     0.66,
+     1.5
+    ],
+    [
+     0.25,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "capped"
+    ],
+    "depth": "shallow",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-paired-12",
+   "category": "paired",
+   "board": "3s 6h 5d 2h 3c",
+   "pot": 60,
+   "stack": 48,
+   "oop": "KK:0.25,AA:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,66:0.25,KQs:0.25,KJs:0.25,AKo,AQs:0.25,AQo,55,44,A9s,KTs:0.25,AJs,AJo:0.5,QJs,KJo:0.75,A7s:0.25,ATs,K8s,ATo:0.25,QTs,KQo,A8s,JTs,K9s,Q9s,A5s,A9o,KTo:0.75,33:0.25,K6s,A6s:0.5,T9s,K7s:0.25,QJo,JTo,A7o,QTo,J9s,22,Q7s,A6o,J8s,A4s,A8o:0.75,Q6s:0.25,Q9o:0.5,K4s,98s,K3s,K8o,87s,Q8s,J6s,A3s:0.5,K6o:0.25,J7s,K9o,T8s,T8o:0.75,K7o,K5s,A2s,T9o,J9o,J8o,K2s,T6s,K5o,86s,Q7o,Q5s,T7s,J7o,K3o:0.5,97s,A5o,J3s,76s,A2o,Q2s:0.75,Q4s:0.25,98o,Q3s,J4s,J5s,Q8o,94s:0.75,T3s,K4o:0.5,85s:0.25,A4o,Q4o,J6o,J2s:0.25,87o,Q6o:0.25,T5s,Q5o,T6o,T4s:0.25,J4o,T7o,96s,97o,A3o,75s,95s,T5o,J5o:0.25,84s,93s,J3o:0.25,K2o,Q3o:0.5,Q2o:0.5,83s:0.5,74s:0.5,T4o:0.5,96o:0.5,J2o:0.5,65s:0.5,T2s:0.5,65o:0.5,82s:0.75,95o:0.5,92s:0.5,86o:0.5,93o:0.25,85o:0.5,Td3h:0.25,Jh6d:0.5,9d9s:0.75,Ks5h:0.25",
+   "ip": "AA,KK:0.25,QQ,JJ:0.75,TT:0.25,99,88,AKs:0.5,77,66:0.5,AQs,55:0.5,AJs,ATs,KQs,QTs,AKo:0.5,KJs,KJo:0.75,AQo:0.5,Q9s:0.25,Kc6c:0.5,9c8d:1,KsJh:1,8h4d:0.75",
+   "betSizes": [
+    [
+     0.5,
+     1,
+     2
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "linear"
+    ],
+    "depth": "shallow",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-flush-01",
+   "category": "flush",
+   "board": "2c 8c 6c Tc 4c",
+   "pot": 80,
+   "stack": 32,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ,TT,99,88,77,AKs,AQs,66:0.5,KQs,55,QJs,KJs:0.75,AQo,ATs,A9s:0.25,44,KTs,AJs,AKo,KQo:0.75,Q9s,JTs,QTs,K9s,QJo,33,J9s,A8s,K7s:0.75,KJo,AJo,ATo:0.25,T9s,QTo,A7s,K6s:0.5,Q7s:0.75,A8o,JTo:0.25,J8s,K8s:0.25,KTo:0.75,A5s,Q6s,98s,A6o,T7s:0.5,A6s:0.5,Q8s,J6s,K8o,A9o:0.5,K6o,J7s,J9o,A5o,K9o,T8s:0.25,Q9o,K4s:0.5,A4o:0.5,Q3s:0.75,K2s:0.25,A7o:0.5,K5s:0.5,A4s:0.5,Td3c:0.75,JdJs:0.25",
+   "ip": "AA,KK:0.25,QQ,JJ,TT,99,88:0.5,77,AKs,66,KQs,AQo,AQs:0.5,55:0.25,9c4s:0.25,9c3c:1,Qs5c:1,6h3c:0.5,Ks6h:0.25",
+   "betSizes": [
+    [
+     0.33,
+     0.75
+    ],
+    [
+     0.33,
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "linear"
+    ],
+    "depth": "shallow",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-flush-02",
+   "category": "flush",
+   "board": "6c 8h Jh Tc 5c",
+   "pot": 80,
+   "stack": 160,
+   "oop": "KK:0.25,AA:0.25,QQ:0.5,JJ,TT:0.25,99,88,77,66,55:0.25,AKs:0.75,AKo,AQs:0.5,QJs,KQs,KQo:0.25,KJs,A9s,QTs,AJs:0.25,ATs,44,J9s,AQo,KJo:0.25,KTs,K7s,QTo:0.5,KTo:0.5,A6s:0.5,Kc7h:1,8c4s:0.75,Ts8c:1",
+   "ip": "AA,KK,QQ,JJ:0.25,TT:0.25,99,88:0.5,77:0.25,KQs,66,AKs,AQs,55:0.25,KJs,AKo,AJs,KQo,ATs,QJs:0.75,JTs,QTs:0.25,KTs,K9s:0.5,AQo:0.5,A7s:0.25,T9s:0.5,Td9d:0.5,KsJs:0.5,8s4d:0.25,2d2h:0.25",
+   "betSizes": [
+    [
+     0.33,
+     0.75,
+     1.5
+    ],
+    [
+     0.25,
+     0.66,
+     1.25
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-flush-03",
+   "category": "flush",
+   "board": "Kc 9d 8c 2d 5c",
+   "pot": 200,
+   "stack": 1600,
+   "oop": "AA:0.25,KK:0.5,QQ:0.25,JJ,TT,99:0.25,88,82s,84o:0.75,T3o,94o:0.5,73o:0.5,As6h:1,Ks9c:1",
+   "ip": "AA,KK,QQ,JJ,99:0.5,TT,88,77,KQs:0.25,AKs,KJs,66:0.5,AQs,QJs,ATs,AJs:0.25,AQo,KQo,55,AJo,KJo,AKo,K9s,A9s,QJo:0.25,JTs,KTs:0.75,J9s,A8s,ATo,44,33,Q9s,Q8s,QTs:0.5,J8s,A5s,A7s:0.25,A6s,A4s,K8s,K6s,K5s:0.75,QTo,T9s,A9o,Q7s,J9o,T8s,KTo,K7s,T7s,JTo:0.5,K4s,K9o,J6s,97s,A3s,A5o:0.25,A7o,A8o:0.25,Q5s:0.75,Q6s,J5s,T9o:0.25,J7s:0.75,T6s,K2s,22,Q7o,98s:0.5,86s:0.5,A4o:0.25,K3s,T8o:0.5,Q8o,A2s,Q9o,K7o,Q3s,K5o,A6o,K6o,K8o,T5s,J8o,Q4s:0.75,K3o:0.5,87s:0.75,T7o:0.5,Q6o,K4o,J7o,96s:0.5,J4s,98o,A2o,T6o:0.75,Q5o:0.25,85s:0.75,75s:0.5,T2s:0.5,A3o:0.5,76s:0.5,J2s:0.5,Q2s:0.5,J6o:0.25,T4s:0.25,97o:0.25,86o:0.5,KdJs:0.75,7d2h:0.75,AsQs:1",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     0.5
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "linear"
+    ],
+    "depth": "deep",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-flush-04",
+   "category": "flush",
+   "board": "As Js 5d Qs 7d",
+   "pot": 120,
+   "stack": 120,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,66,KQs:0.25,AKo:0.25,AQs,AJs,QJs,ATs:0.25,KQo,55,KJs:0.5,A9s,AQo,QTs:0.5,KTs,44,Q9s,A7s:0.5,J9s,QJo,AJo,JTs,Q8s:0.25,A5s:0.75,33:0.25,K8s,J8s:0.5,K7s,A6s,A4s:0.75,A8s,T8s,KJo,A8o:0.25,K9s,ATo,KTo,A2s,T9s,K8o,A9o:0.75,QTo,A3s,K4s:0.75,K9o,K7o,K5s:0.25,A7o:0.75,K6s,Q6s,K2s:0.75,Q8o,98s,JTo,Q5s:0.5,A6o:0.75,Q7s,J9o,22,97s,J5s,J7s,T9o:0.75,J8o,A3o,J6s,Q9o,A5o,T6s,T8o:0.75,Q3s,Q5o,98o,T7s:0.5,K3s,J3s,K5o:0.25,Q6o,86s:0.5,Q7o,Q4s:0.5,T5s:0.5,K3o:0.5,85s:0.5,J4s:0.5,96s:0.5,97o:0.5,Q4o:0.5,Q2s:0.25,K4o:0.5,AdTh:1,KsQh:0.75,8d3s:0.5,Kc4c:1",
+   "ip": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,66:0.25,AKo:0.25,AJs,KQs,55,AQo,AQs,KJs,KTs,44:0.75,QTs,QJs,KQo:0.75,KJo,ATs,K9s,A8s,A6s,J9s:0.5,JTs,Q9s:0.75,33,KTo:0.25,ATo:0.5,A9s,QJo,AJo,JTo,Q8s,J8s,K7s,A7s,Q7s,A3s,A4s:0.25,K4s,A5s,T8s,J7s:0.5,QTo:0.75,K9o,K8s,22:0.75,T9s,K8o,A2s,A5o,K3s,A8o:0.75,A6o:0.25,A9o,J9o,98s,J5s,T9o,Q8o,A7o:0.25,K7o:0.25,97s:0.5,K6s,87s,K5s,Q4s:0.25,A3o,K6o,86s,Q2s,Q9o:0.5,K5o,Q6s,J7o,Q5s:0.25,K4o:0.5,T7s,T8o,J6s,T5s,95s,96s,76s,J4s,K2s,J6o,Q3s,J8o,T6s,A4o:0.5,Q7o:0.75,75s,98o:0.5,94s:0.75,J5o:0.5,Q6o:0.25,T4s:0.5,Q5o:0.5,A2o:0.5,K3o:0.5,85s:0.5,T5o:0.5,T6o:0.5,JdJh:0.25,3d2d:0.5,7s3s:0.75",
+   "betSizes": [
+    [
+     0.33,
+     0.75,
+     1.5
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "capped",
+     "capped"
+    ],
+    "depth": "shallow",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-flush-05",
+   "category": "flush",
+   "board": "Ah 5h 4d Qc 8h",
+   "pot": 120,
+   "stack": 480,
+   "oop": "AA,KK,QQ,JJ,TT,99,88,77,66,AKs,55:0.75,QJs,KJs,KQs,AKo,AQs:0.75,KQo,AQo:0.75,KTs,AJs,JTs,Q9s:0.75,ATs,A8s,QJo,QTs,KJo,A9s,44,33,K9s,K6s,ATo:0.25,K8s,A8o,AJo,J8s,A6s,A7s:0.75,A9o,Q2s:0.25,J6o,94s,K6o,A4o:0.75,87o:0.25,T6o,A3o,T6s,97o:0.75,K5o:0.75,Q6o:0.25,T7o,T2s,95s,85s,Q3o,84s,K2o,K4o:0.5,86s:0.5,T4s:0.5,Q2o:0.5,76o:0.5,T3s:0.5,T4o:0.5,7h6d:1,Th9d:0.5",
+   "ip": "AA:0.75,KK,QQ,JJ,TT:0.25,99,88,77,66,AQs,KQs,AKs,AJs:0.75,QJs:0.5,AKo,KTs,AQo,55:0.25,ATs,QTs,KQo:0.5,KJs,K9s,AJo,A9s,JTs:0.5,QJo,44:0.75,J9s,KJo,Q8s:0.25,QTo,A7s,A8s,JTo:0.5,A7o,K7s,KTo,K8s,A3s,K9o,J8s,Q9s:0.75,A5s,T9s:0.5,T9o,A6s,A9o,33,Q9o,ATo,K6s,T8s,K4s,22,J7s,K7o,A4s,Q6s,98s,A2s:0.75,T7s,Q7s,A8o:0.5,A5o,K5s:0.75,87s,K3s,K6o,Q5s,A3o,97s,J9o,96s:0.25,K2s,K8o:0.25,T5s,J5s,A2o:0.75,A6o,76s,J4s,J6s,Q4s,J3s,K3o,T6s,Q6o:0.5,K4o,98o,Q7o,K5o,Q8o,86s,Q3s:0.5,J6o,A4o,J7o,T8o,J8o,85s,87o,T6o,T7o:0.5,Q2s:0.25,Q3o:0.5,T4s,T3s:0.75,86o,Q5o:0.5,75s:0.5,Q4o:0.5,J5o:0.5,K2o:0.5,J2s:0.5,96o:0.5,95o:0.5,95s:0.5,97o:0.5,76o:0.5,74s:0.75,84s:0.75,94s:0.25,7h4c:0.5,Js5c:0.25,Jd4c:0.75,9h3h:0.75,Ac9c:1",
+   "betSizes": [
+    [
+     1
+    ],
+    [
+     0.66
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "linear"
+    ],
+    "depth": "deep",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-flush-06",
+   "category": "flush",
+   "board": "Ah 2d Qs 4d 7d",
+   "pot": 100,
+   "stack": 300,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,TT:0.25,JJ:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,KQs:0.25,66:0.25,55:0.25,AQs:0.25,KJs,AKo,ATs:0.25,KQo,QJs,AJs,KTs:0.5,QTs,A8s,Q9s:0.5,AQo,A9s,QJo:0.5,K8s,K9s,JTs,KJo,KTo,44,A7s:0.5,K6s:0.75,JTo,Q8s:0.75,AJo,ATo,J8s,K5s,T9s,K7s,A7o,A9o,33,QTo:0.5,Q7s:0.25,A3s,A8o:0.75,J9s,J7s,A5s:0.25,A6s,K4s:0.75,T7s:0.25,A4s,J9o:0.75,K7o:0.75,K9o,A2s,T8s,Q6s:0.25,Q5s,K6o,98s,K8o,A4o,J6s,97s,Q8o,Q6o,22,K3s:0.75,A6o,K5o,Q7o:0.75,Q9o,T9o,96s:0.25,98o:0.5,J8o,Q3s,A5o,A3o,T6s,K4o,K2s,A2o,Q5o,J7o:0.75,J5s,Q4s,76s,T8o,75s,87s:0.5,86s,J2s,97o,K2o:0.75,Q2s,T5s,95s:0.75,K3o,J4s:0.25,J3s:0.5,94s:0.5,T7o:0.25,85s:0.5,Q3o:0.75,T4s:0.5,87o:0.5,J6o:0.5,J5o:0.5,J4o:0.25,T5o:0.5,T6o:0.5,9d2h:0.75,9s5s:0.5",
+   "ip": "KK:0.25,AA:0.25,QQ,JJ:0.5,TT,99,88,77,AKs,66,KQs,KJs:0.75,AKo,AQs:0.25,AJs:0.5,QTs:0.5,Jc8c:0.75,5h3c:1,Kc9c:0.25,AdJs:0.75",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     1
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "capped"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-flush-07",
+   "category": "flush",
+   "board": "Ac Kd 8c 4c 3s",
+   "pot": 60,
+   "stack": 60,
+   "oop": "AA,KK,QQ:0.5,JJ,TT:0.5,99,88:0.25,AKs,77,66,KJs:0.75,AKo,AJs,AQo,A8o,A5s:0.5,98s,K5s,87s:0.25,Q6s:0.25,K3s,22:0.75,J6s:0.5,A2s:0.75,As5h:0.25,9s6d:1",
+   "ip": "AA,KK,QQ,TT:0.75,JJ:0.75,99:0.25,88:0.5,77:0.75,AKs,KQs,94s,J6o,85o,J3o,75s,65o:0.5,86o:0.5,5s3c:0.75,Kh2d:0.75,Tc2d:1,9s5s:0.75,7h2s:0.75",
+   "betSizes": [
+    [
+     0.5,
+     1.25
+    ],
+    [
+     0.33
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "polar",
+     "polar"
+    ],
+    "depth": "shallow",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-flush-08",
+   "category": "flush",
+   "board": "9s Qs Ks 3s 4c",
+   "pot": 200,
+   "stack": 1200,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.5,TT,99,88,77,66,KQs,AKs:0.5,AKo,55,AQs,KJs,AQo:0.25,AJs,QJs,KTs:0.25,JTs,K9s:0.5,ATs:0.5,QJo:0.5,5c3c:0.5,7s4d:0.5,Jh8s:0.25,Kh9h:0.25",
+   "ip": "AA:0.75,KK:0.25,QQ,JJ:0.5,TT:0.5,99,88:0.25,77,AQs,AKs,AKo,66:0.5,55,KQs:0.25,AQo,ATs:0.5,AJs,KTs:0.5,QJs,KJs:0.75,KQo,44,Q9s:0.25,A7s:0.75,A9s:0.75,K9s,K8s,J9s:0.5,K7s,QJo,QTs,JTs,K6s,A8s,Q8s:0.75,KJo,A3o,J3s:0.5,T7o:0.25,Q3o,K4o:0.5,Q6o,Q2s,T8o,98o:0.5,T4s,Q4o,93s,K3o,T5s,T5o:0.25,92s,97o,K2o:0.5,95s:0.5,T3s:0.5,Q5o:0.75,87o:0.5,84s:0.25,54s:0.5,Ac9d:0.25,As5h:0.75,6d4s:0.5,Tc5s:1",
+   "betSizes": [
+    [
+     0.25,
+     0.66,
+     1.25
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "capped",
+     "polar"
+    ],
+    "depth": "deep",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-flush-09",
+   "category": "flush",
+   "board": "Th 4d 6c 5d 9d",
+   "pot": 60,
+   "stack": 90,
+   "oop": "AA:0.75,KK,QQ:0.25,JJ,TT,99,88,77,AKs,66:0.5,55,AQs,73o,93o,52s:0.25,64o:0.75,82o,43o:0.25,52o:0.5,72o:0.5,Kh7c:0.75,8h2h:0.75,Jc5c:0.5",
+   "ip": "AA:0.25,KK,QQ,JJ,TT:0.75,99,88,77,AQs:0.75,AKs,66:0.25,KQs:0.75,55:0.5,Ah8c:0.75,8h2s:0.75,Qd9c:0.75",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     0.5,
+     1.25
+    ]
+   ],
+   "raiseSizes": [
+    0.6
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "polar",
+     "capped"
+    ],
+    "depth": "medium",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-flush-10",
+   "category": "flush",
+   "board": "4s 6c Ac Qs 9c",
+   "pot": 100,
+   "stack": 600,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,88:0.25,99,AKs:0.75,77,KQs:0.75,55:0.75,66,QJs,AQs:0.75,AKo:0.75,KJs:0.5,AJs,KQo,QTs,KTs:0.5,AJo,Q9s:0.25,44,ATs,KJo:0.5,AQo,J9s,JTs:0.75,A6s:0.75,K9s,A5s,A7s,A9s,33,A8s,A8o:0.75,KTo,QTo,ATo,K5s:0.25,QJo,K9o:0.5,T9s:0.5,K8s,K6s,K7s:0.75,A9o,J9o:0.75,T7s:0.5,JTo,A6o,T8s,A4s:0.75,J8s,Q8s,A7o,Q9o,A3s,Q6s,97s,Q8o,87s,A2s:0.75,K3s,J7s:0.75,J6s,Q7s,K2s:0.75,22,K8o:0.25,J4s,Q4s:0.75,K7o,K4s,Q7o,98s,A5o,J5s:0.75,Q5s,Q3s:0.25,T9o,97o,K4o,A3o,T8o,76s:0.25,J8o:0.5,86s:0.5,T5s:0.5,K6o:0.5,A4o:0.5,J3s:0.25,96s:0.5,K3o:0.5,98o:0.75,Ts3d:0.5,8c3h:0.25,Td7d:0.75,8s2s:0.75,Ks9h:1",
+   "ip": "AA:0.25,KK:0.25,QQ,TT:0.25,JJ,99,88,77,AKs,66,KQs,AQs,55,44:0.5,KQo:0.5,AdJc:0.25,As9h:1,7d4h:0.25,Ad5s:0.25,AsJc:0.75",
+   "betSizes": [
+    [
+     0.25,
+     1
+    ],
+    [
+     0.25,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "capped"
+    ],
+    "depth": "deep",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-flush-11",
+   "category": "flush",
+   "board": "Js 3h 4h 8s Ah",
+   "pot": 80,
+   "stack": 160,
+   "oop": "AA,KK,QQ,JJ,TT,99,88:0.75,77,AKs:0.25,66,AQs,KQs,KTs,86o:0.75,Q2o:0.25,76o,J4o,65o,J2o:0.5,74s:0.75,T3o:0.5,9s7h:0.75,8d6h:1,KhQc:0.5,7d3s:1",
+   "ip": "AA:0.75,KK,QQ:0.5,TT:0.25,JJ,99,88:0.75,AKs,77,66,AKo,QJs,AJs,KJs:0.75,KQs,ATs,AQs,KTs:0.25,KQo:0.75,55,AQo,KJo:0.75,A7s,K9s:0.5,A8s:0.25,A9s,JTs,33:0.25,44,AJo:0.25,QTs:0.5,Q9s:0.75,KTo:0.5,K6s,ATo:0.75,K7s:0.25,QJo,JTo,A5s,A6s,J3s,T8o,Q6o:0.5,K2s,K3o,J2s:0.5,Q7o:0.5,A2o,Q4s:0.25,Q2s,K5o,K4o:0.5,Q3s,98o,T7o,Q5o,87o,A4o:0.25,T6s,J4s:0.5,J7o:0.25,J5o:0.5,Q4o:0.25,97o:0.5,T4s:0.25,T2s:0.5,Jh9h:0.75,KcJc:1",
+   "betSizes": [
+    [
+     0.5,
+     1.25
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "polar"
+    ],
+    "depth": "medium",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-flush-12",
+   "category": "flush",
+   "board": "Qd Jd 9h 4h 3d",
+   "pot": 150,
+   "stack": 60,
+   "oop": "AA,KK,QQ:0.75,JJ,TT,99,88,77,66,AKs,AJs:0.5,KJs,55:0.75,AQs,KQs:0.5,QJs,ATs:0.5,QTs:0.75,AKo:0.75,KQo,A8s,44:0.25,KTs,JTs,QJo:0.75,ATo,AQo,A6s:0.5,J9s,Q9s,A7s,KTo,A9s:0.5,K8s,T9s:0.5,K9s:0.5,K7s,A9o,AJo:0.25,KJo,T8s,JTo:0.25,Q8s,A5s:0.75,A7o,J9o,82s,K2o,Q2o:0.5,95o,85o,65s,64s:0.25,74s:0.5,65o,75o,J2o:0.25,T2o,73s,84s:0.5,83s:0.5,84o:0.25,72s:0.25,94o,63s,53s:0.75,43s,T3o:0.25,52s,62s:0.25,42s:0.5,72o:0.5,32s:0.5,92o:0.75,93o:0.25,64o:0.75,73o:0.5,Ac6d:0.5,Td5d:0.75",
+   "ip": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,KQs:0.25,66:0.25,AKs:0.25,AKo,AQs,55,KJs,AJs,AQo:0.25,ATs,KTs:0.5,KQo:0.25,A8s,Q9s:0.75,QJs,JTs,44,J9s,AJo,A9s,QJo,Q8s,QTs:0.75,T9s,JTo,K7s,K8s,A9o:0.5,A7s,KJo,A6s,J8s,A5s:0.5,A8o,K9s,Q7s:0.25,ATo:0.25,98s,QTo,Q9o,33,J7s:0.75,T9o,KTo,K8o,A4s,T7s,T8s,K3s,97s:0.75,A5o,J9o:0.5,22,K6s:0.5,Q6s,K4s,A2s,K2s,A6o,Q7o,K9o,A7o,Q8o,K5s:0.75,96s:0.5,A3s,K7o,K4o,T8o,Q5s,76s:0.5,J4s:0.25,K6o,86s,Q4s,J6s,87s:0.75,98o,K3o,J3s,A3o,Q3s:0.25,A2o,Q4o,J8o,K5o:0.25,Q5o,A4o,J5s,97o:0.5,T6o:0.5,Q6o:0.5,87o:0.75,T6s:0.5,K2o:0.5,T4s:0.5,Q2s:0.5,J5o:0.5,T7o:0.5,86o:0.5,8h4d:0.5,Kh6d:0.25,9d4c:0.5,8c5h:1,7c6c:0.75",
+   "betSizes": [
+    [
+     0.25,
+     1
+    ],
+    [
+     0.66,
+     1.5
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "capped"
+    ],
+    "depth": "shallow",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-connected-01",
+   "category": "connected",
+   "board": "3s 6c 5d Qc Jd",
+   "pot": 100,
+   "stack": 800,
+   "oop": "AA,KK,QQ,JJ:0.5,TT:0.5,99:0.5,88,77:0.75,AKs,66,AQs:0.25,AKo,KQs,55,KJs,JTs,AJo,AQo:0.25,AJs,44,KQo,KJo:0.5,KTs,QJs:0.75,A9s:0.25,T9s:0.25,A8s,K9s:0.5,ATs:0.5,A5s,QTs:0.25,JTo,33,K6s:0.25,K8s,QTo:0.25,A9o:0.5,ATo,A6s:0.75,Q9s,J8s,A4s,A3s,A7s,QJo,J9s,J9o,Q7s,KTo,T8s:0.5,A8o:0.75,K5s:0.75,K7s:0.75,K8o,K7o,K9o,Q8s,98s,T9o,J7s,Q9o,Q8o,Q6s,J8o,Q5s,K4s,22:0.5,A7o:0.75,Q4s,A4o,A3o,J5s:0.5,Q6o:0.5,J4s:0.5,T6s:0.5,A2s:0.5,A6o:0.5,97s:0.5,86s:0.5,Ts3h:0.25,8s4d:1",
+   "ip": "AA,KK:0.5,QQ,JJ:0.25,TT,99:0.25,88,77,AKs,66,KQs,AQs,KJs,AJs:0.75,AQo,AKo,KTs,55,QJs,ATs,AJo,JTs:0.5,KJo:0.5,QJo:0.5,Qs4c:0.5,Kd6s:1,9c7h:0.5,Kh8c:1",
+   "betSizes": [
+    [
+     0.5,
+     1
+    ],
+    [
+     0.5,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "deep",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-connected-02",
+   "category": "connected",
+   "board": "2d 5c 9c 4s Js",
+   "pot": 200,
+   "stack": 120,
+   "oop": "AA,KK:0.25,QQ,JJ,TT,99:0.5,88,AKs,77,66:0.75,KQs:0.25,AQs:0.25,AJs,AKo:0.5,AQo,QJs:0.25,44,55,AJo,JTs:0.75,ATs:0.5,KJs:0.75,A9s,Q9s,A7s,K8s:0.25,K9s:0.75,KTs,KJo:0.75,A8s:0.25,KQo,T9s,33,Q8s:0.5,QTs:0.5,K7s,QJo,A8o:0.25,J9s:0.5,ATo,T8s,J9o:0.25,KTo,A9o,J8s,QTo,Q6s,A4s,A6s,A4o:0.25,JTo,97s,J6s,T8o,A6o,K3s,98o:0.75,98s:0.75,K4s:0.75,T7s,87s,K8o,T6s:0.5,A3o,A2s:0.25,Q5o,96s,K2s:0.5,Q5s,A5o,Q7o,Q6o:0.25,T7o,J3s:0.5,Q2s:0.5,Q4o:0.75,K4o:0.5,J8o:0.75,76s:0.5,J5o:0.75,75s:0.5,J5s:0.5,Ad3c:1,Ks4h:0.5,Qs7s:0.5,7c3c:0.75,Jc4h:0.75",
+   "ip": "AA,KK:0.25,QQ,TT:0.5,JJ,99,88,66:0.5,77,AKs,AQs,55,KQs,AJs,KJs:0.25,KQo,AKo,QJs,44,ATs,A9s:0.5,AQo:0.5,JTs:0.25,KTs,QTs,A6s,Q9s:0.5,QJo,A7s,K9s,QTo,T9s,K8s,J9s:0.5,A8s,K7s,A4s:0.25,AJo,Q8s,J8s,A9o:0.5,A8o:0.25,KJo,JTo,A2s,ATo,Q6s:0.5,KTo,T7s,Q7s,33,T8s,22,J9o:0.25,K3s,Q9o,K9o:0.5,A5s,Q5s,98s:0.25,K6s:0.75,A7o:0.5,97s,K5s,K6o,K4s,Q8o:0.5,J6s,A6o,Q4s,T8o,K7o,K2s,94s,J8o:0.5,Q3o,T2s,Q2s:0.5,93s,96s:0.5,K3o,J6o:0.5,J7o,96o,T5s:0.5,J4o,97o:0.75,K4o:0.5,T4s,75s,T6o,95s,T3s,Q5o,84s,J5o:0.75,85s,87o,92s,65s,K2o:0.5,83s,Q2o,86o:0.25,J3o:0.25,54s,85o:0.5,76o,53s:0.5,64s:0.5,65o:0.5,T5o:0.75,T4o:0.5,95o:0.5,75o:0.25,74s:0.5,J2o:0.5,T3o:0.5,82s:0.25,84o:0.5,82o:0.5,Ah4d:0.5,8c3d:0.75,7c3c:1,JcJh:1,Kd3d:0.5",
+   "betSizes": [
+    [
+     0.33,
+     0.75
+    ],
+    [
+     0.5,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "polar"
+    ],
+    "depth": "shallow",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-connected-03",
+   "category": "connected",
+   "board": "4c 2s 9h Ac Qs",
+   "pot": 120,
+   "stack": 480,
+   "oop": "AA:0.25,KK:0.25,QQ,JJ:0.25,TT:0.75,99,88,77,66:0.25,AKs,KQs,AKo,KJs,55,AQs:0.5,AQo,QJs,AJs,44,QTs,ATs:0.25,KTs,KQo,A7s:0.5,A6s:0.5,AJo:0.5,Kc6c:0.5,Kh4s:0.25",
+   "ip": "AA:0.25,KK,QQ,JJ,TT:0.5,99,88,77,73s,83o,74o,82s:0.75,64o:0.75,93o:0.5,Kh7h:0.5,Th8d:0.25,JhJs:0.75,Qh5s:0.5",
+   "betSizes": [
+    [
+     1
+    ],
+    [
+     0.66
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "polar"
+    ],
+    "depth": "deep",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-connected-04",
+   "category": "connected",
+   "board": "Jc 2s 5s 8d Ad",
+   "pot": 200,
+   "stack": 600,
+   "oop": "AA,KK,QQ:0.5,JJ:0.5,TT,99,88,77:0.25,66,AKs,KQs,KJs,AQs:0.5,AKo,AJs:0.25,QJs:0.25,55,A9s,AQo,QTs:0.25,KTs,ATs,K8s:0.5,KQo,44,JTs:0.25,A9o,K9s,QTo,AJo,T9s,QJo:0.25,A7s,ATo:0.25,A8s,Q9s,K6s,K5s,Q7s:0.75,J9s,KJo:0.75,J8s:0.5,KTo,33,A5s,Q8s:0.75,A6s:0.25,T8s,JTo,K7o,A8o:0.25,K7s,K9o,T9o:0.25,Q6s,A3s,T7s:0.5,Q9o,J7s:0.75,A6o:0.25,K3s,T7o:0.25,65s,T4s,Q3o,Q5o,J5o,K2o:0.75,76s,K3o,Q2s,95s:0.5,A2o,74s,86o,76o:0.75,92s:0.25,64s,J2o:0.5,J2s:0.5,T2s:0.25,T5o,83s:0.5,84s,J6o,T3s:0.5,96o,85s,54s,T3o,95o,T6o:0.5,94s:0.5,85o:0.5,T2o:0.5,65o:0.5,J4o:0.25,Q2o:0.5,93s:0.5,93o:0.5,63s:0.5,75o:0.5,9s3c:0.25,7s5h:0.25,9s2d:1,6s2c:1,8c5c:0.75",
+   "ip": "AA:0.25,KK:0.5,QQ,JJ:0.25,TT,99,88,77:0.75,AKs,66,AQs,KQs:0.75,55:0.5,Tc5h:0.75,9d3h:0.25,QhJs:1",
+   "betSizes": [
+    [
+     1
+    ],
+    [
+     0.66
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "polar",
+     "capped"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-connected-05",
+   "category": "connected",
+   "board": "Js Qc 3h 8s 4c",
+   "pot": 200,
+   "stack": 800,
+   "oop": "AA,KK,QQ,JJ,TT,88,99,77,AKs:0.25,KQs,66,AQs,KJs,AKo:0.75,QJs,A9s,AJs,KQo,55,A8s,KTs,AJo:0.5,JTs,AQo,A7s,T9s,KJo,ATs:0.5,A6s,J9s,K8s,33,QTs,Q9s,ATo,44:0.5,QJo,K6s,KTo:0.75,QTo,A5s:0.25,K9s,Q8s:0.25,A9o,Q7s,T8s,98s:0.5,A7o,A4s:0.25,A8o,Q6s,A3s:0.25,K7s,Q9o,JTo:0.75,K7o:0.75,K8o,Q5s,Q4s,K9o:0.5,J7s:0.25,A5o,J5s,K4s:0.25,Q8o,A4o:0.75,K3s,A2s,K2o,J7o:0.25,65s,86o,J3o,T6o,87o,74s,Q4o,J4o:0.75,J2o,95o:0.25,82s,96o,T3o,T3s,94s,92s:0.5,Q2o:0.75,93s:0.5,83s,Q3o,84s:0.25,73s,54s,93o,T4o,T5o,76o:0.75,64s:0.5,75o:0.5,T2o:0.75,53s,85o,94o:0.5,65o:0.5,72s:0.5,43s:0.5,92o:0.5,63s:0.75,72o:0.5,83o:0.5,74o:0.5,84o:0.75,63o:0.5,54o:0.5,8h5d:0.25,KcQs:0.5,Ah3d:1,Tc5h:0.5",
+   "ip": "AA:0.25,KK,QQ,JJ,TT:0.5,99:0.5,77:0.75,88,66:0.75,AKs,AJs,55,AQs,KQs:0.25,KQo:0.5,Qd5d:1,4s2h:0.75,Td5c:0.75,9s3s:1",
+   "betSizes": [
+    [
+     0.5,
+     1,
+     2
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "polar",
+     "capped"
+    ],
+    "depth": "deep",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-connected-06",
+   "category": "connected",
+   "board": "Kh 8d 2c Tc Qh",
+   "pot": 120,
+   "stack": 960,
+   "oop": "AA,KK:0.25,QQ,JJ,TT:0.75,99:0.25,88,77:0.25,66,AKs,AQs:0.5,AKo:0.75,55,KQs,AJs,AQo,A9s,QJs,KQo,KJs,44,ATs:0.5,QJo:0.75,KTs,QTs,JTs,J9s:0.5,ATo,KJo,A8s:0.75,K9s,AJo:0.75,A6s,J8s,A7s,KTo,K7s,Q8s,Q9s,A2s,T9s:0.5,33,J9o,K8s,A9o:0.5,K5s:0.75,Q9o,Q6s,A6o,K6s,A3s,JTo:0.5,A5o,Q7s,K3s:0.75,A7o:0.5,A5s:0.25,K2s,J7s,T8s,K9o,T9o:0.25,QTo:0.5,A4s,Q4s,J6s:0.75,98s,22:0.25,87s:0.75,T6s,A8o,98o:0.5,Q5s:0.25,K7o:0.25,J8o:0.25,K6o:0.5,A3o:0.5,Q7o:0.75,Q6o:0.5,K8o:0.5,K4o:0.5,86s:0.5,4c2d:0.25,Ac2d:1",
+   "ip": "AA:0.25,QQ:0.25,KK:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,66:0.25,KQs:0.25,AKo,AQs:0.25,AJs,KJs:0.5,55,QJs:0.25,KTs,44:0.25,AQo,QTs,ATs,AJo,KJo,QJo,K8s,KQo:0.75,A8s,J9s,T9s,K7s:0.25,A9s,JTs,Q9s,A8o:0.5,Q7s,A7s:0.75,KTo:0.5,33,K9s,QTo,K9o,A9o:0.75,A6s,ATo,A6o,Q8s,K7o,JTo:0.75,Q6s,J8s,97s,T9o,K3s,A5s,K4s,K6s,A7o,A2s,A4s:0.25,T8s,Q5s,Q8o,22:0.25,A4o:0.5,K2s,J7s,K8o,T6s,98s:0.25,K5s:0.25,A3s,Q9o,J9o,T7s:0.75,Q3s:0.75,86s,Q4s,J6s,A3o:0.5,Q5o:0.75,J8o,T8o,Q6o:0.25,Q7o,J3s,87s,J5s,A5o:0.25,96s,Q2s,J4s,K6o:0.25,T3s,75s:0.5,K3o:0.75,87o,T7o,76s,J2s,K2o,98o:0.75,T4s:0.75,J7o:0.5,85s:0.5,A2o:0.5,T5s:0.25,97o:0.5,Q3o:0.25,K4o:0.5,K5o:0.25,T6o:0.5,Q4o:0.75,94s:0.5,As6s:0.5,Td4h:1",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     0.33,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "capped"
+    ],
+    "depth": "deep",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-connected-07",
+   "category": "connected",
+   "board": "7s Kd Th 5c 9d",
+   "pot": 60,
+   "stack": 48,
+   "oop": "AA,KK:0.25,QQ,JJ,99,TT:0.25,88:0.5,77,AKs,66,AQs,55:0.75,AJs,QJs,KQs,AKo:0.5,AQo,KTs:0.25,ATs,A9s:0.75,44,A8s:0.5,KJs,KQo:0.25,JTs,QJo,A6s,QTs,AJo,Q8s,Q9s,K8s,Q7s:0.25,KJo,T9s:0.75,K9s,33:0.25,A3s:0.25,T8s,QTo,A5s:0.75,A8o:0.5,A7o,A9o:0.25,ATo,K9o,J9s:0.5,A7s,Q6s,T9o,K5s,J8s:0.25,Q5s:0.5,JTo,KTo,K7s:0.25,Q8o,K2s:0.25,97s,A6o,K6s:0.5,J5s:0.75,A4s,J8o:0.75,Q9o,22,J9o:0.25,98s,K6o:0.75,87s,A2s,K4s:0.5,J6s,T8o,K8o,96s:0.75,A5o,J7s,76s:0.75,Q4s,Q3s,T7s:0.75,K3s,K7o:0.25,Q7o:0.5,Q6o,T7o,A3o,A4o,T5s,J6o,K2o,J4s:0.25,K4o,K3o,J5o:0.75,98o:0.75,J2s,J3s:0.25,95s:0.5,K5o:0.5,93s,T6s:0.75,T6o,85s:0.5,Q2s:0.25,A2o:0.5,87o:0.5,74s:0.25,Q5o:0.5,86s:0.75,T3s:0.5,75s:0.5,T4s:0.75,J7o:0.5,J4o:0.5,96o:0.5,Q2o:0.5,Td2d:0.75,5s4c:0.25,6c2c:1",
+   "ip": "KK,AA:0.75,QQ:0.75,JJ,TT,99:0.5,88,77,66,KQs,AJs,AKs:0.5,AQs,KJs,AKo,A9s:0.25,ATs,55,AQo,JTs,K9s,K8s:0.5,QJs:0.5,KQo,QTs,AJo:0.25,KJo,J9s,44:0.75,K7s,A6s:0.5,KTs,ATo:0.25,A8s,A5s:0.75,A7s,A4s,T9s,Q7s,QJo:0.75,33,A3s,J8s,98s:0.25,KTo,T8s,Q8s:0.25,J9o,QTo,Q9s:0.5,A8o,T9o:0.75,A6o:0.25,J7s:0.5,Q9o,K4s,A5o,K3s,A2s,A9o,K6s,J4s,96o:0.75,76s,Q4o,Q2s,J3s,J5o,96s,87o:0.5,K2o,J2s,97o,86o,J3o,T4s:0.5,65s,K3o:0.75,T5o,64s,75s,J4o:0.75,T7o,94s,T2s:0.5,85s,93s,T6o:0.5,T4o,Q2o,82s:0.25,54s:0.25,Q3o:0.5,T3s:0.75,76o:0.75,92s:0.5,83s:0.5,63s:0.5,T3o:0.5,75o:0.5,84s:0.5,6c4h:1,9s8h:0.75,Ah3d:0.5",
+   "betSizes": [
+    [
+     0.25,
+     0.66,
+     1.25
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "polar"
+    ],
+    "depth": "shallow",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-connected-08",
+   "category": "connected",
+   "board": "6h Ah 8d 9c 3c",
+   "pot": 120,
+   "stack": 300,
+   "oop": "KK,AA,JJ,QQ,TT,99:0.25,88,77:0.75,AKs:0.25,66:0.5,AQs,KQs,55,KJs,QJs,AJs,AQo,KTs:0.5,KQo:0.5,Kc9d:1,Ac6d:0.25,Jd4d:0.5,6c5h:1,7s5s:1",
+   "ip": "AA:0.75,KK,QQ,TT,JJ,99,88,77,AKs:0.25,KQs,66:0.75,AKo:0.25,AQs,AQo,KJs,QJs,KQo,AJs,A9s:0.5,55,AJo,KTs,QTs,KTo,A6s,ATs:0.25,44,33,T9s,JTs,Q8s:0.5,KJo,A7s:0.75,K6s:0.75,A8s:0.75,K8s,QTo,QJo,T8s,ATo,98s,J8s:0.5,K7s,K9s:0.5,K4s:0.25,A4s,K5s,Q9s,K8o,J9s,A7o,JTo,A3s:0.5,65o,J3o,T5o:0.5,83s,T2s,T4o,95o,J2o,54s,74s,82s,T2o,64s,63s,73s,62s,53s,64o,84o:0.75,43s,75o,74o,92o:0.25,32s,83o,72s,93o:0.25,63o:0.5,52s:0.5,54o:0.5,43o:0.5,82o:0.5,42s:0.25,73o:0.75,52o:0.5,42o:0.5,2h2s:1,Jc5s:1",
+   "betSizes": [
+    [
+     0.33
+    ],
+    [
+     0.75,
+     1.5
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "polar"
+    ],
+    "depth": "medium",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-connected-09",
+   "category": "connected",
+   "board": "2c Ks 4s 3h Qh",
+   "pot": 150,
+   "stack": 225,
+   "oop": "AA:0.25,KK,QQ,JJ,TT,99,88,77,AQs,66,AKs:0.5,KJs,AKo,KQs,QJs,55:0.75,JTs,KQo:0.5,AJs:0.5,Qs7s:0.75,7c4h:0.75,Ac5c:0.25",
+   "ip": "AA:0.25,KK:0.25,QQ,JJ,TT,99,88,77:0.5,AKs:0.75,66:0.5,AQs:0.5,55,KQs:0.75,AKo:0.5,Qd7c:0.25,Ac4h:1,Jd3s:0.25,Jd8s:0.25,6c4d:1",
+   "betSizes": [
+    [
+     0.25,
+     0.66,
+     1.25
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "capped"
+    ],
+    "depth": "medium",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-connected-10",
+   "category": "connected",
+   "board": "8s 4c Jh 3c 6h",
+   "pot": 200,
+   "stack": 200,
+   "oop": "AA:0.75,KK,QQ,JJ:0.75,TT,99:0.75,88,77,AKs,66,55,AQs,AJs,KQs,KJs,44,QJs:0.75,AKo,ATs,QTs,JTs:0.5,KQo:0.25,KJo,KTs,A9s,AJo:0.25,K9s:0.5,A7s:0.75,Th7d:1,JsTh:0.25",
+   "ip": "AA,KK,QQ,JJ,TT,99:0.25,88,66,77,AKs,54o,73s,74o,82o,53s:0.5,63s:0.5,62s:0.5,QdJs:0.75,9h6d:1,AcKs:0.75,6s4d:0.75,Ts2h:0.75",
+   "betSizes": [
+    [
+     0.75,
+     1.5
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.6
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "polar"
+    ],
+    "depth": "shallow",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-connected-11",
+   "category": "connected",
+   "board": "2h Jd 5d 9h Ac",
+   "pot": 200,
+   "stack": 120,
+   "oop": "AA:0.75,KK,QQ,JJ,TT:0.25,99:0.75,88,66:0.75,77,KQs,AQs,AKs:0.75,55,AKo,AJs,KQo,ATs,QTs:0.5,A9s:0.5,Jc5h:0.25,Kd4c:1,Tc9c:0.75,8h6h:1",
+   "ip": "AA,KK,QQ,JJ:0.75,TT,99:0.75,88:0.5,77,66:0.25,AKs:0.5,AQs,55:0.25,AKo,KQs,AJs,ATs:0.5,KJs:0.25,44,AQo:0.75,KTs,QJs,A9s:0.75,A7s:0.25,JTs,KQo,A8s:0.5,QTs,K9s,Q9s,K8s:0.25,33:0.25,KJo,T9s,AJo,A9o:0.5,QJo,T8s:0.5,A6s,JTo:0.75,J9s,A7o:0.25,K7s,A5s,K5s:0.75,98s:0.5,A4s,J8s,Q7s,J7s,J9o:0.5,Q8s:0.5,ATo:0.25,K9o,KTo,K8o:0.25,A2s,A8o:0.25,K6s:0.25,T9o,QTo,T7s,K4s:0.25,T8o,Q6s,Q5s,K3s,22,Q7o,A4o,K5o,Q8o:0.5,A6o,A3s:0.5,A3o:0.25,Q3s:0.5,98o:0.5,K6o:0.5,K7o:0.25,J5s:0.5,J6s:0.5,Q6o:0.5,9s3h:0.75,Kh9c:0.5,Qh5h:0.5,Qh5s:0.25,Ad8h:0.25",
+   "betSizes": [
+    [
+     1
+    ],
+    [
+     0.5
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "shallow",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-connected-12",
+   "category": "connected",
+   "board": "Qd Ks 9c 2h 7s",
+   "pot": 120,
+   "stack": 240,
+   "oop": "AA,KK,QQ,JJ,TT,99:0.25,88,66,77,AKs,55,AKo,AQs:0.5,KQs:0.5,5h4h:0.5,Th9d:0.5,4s3s:0.75",
+   "ip": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,88:0.25,99:0.25,77,AKs,66:0.25,AQs,55,AJs,KJs,KQs,ATs,QJs:0.75,AKo,AQo,QTs,KTs,AJo:0.75,KJo,K8s:0.75,KQo,K9s,44,A8s,J9s,A9s,JTs,JTo,QJo,K6s:0.5,A4s,A7s,98s,Q9s,Q7s:0.75,T9s,ATo,QTo,K5s,K7s,A8o,A6s:0.75,A5s,33,Q8s:0.5,Q9o,KTo,J6s:0.25,A5o,K8o:0.75,Q6s,T8s,A9o,A2s:0.75,J8s,22:0.75,A3s,87s,A7o:0.75,Q5s,J9o:0.75,A6o,K9o:0.5,K2s,K7o,97s,96s:0.25,J5s,J8o,T5s:0.5,K4s,T7s,98o:0.5,A4o:0.5,T9o:0.25,T6s:0.5,J4s:0.5,K5o:0.5,Q6o:0.5,K3s:0.25,J7s:0.5,KcJs:0.25,Ad8h:0.5,3c2d:0.75,7h6s:0.25",
+   "betSizes": [
+    [
+     0.33,
+     0.75
+    ],
+    [
+     0.25,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "capped"
+    ],
+    "depth": "medium",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-other-01",
+   "category": "other",
+   "board": "8d Jd Kh 6c 3h",
+   "pot": 80,
+   "stack": 400,
+   "oop": "AA:0.25,KK,QQ,TT:0.5,JJ,99,88,77:0.75,AKs,KQs:0.25,AJs,AKo,66,KJs:0.5,55,AQs,ATs,QJs:0.25,QTs,AJo:0.5,A8s,44,KTs,KJo,KQo,QJo,JTs:0.25,ATo,AQo,K8s,Q9s,K9s,KTo,A9s,QTo,T9s:0.25,A7s,A9o,J9s,A6s,JTo,K7s:0.5,T8s,33:0.25,A5s,K9o,A4s,Q8s,J9o,K5s,Q7s,K6s,A3s,K7o,K8o,87s,A8o,J8s,A2s,Q9o,K6o:0.5,K2s:0.25,Q5s,98s:0.5,J7s,K4s,22,J8o,T6s:0.5,J6s:0.75,Q6s:0.75,A7o,97s,K5o,86s:0.5,J5s,T7s:0.5,A6o:0.25,T9o:0.25,K4o,A4o,Q4s:0.25,K3s,A5o,J7o:0.75,T4s,96s,J6o,76s,A2o,Q5o,A3o,Q3s,Q8o,J4s,J3s,95s:0.25,97o:0.5,Q7o:0.25,Q2s:0.5,Q3o:0.25,J2s:0.5,93s:0.75,J5o:0.5,98o:0.5,T8o:0.5,Q6o:0.5,Ac3d:0.5,AdQc:0.5,9c8c:0.5,9s6h:0.75",
+   "ip": "KK:0.25,AA:0.25,QQ:0.75,JJ,TT,99,88,77,AQs,AKs:0.5,66,QJs,KQs:0.5,AQo,KJs,A9s,AKo:0.75,55:0.25,AJs,QTs,A8s,KTs,KQo:0.5,K9s,JTs,A7s,44:0.5,T9s:0.25,ATs:0.5,AJo:0.75,Qd9d:1,7c6h:0.5,Qd2d:0.25,9s4d:0.5,AdQs:0.25",
+   "betSizes": [
+    [
+     0.33,
+     0.75
+    ],
+    [
+     0.66,
+     1.5
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "capped"
+    ],
+    "depth": "deep",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-other-02",
+   "category": "other",
+   "board": "8d Js 6c 3c Kh",
+   "pot": 120,
+   "stack": 600,
+   "oop": "AA:0.75,KK:0.25,QQ:0.5,JJ,TT,99,88:0.75,AKs,77,66:0.5,AQs,KQs,AKo,QJs,AJs,KQo,ATs:0.5,KJs,55:0.5,QTs,JTs,AQo:0.5,Q9s,A7s,44,ATo:0.5,QJo,A8s,A9s,K9s,AJo,K8s:0.75,KTs,T9s,A6s,33,A8o,KJo:0.75,A9o,K6s,T8s,K4s,J9s:0.5,KTo,Q7s,K5s,Q8s:0.75,K8o,97s,Q8o,J7s,K2s:0.5,A2s,J6s,A7o:0.75,T5s:0.25,A6o,A2o,Q4s,22,96s,A4o,J3s,K6o,86s,K3o,T6s:0.75,A3o,87s,J8o:0.25,J6o:0.5,76s:0.25,A5o:0.5,T8o:0.5,T4s:0.5,Q4o:0.5,K4o:0.5,T7o:0.5,KdTd:0.5,AdQh:0.25,KdKs:1,Ts2c:0.75,5d2c:0.75",
+   "ip": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,88:0.5,99,77,AKs,66,KQs,KJs,AJs:0.5,55,AQs:0.5,AKo:0.5,QJs,ATs,A9s:0.25,AQo:0.5,QTs,A8s,44,Q9s,KQo,ATo,KTs,QTo:0.5,AJo:0.5,KJo,JTs,J9s,K9s,A8o:0.75,A6s,K8s:0.75,A7s:0.75,K5s,J8s,K7s,A7o,33,A4s,Q9o,QJo,K8o:0.25,K9o,JTo,Q7s:0.75,A3s,A5s,T9s,Q8s,A9o,K4s,98s,T8s,KTo:0.5,22:0.75,K6s,J6s:0.25,J9o,J5s,T9o:0.5,87s:0.5,K7o:0.75,K6o:0.5,Q5s:0.5,Q7o:0.25,J8o:0.5,Kd4c:1,7c4h:0.75,5c2c:0.5",
+   "betSizes": [
+    [
+     0.66,
+     1.5
+    ],
+    [
+     0.25,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "capped"
+    ],
+    "depth": "deep",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-other-03",
+   "category": "other",
+   "board": "5h 2s Kd 7d Tc",
+   "pot": 150,
+   "stack": 120,
+   "oop": "AA,KK,QQ:0.75,JJ,TT,99:0.25,88:0.5,77,66:0.5,KQs,AKs,KJs,AJs,AQs,55:0.75,AKo,QJs,KTs:0.75,AJo:0.75,44,QTs,KQo:0.75,J9s:0.5,KJo:0.25,A9s:0.25,QhJd:0.5,Ad3s:0.5,Kh8d:0.75,Kh3s:1",
+   "ip": "AA,KK:0.5,QQ,JJ,TT,99:0.75,88,77:0.5,AKs,66,AQs,KQs,AKo,AQo:0.5,ATs:0.5,6h4h:0.25,Jc5s:0.75,JdTd:1,Td4d:1,Js9h:0.5",
+   "betSizes": [
+    [
+     0.66
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "shallow",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-other-04",
+   "category": "other",
+   "board": "5s Qc Ks 2d 8c",
+   "pot": 100,
+   "stack": 250,
+   "oop": "AA,KK,QQ,JJ,TT,99:0.25,88,77:0.75,66,AKs,AQs,KQs,65s,84s,T6o,72s,92s,53s,82s:0.5,74s:0.5,JcTh:1,4c2h:0.75,Ac7c:0.5,9h7s:0.5",
+   "ip": "AA,KK,QQ,JJ,TT,99,88,77:0.75,66:0.25,KQs,AKs:0.75,KJs,AJs,AKo:0.25,AQo,AQs,KQo,55:0.75,A9s:0.25,QTs:0.5,44:0.5,KhQh:1,7c2h:1,Jc7d:0.25,8s4h:0.5",
+   "betSizes": [
+    [
+     0.33
+    ],
+    [
+     0.5,
+     1.25
+    ]
+   ],
+   "raiseSizes": [
+    0.6
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "polar",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-other-05",
+   "category": "other",
+   "board": "Kh 2c 8c 5h Ts",
+   "pot": 120,
+   "stack": 96,
+   "oop": "KK:0.25,AA,QQ:0.5,JJ,TT,99:0.75,77:0.25,88,AKs,66,KQs,KJs,AJs,AQs,55:0.75,AKo,KJo,KQo,A9s,QTs,QJs:0.25,ATs,K9s,AQo,JTs:0.5,44:0.25,QJo:0.5,As5d:0.75,Th4h:0.75,8s4h:0.5,KcJc:1",
+   "ip": "AA,KK:0.5,QQ,TT,JJ,99,88:0.25,AKs,77:0.75,KQs,AQs:0.5,AJs,66,55,AKo,KQo,KJs:0.5,ATs:0.75,KTs,QJs:0.25,A9s,AJo,QTs,K9s,JTs,AQo,KJo,A8s,QJo:0.75,44,K8s,KTo,J9s:0.75,J8s,A4s,QTo:0.5,Q9s,JTo:0.5,T9s:0.5,Q7s,ATo,A6s,A7s:0.5,Q9o,33:0.5,22,K5s:0.5,K9o,K6s,T9o,A5s,K4s,Q8s:0.5,K7s,A9o:0.25,A6o,A3s,98s,T8s,J6s:0.25,87s,A8o,A7o,Q5s,T7s,Q6s,T6s,K5o,A2s:0.25,A4o:0.75,Q4s,A3o:0.75,98o:0.25,Q2s,J4s,J9o,76s,97s,J3s:0.25,K8o,96s,J7s,Q8o,Q3s,A5o,Q7o:0.75,Q5o,K3s,97o,K2s,K7o,J5s,K6o,J8o,Q6o,75s,85s,J5o,T8o,A2o:0.75,T7o:0.5,T3s:0.25,T4s,J7o:0.25,95s,J4o,J6o,J3o:0.75,T5s:0.75,86s:0.5,87o:0.75,T6o:0.5,J2s:0.5,K4o:0.5,K2o:0.5,65s:0.5,96o:0.5,K3o:0.5,95o:0.5,Q4o:0.75,Q2o:0.5,94s:0.25,7h6s:0.25,6h2h:1,Jd9d:1,7s2s:1",
+   "betSizes": [
+    [
+     0.5,
+     1,
+     2
+    ],
+    [
+     0.33,
+     0.75,
+     1.5
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "shallow",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-other-06",
+   "category": "other",
+   "board": "2h As 6h 8d Qd",
+   "pot": 60,
+   "stack": 60,
+   "oop": "AA,KK,QQ,JJ,TT,99:0.25,88:0.5,77,AKs,KQs:0.5,66,KJs:0.25,97s:0.5,T6s,Q6s,Q4s,T7s,T9o,A4o:0.5,T7o:0.25,5s3c:0.25,Qc4h:0.5",
+   "ip": "AA:0.25,KK,QQ,JJ,TT,99:0.25,88,77,66,AQs:0.5,A7s,J9s,KTs:0.5,AJo,A9o:0.5,K9s:0.5,9s5h:0.75,8s2d:0.25,8s7s:0.5",
+   "betSizes": [
+    [
+     0.5,
+     1,
+     2
+    ],
+    [
+     0.5,
+     1,
+     2
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "polar",
+     "polar"
+    ],
+    "depth": "shallow",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-other-07",
+   "category": "other",
+   "board": "6s Kd 9h 4h Ac",
+   "pot": 120,
+   "stack": 48,
+   "oop": "AA:0.25,KK,JJ:0.75,QQ,TT,99,88,77,AQs:0.5,KQs:0.5,AKs,66:0.25,KJs,AJs,AKo,55,44,A9s,QJs:0.25,KTs:0.5,9s5s:1,5h3c:0.25,Qs5h:0.5,Qd4d:0.75,3h3s:0.25",
+   "ip": "AA:0.25,KK,QQ,JJ:0.75,TT,99:0.75,88,77,66,AKs,KJs,AJs,QJs:0.5,AQs,AKo,55,KQs,ATs,AQo:0.75,KQo,QTs,44,A9s,K9s,Q9s,A7s,JTs:0.75,A8s,KJo,KTs,A6s,QTo,33,Q8s,J8s,A5s,AJo,ATo,K8s:0.5,98s:0.75,K7s,QJo:0.75,A9o,K5s:0.25,K6s:0.25,A4s,A3s,K4s,J9s:0.75,KTo,22:0.5,T9s:0.5,J9o,K8o,JTo,J6s,K7o:0.75,Q7s,T9o,A6o:0.75,K9o,Q3s:0.25,A8o:0.25,J7s,Q9o,Q6s,T8s,A2s,J4s,Q5s,87s:0.25,A5o:0.5,T7s:0.75,A7o,A3o:0.75,T4s,Q3o,85s,65s:0.75,T2s:0.25,95s:0.5,J3s,74s,84s,96o,75s,T5o,76o:0.5,T6o,J3o:0.75,T3s,64s,94s,Q2o,J4o,T4o:0.25,93s,95o,75o,83s,J2o,92s,86o,T2o,94o,93o:0.75,82s,85o,72s:0.75,65o,52s:0.25,54s:0.5,64o:0.5,74o:0.5,T3o:0.5,62s:0.75,54o:0.5,53s:0.5,63s:0.25,73s:0.5,73o:0.5,84o:0.5,63o:0.5,43s:0.5,9c9d:0.75,Qd4d:0.75",
+   "betSizes": [
+    [
+     0.75
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "capped",
+     "polar"
+    ],
+    "depth": "shallow",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-other-08",
+   "category": "other",
+   "board": "5h 8c Qc Kd 2s",
+   "pot": 60,
+   "stack": 150,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,99:0.25,TT:0.25,88,77:0.5,AKs:0.75,66:0.25,KJs:0.5,AQs,AJs,KQs,AKo,AQo:0.75,QJs,ATs,55:0.25,KTs,44,A9s,KQo:0.5,QTs,A7s:0.5,ATo:0.75,JTs:0.25,K9s,AJo,KTo,QJo,A8s,J9s:0.75,QTo,A5s,A6s,T8s,K7s,T9s:0.5,KJo,K6s:0.25,Q6s,K8s,A8o,Q8s:0.25,33:0.75,Q9s,98s,Q9o,A4s:0.25,K7o,A6o,A2s,A9o:0.75,K5s,Q4s,Q7s,Q5s:0.25,K3s:0.25,J7s,97s,J8s:0.75,J6s,JTo,A7o,Q8o,K8o:0.75,22,T8o,T9o,K5o:0.5,J4s:0.5,K9o:0.5,J9o:0.5,86s:0.5,K2s:0.75,96s:0.5,A3s:0.25,Tc6d:0.25,9h5s:1,5c3d:0.25",
+   "ip": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT,99,88,77,66,AKs,AKo:0.25,AQs,AJs,KQs:0.75,55,KTs:0.25,QJs:0.5,KJs:0.5,QTs,QJo,KJo,44:0.75,AQo,ATs:0.75,KQo,A9s:0.5,33:0.5,K9s:0.5,7d2c:0.75,Qs3c:0.5,9s8s:0.25,As3h:0.5,9h7h:0.25",
+   "betSizes": [
+    [
+     0.33
+    ],
+    [
+     0.66
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "capped"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "dev-other-09",
+   "category": "other",
+   "board": "7d 2s Jh Qh 3c",
+   "pot": 80,
+   "stack": 240,
+   "oop": "AA:0.25,KK:0.75,QQ,JJ,TT:0.25,99:0.5,88:0.5,77:0.25,AKs,66,AJs,KQs,AQs,KJs:0.5,ATs,QJs,AQo,AKo:0.75,55,JTs,KTs,44,QTs,KQo,AJo,A8s:0.75,Q9s,33,KJo,J9s,QJo,Q8s:0.75,A9s,K9s:0.5,K8s:0.25,JTo:0.75,KTo,QTo,A4s:0.75,A7s,A9o:0.75,ATo,K9o,K6s:0.5,A6s,T8s:0.5,T9s,A6o,K7s,J8s,A7o,K8o,A5s,22,A8o,K4s:0.75,Q7s,K7o,A5o,J9o,Q4s,T9o,J7s,98s:0.5,K5s:0.5,K6o,T7s,Q9o:0.5,Q3s:0.25,J8o:0.5,K3s:0.5,A3s:0.5,T6s:0.5,Q6s:0.5,87s:0.5,K2s:0.5,Q6o:0.5,Kd5c:1,As4c:0.75,7h5h:0.25,7s3s:0.25,9d3s:0.75",
+   "ip": "AA,KK,QQ:0.25,JJ,TT,99:0.75,88,AKs,77:0.5,AQs:0.5,66,AJs:0.25,55:0.75,KQs:0.25,ATs,QJs,A9s:0.5,KJs,AQo,A8s,AKo,KQo,44,A7s,K9s,Q9s,JTs,KTs,QJo,A6s,QTs,KTo,AJo,A5s:0.5,K8s,JTo,ATo,K6s,KJo,J9s,A9o,J8s,Q6s:0.75,A3s,QTo,T8s,A8o,Q8s:0.5,33,Q9o,K7o,A2s,K7s,T9s,J9o,A4s,Q7s,K5s:0.75,Q5s,22,A6o,87s,Q8o:0.25,98s,J7s,J6s,K4s,A7o,T7s:0.75,K9o,K8o,Q4s:0.5,T9o,K2s,T8o,J4s,A3o,K3s,J8o,T5s,T6s,K4o,97s,98o,T7o,97o,A5o:0.25,K6o,J5s,Q3s:0.5,J7o,96s,Q6o:0.25,K3o,T4s:0.25,86s,J2s,A4o:0.25,75s,A2o,T6o,Q7o,Q5o:0.5,K5o:0.5,95s:0.5,76s:0.5,65s:0.5,Q2s:0.5,K2o:0.5,J6o:0.75,Q4o:0.5,T2s:0.25,J3s:0.5,74s:0.5,Ts6d:0.25,Kh2c:0.25",
+   "betSizes": [
+    [
+     0.5,
+     1.25
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "reraise"
+   }
+  },
+  {
+   "id": "dev-other-10",
+   "category": "other",
+   "board": "3c Qd 6s Ad 9h",
+   "pot": 60,
+   "stack": 360,
+   "oop": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,AQs:0.25,66:0.25,KQs,AJs:0.5,55,QJs,KJs,A9s,AKo,QTs,A8s,AQo,AJo,QJo:0.25,KQo:0.25,33,ATs,ATo,K8s,44:0.25,T9s,KJo:0.75,KTs,Q8s,A7s:0.25,JTs:0.25,Q9s,A6s,Q7s,QTo,A4s,A7o,K9s:0.25,A9o,A5s,J9s,K6s,22:0.75,KTo:0.75,Q5s,JTo,A3s,97s:0.5,J6s:0.75,T7s,K9o,K7s,T8s,J8s,K2s,A8o:0.25,J9o,K3s,K8o,J7s,Q9o,A3o,T9o:0.5,K5s,Q6s:0.75,A6o,98o:0.5,98s:0.5,K4s,Q7o:0.25,A5o,A2s,76s,Q8o:0.5,K6o:0.75,J8o,87s,Q3s,J5s,A2o,K7o,K4o,96s,T8o,Q4s:0.25,A4o,K3o:0.25,Q6o,K5o,J5o,T3s:0.25,T6s,T7o,87o:0.75,J6o:0.75,J4s,93s,Q2s:0.25,Q3o,T5s,Q5o,J3s,65s:0.75,T4s,86s,97o:0.25,86o,94s,74s,95s,J7o:0.25,Q4o:0.5,J3o:0.5,T2s:0.5,J2s:0.5,75s:0.5,64s:0.5,92s:0.5,85s:0.5,K2o:0.5,T3o:0.5,76o:0.5,T4o:0.5,7h6d:0.25,Js6c:0.25,9c3s:1",
+   "ip": "AA,KK:0.25,QQ,JJ:0.25,99,TT,88:0.5,77,66,AQs,55:0.5,AKs:0.5,Ts9c:0.25,Jh4c:1,Ah8s:0.25",
+   "betSizes": [
+    [
+     0.33,
+     0.75
+    ],
+    [
+     0.5,
+     1
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "wide",
+     "narrow"
+    ],
+    "shape": [
+     "capped",
+     "linear"
+    ],
+    "depth": "deep",
+    "menu": "standard"
+   }
+  },
+  {
+   "id": "dev-other-11",
+   "category": "other",
+   "board": "7h Jh Qc 2s 6d",
+   "pot": 200,
+   "stack": 500,
+   "oop": "AA,KK:0.25,QQ,JJ,TT,99:0.25,88:0.5,77,AQs,KQs,AKs,55,66,QJs,AKo,AJs,44,AQo,AJo,A8s,ATs,KJs:0.5,JTs:0.5,A9s,J9s,Q9s,K8s,KTs,KQo,K7s:0.5,QTs:0.25,A6s,T9s,QJo,A9o:0.5,KJo:0.75,JTo:0.25,T2s,J3s,T5s:0.25,K3o,86s:0.5,T4s:0.25,84s,86o,T6o:0.75,J4o,J5o,76o:0.25,A2o,87o:0.25,J2s,T3s,65s,T5o:0.25,85s:0.75,75s:0.5,93s:0.5,J3o:0.5,Q3o:0.5,T3o:0.25,82s:0.5,KhJs:1,7d3d:0.25,QdTc:0.5,KhTd:1,6h3s:0.5",
+   "ip": "AA,KK,QQ,JJ:0.75,TT:0.75,99:0.75,88,77:0.5,AKs,AQs:0.5,KQs:0.75,66,AJs,ATs,55,AKo:0.75,QJs,QTs,44,KJs,KTs,A9s:0.5,AQo,KQo:0.5,QJo,33:0.5,A7s:0.75,JTs,Q9s,A8s:0.75,AJo:0.75,KJo,J9s:0.75,ATo:0.25,A4s,K7s,K9s:0.25,JTo,A5o,K8o,A8o,A5s,K3s,A7o,K6s,K9o:0.75,98s,Q7o,J8o,J8s,Q4s,A6o:0.25,J7s:0.25,T8s:0.5,Q5s:0.5,K5o:0.25,T6s:0.5,K6o:0.5,Q2s:0.5,A4o:0.5,A3s:0.5,97s:0.75,Kh7c:0.5,8s7d:1,6c3h:0.5,Js5c:0.25",
+   "betSizes": [
+    [
+     0.5,
+     1,
+     2
+    ],
+    [
+     0.25,
+     0.66,
+     1.25
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "wide",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "polar"
+    ],
+    "depth": "medium",
+    "menu": "wide"
+   }
+  },
+  {
+   "id": "dev-other-12",
+   "category": "other",
+   "board": "8d Ks 2s Jh 5h",
+   "pot": 120,
+   "stack": 480,
+   "oop": "AA,QQ:0.75,KK,JJ:0.5,TT,99,88:0.25,77,AKs:0.25,AQs,AJs:0.25,55:0.75,T8s,A5o,A4o,K3s,Q3s:0.75,K4s,K7o:0.5,98s:0.5,9d9h:1,6c5s:0.25,QdTd:0.5,Ac9s:1",
+   "ip": "AA:0.25,KK:0.25,QQ:0.25,JJ:0.25,TT:0.25,99:0.25,88:0.25,77:0.25,AKs:0.25,AQs:0.25,KQs:0.5,66,55:0.75,KJs,AKo,KQo,ATs,A8s,AJs,44,A9s:0.75,QTs,QJo:0.5,QJs,KTs,J9s,ATo,AQo:0.75,A6s,KJo,K8s,A5s,A7s,AJo,T9s:0.25,KTo,QTo:0.25,JTs,Q9s:0.75,33,J8s,98s,A3s:0.75,K9s:0.5,A9o,K4s,J9o,22,J7s:0.75,Q8s,T8s:0.5,K7s,Q6s,A8o,A7o:0.75,K3s,A4s:0.5,JTo:0.5,Q9o,K6s:0.5,97s,87s,Q4s,Q5s:0.75,Q7s,K6o:0.75,J8o,K5s:0.5,T7s,A3o,T9o,K9o,J6s,A2s,T5s,A5o:0.5,Q6o:0.25,Q8o:0.75,A6o,K8o,K2s,K7o:0.25,T6s:0.75,K3o:0.5,J5s,Q2s,K4o,J4s,97o:0.25,J3s,96s:0.25,K5o:0.75,Q3s,A4o,T8o,A2o,94s,95s,T3s,65s,J5o,98o:0.5,Q7o:0.75,86s:0.5,J2s:0.5,93s:0.75,K2o:0.75,J6o:0.5,85s:0.25,Q4o:0.5,T4s:0.5,76s:0.5,J7o:0.5,9d9h:0.75,JcTd:0.25,Tc9h:0.75",
+   "betSizes": [
+    [
+     0.75,
+     1.5
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.6
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "wide"
+    ],
+    "shape": [
+     "polar",
+     "capped"
+    ],
+    "depth": "deep",
+    "menu": "reraise"
+   }
+  }
+ ]
+}
