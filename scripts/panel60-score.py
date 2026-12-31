@@ -217,9 +217,18 @@ def verdicts(panel, observations, shared, replacements=None, ladder=()):
                 verdict = "unverified"
             elif development:
                 verdict = "development"
+            medians = {}
+            for street in (None, "flop", "turn"):
+                # For information: medians over the trees where both have a value, in % of pot.
+                both = [(a[0], b[0]) for a, b in ((cases.value(i, "candidate", protocol, cases.source(i, "candidate", "peer")),
+                                                   cases.value(i, "peer", protocol, cases.source(i, "candidate", "peer")))
+                                                  for i in by(peer, street)) if a and b and INF not in (a[0], b[0])]
+                if both:
+                    medians[street or "all"] = {"trees": len(both), "candidate": median(a for a, _ in both), "peer": median(b for _, b in both),
+                                                "candidateMinusPeer": median(a - b for a, b in both)}
             checks.append({"check": f"{peer}, {protocol}: win or tie on at least {PEER_NEED}/30, at least {STREET_NEED}/15 per street",
                            "verdict": verdict, "all": brief(total), "flop": brief(flop), "turn": brief(turn),
-                           "strictWins": total["win"], **({"note": why} if why else {})})
+                           "strictWins": total["win"], "medians": medians, **({"note": why} if why else {})})
         pairs = [(cases.value(i, "candidate", "timed", cases.source(i, "candidate", "peer")),
                   cases.value(i, "peer", "timed", cases.source(i, "candidate", "peer"))) for i in by(peer)]
         if why or any(a is None or b is None for a, b in pairs):

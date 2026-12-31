@@ -12,6 +12,8 @@
 #
 # REPEATS (default 5), IDS (comma-separated tree ids), LADDER=1 (also run the
 # time-to-target ladder), SCORE_JOBS (trees scored side by side, default 1),
+# PROTOCOLS (development files only: "fixed" runs the fixed-work half alone,
+# whose strength numbers do not depend on how busy the machine is),
 # MEASURE_PANEL=1 (required to solve the frozen panel), REPLACEMENTS (the
 # reserve substitutions file that scripts/panel60-score.py reads).
 set -uo pipefail
@@ -61,6 +63,8 @@ purpose="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["purp
 measure=(); [ "$purpose" != panel ] || [ "${MEASURE_PANEL:-}" != 1 ] || measure=(--measure-panel)
 if [ "$purpose" = panel ] && [ "${MEASURE_PANEL:-}" != 1 ]; then echo "This is the frozen panel. Set MEASURE_PANEL=1 to solve it." >&2; exit 2; fi
 swaps=(); [ -z "${REPLACEMENTS:-}" ] || swaps=(--replacements "$REPLACEMENTS")
+protocols="${PROTOCOLS:-fixed,timed}"
+if [ "$protocols" != fixed,timed ] && [ "$purpose" != development ]; then echo "PROTOCOLS applies to development files only." >&2; exit 2; fi
 
 # The trees to run: the panel list, never the unused reserves, after any
 # recorded reserve substitution (the scorer's rule is applied before anything
@@ -117,10 +121,10 @@ passed="$(select_ids audited)"
 
 common=(--out "$out" --base-root /work/v300 --base-bin "$out/bin/native-v300" --candidate-bin "$out/bin/native-candidate")
 step "poker-flopsolve arm, one worker"
-run_node scripts/panel60-run.mjs run "$trees" "${common[@]}" --repeats "${REPEATS:-5}" --ids "$all" "${measure[@]}" 2>> "$out/run.log"
+run_node scripts/panel60-run.mjs run "$trees" "${common[@]}" --repeats "${REPEATS:-5}" --protocols "$protocols" --ids "$all" "${measure[@]}" 2>> "$out/run.log"
 if [ -n "$passed" ]; then
   step "OpenSolver arm, four workers"
-  python3 scripts/panel60-open.py run "$trees" /peer --open-bin "$open" "${common[@]}" --repeats "${REPEATS:-5}" --ids "$passed" "${measure[@]}" 2>> "$out/run.log"
+  python3 scripts/panel60-open.py run "$trees" /peer --open-bin "$open" "${common[@]}" --repeats "${REPEATS:-5}" --protocols "$protocols" --ids "$passed" "${measure[@]}" 2>> "$out/run.log"
 fi
 if [ "${LADDER:-}" = 1 ]; then
   step ladder

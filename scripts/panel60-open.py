@@ -4,7 +4,7 @@
     python3 scripts/panel60-open.py audit TREES.json SOURCE --open-bin SOLVER --candidate-bin BIN
     python3 scripts/panel60-open.py run   TREES.json SOURCE --open-bin SOLVER --out DIR \\
         --base-root V300_SOURCE --base-bin V300_BINARY --candidate-bin BIN [--ids A,B] [--repeats 5]
-        [--measure-panel]
+        [--measure-panel] [--protocols fixed,timed]
 
 SOURCE is a checkout of weston/OpenSolver at the pinned commit. Its commit
 and source fingerprint are checked before anything runs; both constants are
@@ -334,7 +334,8 @@ def run(args, commit):
             r = json.loads(line)
             done.add((r["tree"], r["protocol"], r["repeat"], r["engine"]))
     trees_digest = digest(args.trees)
-    protocols = ["fixed", "timed"]
+    protocols = args.protocols.split(",")
+    assert protocols and set(protocols) <= {"fixed", "timed"}, "protocols are fixed and timed"
     with raw.open("a") as log:
         for repeat in range(1, args.repeats + 1):
             sequence = range(len(trees)) if repeat % 2 else reversed(range(len(trees)))
@@ -377,6 +378,7 @@ def main():
     parser.add_argument("--ids", type=lambda s: set(s.split(",")))
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--measure-panel", action="store_true")
+    parser.add_argument("--protocols", default="fixed,timed", help="fixed, timed or both")
     args = parser.parse_args()
     if platform.system() != "Linux":
         sys.exit("The OpenSolver arm needs Linux (peak memory is read from /proc).")
