@@ -1,0 +1,4 @@
+# Not yet resolved. Run docker/clean-linux/pin.sh on a machine with network
+# access; it writes one line per file: name==version --hash=sha256:...
+# The image build fails while this file has no entries, because pip is run
+# with --require-hashes and the checks need numpy.

@@ -1,0 +1,5 @@
+# Versions the archived records name. pin.sh turns this into requirements.lock
+# with a SHA-256 for every file, dependencies included.
+numpy==2.3.5
+scipy==1.17.0
+pkrbot==1.0.4

@@ -1,0 +1,8 @@
+# Only the few files the image copies. The repository itself is mounted at run time.
+*
+!package.json
+!package-lock.json
+!competition/pins.json
+!competition/sources.py
+!docker/clean-linux/requirements.lock
+!docker/clean-linux/inside.sh
