@@ -51,7 +51,7 @@ A panel tree may be replaced only for an incompatibility found by the structural
 | [`scripts/panel60-run.mjs`](../../scripts/panel60-run.mjs) `validate` | Builds every tree in Riffle and in poker-flopsolve without solving, compares them node by node with the generator's counts and the wager lines, and checks cards, weights, budgets and duplicates |
 | `run` | Measures Riffle v3.0.0, the candidate and poker-flopsolve. One fresh process per observation, five repeats, order rotated, one NDJSON row each |
 | `score` | Recomputes each observed policy at its recorded update count and scores it in the shared evaluator |
-| `ladder` | Fixed-work runs at doubling update counts, for time to 0.1% of pot |
+| `ladder` | Fixed-work runs at doubling update counts from 8, for time to 0.1% of pot. The answer is the first rung that reaches it, so it can overstate the true time by up to a factor of two |
 | [`scripts/panel60-open.py`](../../scripts/panel60-open.py) | The OpenSolver arm for x86-64 Linux: pinned commit, source fingerprint, one-update audit, then the same measurement with four workers. **Never run** |
 | [`scripts/panel60-score.py`](../../scripts/panel60-score.py) | Turns the rows into one verdict per check: pass, fail or unverified |
 | [`scripts/panel60-score-test.py`](../../scripts/panel60-score-test.py) | Tests of the scorer on synthetic records |
@@ -98,5 +98,6 @@ Four choices here interpret the plan and need review before the run:
 - The panel has not been run. Nothing here supports a claim about OpenSolver, poker-flopsolve or any other solver.
 - OpenSolver's 30 trees need x86-64 Linux and native builds with OpenMP. On the macOS machine used to write this, four-worker Riffle runs fail with "Build with OpenMP for multiple threads", so the 54-of-60 check against v3.0.0 cannot complete there either.
 - Whether OpenSolver accepts every tree is unknown until its one-update audit runs. The reserve list exists for that.
+- Cost ratios need an idle machine. In the pilot, two byte-identical Riffle builds differed by a factor of 1.4 in paired median clock on a busy machine. Running the baseline against itself beside the real run would show the noise floor.
 - Timed results need an idle machine. On a busy one a flop update can take longer than 5% of the budget, and the overrun rule then decides the tree.
 - The short-job test pins the caller to one CPU where the system allows it. macOS does not. There `--unpinned` puts a busy worker on every logical CPU for the loaded condition and accepts the idle condition only when the one-minute load average is below 1 at the start. The two forms of contention are not the same test and should not be pooled.
