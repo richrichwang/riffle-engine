@@ -459,11 +459,14 @@ export function solveWideNative(
     throw new RangeError('Invalid prediction schedule');
   const mode = storage === 'float32' ? '--wide-float32' : '--wide';
   const text = execFileSync(options.binary, [mode + (schedule === 'damped' ? '-damped' : '')], {
-    // Short parallel regions can waste a full timeslice spinning at the
-    // barrier on a shared CPU. Respect an explicit libgomp policy.
+    // Each update has a short serial part between its parallel regions.
+    // Workers that sleep through it pay a wake-up per region, which cost
+    // small turn trees up to 40% of their updates at four workers with
+    // the earlier 500 spins. Waiting workers now stay busy for a bounded
+    // number of spins instead. Respect an explicit libgomp policy.
     env:
       (options.threads ?? 1) > 1 && !process.env.OMP_WAIT_POLICY && !process.env.GOMP_SPINCOUNT
-        ? { ...process.env, GOMP_SPINCOUNT: '500' }
+        ? { ...process.env, GOMP_SPINCOUNT: '100000' }
         : process.env,
     input: request.join('\n') + '\n',
     encoding: 'utf8',
