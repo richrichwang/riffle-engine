@@ -500,7 +500,11 @@ async function evaluator(tree) {
       // It prints three decimals in single precision; allow 0.002 chips plus 0.00001 of the pot.
       const delta = Math.max(Math.abs(shared.exploitability - self.exploitability), ...[0, 1].map((p) => Math.abs(shared.ev[p] - self.ev[p])),
         ...[0, 1].map((p) => Math.abs(shared.floorEV[p] - self.floorEV[p])));
-      if (!(delta <= 0.002 + 1e-5 * c.pot)) return { reproduced: false, field: `exported policy disagrees with the solver's own report by ${delta} chips` };
+      // Not reproduced: no value is taken from this row as it stands. The two numbers are kept so the scorer can apply
+      // its recorded fallback (panel60-score.py, rule D15), which takes whichever is better for the peer.
+      if (!(delta <= 0.002 + 1e-5 * c.pot))
+        return { reproduced: false, field: `exported policy disagrees with the solver's own report by ${delta} chips`,
+          unverified: { shared, ownReport: { ev: self.ev, floorEV: self.floorEV, exploitability: self.exploitability }, deltaChips: delta } };
       return { reproduced: true, shared, exportChecks: { ...checked, maxAbsDeltaFromOwnReport: delta } };
     },
     /** poker-flopsolve: rerun to the same update count, read its policy in process. */
@@ -736,6 +740,7 @@ async function scoreAll(file, o) {
         evaluator: 'riffle wide.ts replay, sha256 ' + evaluatorSha, decisions: judge.states.length,
         reproduced: result.reproduced, ...(result.reproduced ? { shared: result.shared } : { reason: result.field }),
         ...(result.exportChecks ? { exportChecks: result.exportChecks } : {}),
+        ...(result.unverified ? { unverified: result.unverified } : {}),
         self: r.self, treesSha256: digest, scoringMs: performance.now() - t,
       };
       appendFileSync(out, JSON.stringify(line) + '\n');

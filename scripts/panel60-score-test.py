@@ -67,7 +67,13 @@ class World:
                             clock = BUDGET * (1 + pick("overrun", 0.01)) if protocol == "timed" else pick("clock", 1000.0)
                             row.update(iterations=iterations, clockMs=clock, peakKiB=pick("peak", 50000.0),
                                        self={"exploitability": pick("selfValue", value)})
-                            if (tree["peer"], engine) not in unscored and not cell.get("unscored"):
+                            if cell.get("disagree") is not None:
+                                # Not reproduced, with both numbers kept: (own report, difference in chips).
+                                own, delta = cell["disagree"]
+                                shared.append({"kind": "shared", "tree": tree["id"], "engine": engine, "iterations": iterations, "reproduced": False,
+                                               "reason": "exported policy disagrees", "unverified": {"shared": {"exploitability": value},
+                                               "ownReport": {"exploitability": own}, "deltaChips": delta}})
+                            elif (tree["peer"], engine) not in unscored and not cell.get("unscored"):
                                 shared.append({"kind": "shared", "tree": tree["id"], "engine": engine, "iterations": iterations,
                                                "reproduced": True, "shared": {"exploitability": value}})
                         observations.append(row)
@@ -301,6 +307,38 @@ class ScoreTest(unittest.TestCase):
         row = next(r for r in result["perTree"] if r["tree"] == "PF01")
         self.assertEqual(row["fixed candidate"], {"percentOfPot": 1.0, "overran": False})
         self.assertEqual((row["timed candidate"]["overran"], row["timed vs peer"], row["fixed vs peer"], row["fixed vs v3.0.0"]), (True, "loss", "win", "tie"))
+
+    def test_peer_fallback_takes_the_number_better_for_the_peer(self):
+        # Shared evaluator says the peer is at 2.0; its own report says 0.995. The candidate is at 1.0.
+        world = World().set(["OF01"], "peer", "timed", disagree=(0.995, 0.008))
+        with_rule = world.verdicts()
+        row = next(r for r in with_rule["perTree"] if r["tree"] == "OF01")
+        self.assertEqual((row["timed peer"]["percentOfPot"], row["timed vs peer"]), (0.995, "tie"))
+        self.assertEqual(check(with_rule, "opensolver, timed")["verdict"], "pass")
+        self.assertEqual([x["tree"] for x in with_rule["peerFallback"]], ["OF01"] * 5)
+        strict = score.verdicts(world.panel, *world.records(), None, (), fallback=False)
+        self.assertEqual(next(r for r in strict["perTree"] if r["tree"] == "OF01")["timed vs peer"], "missing")
+        self.assertEqual(check(strict, "opensolver, timed")["verdict"], "unverified")
+        self.assertEqual(check(strict, "opensolver: median gap")["verdict"], "unverified")
+        # The own report is the larger number: the shared evaluator's is used.
+        other = World().set(["OF01"], "peer", "timed", value=0.5, disagree=(0.505, 0.008)).verdicts()
+        row = next(r for r in other["perTree"] if r["tree"] == "OF01")
+        self.assertEqual((row["timed peer"]["percentOfPot"], row["timed vs peer"]), (0.5, "loss"))
+
+    def test_peer_fallback_limits(self):
+        missing = lambda world: next(r for r in world.verdicts()["perTree"] if r["tree"] == "OF01")["timed vs peer"] == "missing"
+        # Numbers further apart than the tie band: no value.
+        self.assertTrue(missing(World().set(["OF01"], "peer", "timed", disagree=(1.9, 0.0101))))
+        self.assertFalse(missing(World().set(["OF01"], "peer", "timed", disagree=(1.9, 0.01))))
+        # The fixed-work rows of that tree were not all reproduced: no value.
+        self.assertTrue(missing(World().set(["OF01"], "peer", "timed", disagree=(1.9, 0.005)).set(["OF01"], "peer", "fixed", unscored=True)))
+        self.assertTrue(missing(World().set(["OF01"], "peer", "timed", disagree=(1.9, 0.005)).set(["OF01"], "peer", "fixed", disagree=(1.9, 0.005))))
+        # Never for the candidate, and never in the fixed protocol.
+        self.assertTrue(next(r for r in World().set(["OF01"], "candidate", "timed", disagree=(0.1, 0.005)).verdicts()["perTree"] if r["tree"] == "OF01")["timed vs peer"] == "missing")
+        self.assertTrue(next(r for r in World().set(["OF01"], "peer", "fixed", disagree=(1.9, 0.005)).verdicts()["perTree"] if r["tree"] == "OF01")["fixed vs peer"] == "missing")
+        # A negative own report is read as zero.
+        low = World().set(["OF01"], "peer", "timed", disagree=(-0.004, 0.008)).verdicts()
+        self.assertEqual(next(r for r in low["perTree"] if r["tree"] == "OF01")["timed peer"]["percentOfPot"], 0.0)
 
     def test_percentile(self):
         self.assertEqual(score.percentile([1, 2, 3, 4, 5], 0.5), 3)

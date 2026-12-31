@@ -17,6 +17,20 @@ Rules, fixed here and tested in scripts/panel60-score-test.py:
   repeat was scored in the shared evaluator. A solver's own number is never
   used. Without a value the comparison is missing and its check is
   "unverified", unless the trees already lost make the threshold unreachable.
+* Peer fallback (campaign decision D15, recorded before the panel was
+  opened). OpenSolver prints its own result from single-precision sums. On
+  long timed runs that report and the shared evaluator's score of the
+  exported policy can differ by more than the reproduction allowance, and
+  the row is then "not reproduced". Such a timed peer row still gets a value
+  when all three hold: every completed fixed-work repeat of the peer on that
+  tree was reproduced, so the tree, export and payoff conventions are
+  checked; the harness recorded both numbers; and they differ by at most the
+  tie band, 0.01 point of pot, on each of the five compared quantities. The
+  value is then the smaller of the two exploitabilities, never below zero:
+  whichever is better for the peer. It applies to the peer only, in the
+  timed protocol only. Every use is listed under "peerFallback". The
+  verdicts under the original rule, where such a row has no value, are
+  reported beside these as "strictRule".
 * Tie: values within 0.01 percentage point of pot.
 * Timed protocol: a solver whose median clock exceeds its budget by more
   than 5% loses that tree. If both do, the comparison failed: no win, no tie.
@@ -95,8 +109,9 @@ def active_trees(panel, replacements):
 
 
 class Cases:
-    def __init__(self, trees, observations, shared):
+    def __init__(self, trees, observations, shared, fallback=True):
         self.trees = trees
+        self.allow_fallback, self.fallback, self.used = fallback, {}, {}
         self.rows, self.sources, self.present = {}, [], set()
         for r in observations:
             if r.get("kind") != "observation" or r["tree"] not in trees or r["protocol"] not in PROTOCOLS:
@@ -108,8 +123,23 @@ class Cases:
             self.present.add((source, r["tree"], r["engine"]))
         self.shared = {}
         for r in shared:
-            if r.get("kind") == "shared" and r.get("reproduced") and r["tree"] in trees:
-                self.shared[(r.get("source", ""), r["tree"], r["engine"], r["iterations"])] = 100 * r["shared"]["exploitability"] / trees[r["tree"]]["config"]["pot"]
+            if r.get("kind") != "shared" or r["tree"] not in trees:
+                continue
+            key, pot = (r.get("source", ""), r["tree"], r["engine"], r["iterations"]), trees[r["tree"]]["config"]["pot"]
+            if r.get("reproduced"):
+                self.shared[key] = 100 * r["shared"]["exploitability"] / pot
+            elif r["engine"] == "peer" and isinstance(r.get("unverified"), dict):
+                u = r["unverified"]
+                delta = 100 * u["deltaChips"] / pot
+                if delta <= TIE + EPS:
+                    seen, own = 100 * u["shared"]["exploitability"] / pot, 100 * u["ownReport"]["exploitability"] / pot
+                    self.fallback[key] = {"percentOfPot": max(0.0, min(seen, own)), "sharedEvaluator": seen, "ownReport": own, "differencePoints": delta}
+
+    def fixed_reproduced(self, tree, engine, source):
+        """Every completed fixed-work repeat was scored in the shared evaluator, and there is at least one."""
+        rows = self.repeats(tree, engine, "fixed", source)
+        done = [r for r in rows or [] if r["status"] == "ok"]
+        return bool(done) and all((source, tree, engine, r["iterations"]) in self.shared for r in done)
 
     def source(self, tree, a, b):
         """The run directory that measured both solvers on this tree: the first one named."""
@@ -129,7 +159,12 @@ class Cases:
             if r["status"] != "ok":
                 values.append(INF)
                 continue
-            scored = self.shared.get((source, tree, engine, r["iterations"]))
+            key = (source, tree, engine, r["iterations"])
+            scored = self.shared.get(key)
+            if scored is None and self.allow_fallback and engine == "peer" and protocol == "timed" and key in self.fallback \
+                    and self.fixed_reproduced(tree, engine, source):
+                self.used[key] = self.fallback[key]
+                scored = self.fallback[key]["percentOfPot"]
             if scored is None:
                 return None
             values.append(scored)
@@ -191,9 +226,9 @@ def brief(t):
     return {k: t[k] for k in ("win", "tie", "loss", "failed", "missing")}
 
 
-def verdicts(panel, observations, shared, replacements=None, ladder=()):
+def verdicts(panel, observations, shared, replacements=None, ladder=(), fallback=True):
     trees = active_trees(panel, replacements)
-    cases = Cases(trees, observations, shared)
+    cases = Cases(trees, observations, shared, fallback)
     checks, losses = [], []
     development = panel.get("purpose") == "development"
     builds = {e: {r.get("binarySha256") for r in observations if r.get("engine") == e and r.get("tree") in trees} for e in ("candidate", "v3.0.0")}
@@ -302,6 +337,7 @@ def verdicts(panel, observations, shared, replacements=None, ladder=()):
         "checks": checks, "losses": losses, "largeLosses": [x for x in losses if x["large"]],
         "failedRuns": failures, "overruns": overruns, "timeToTarget": list(reached.values()),
         "trees": len(trees), "replacements": replacements or [],
+        "peerFallback": [{"tree": k[1], "updates": k[3], **v} for k, v in sorted(cases.used.items(), key=lambda kv: kv[0][1:])],
     }
 
 
@@ -330,6 +366,8 @@ def main():
         ladder += read(d / "ladder.ndjson")
     replacements = json.loads(args.replacements.read_text()) if args.replacements else None
     result = verdicts(panel, observations, shared, replacements, ladder)
+    strict = verdicts(panel, observations, shared, replacements, ladder, fallback=False)
+    result["strictRule"] = {"overall": strict["overall"], "checks": [{"check": c["check"], "verdict": c["verdict"]} for c in strict["checks"]]}
     result["purpose"], result["repeats"] = panel.get("purpose"), REPEATS
     if args.out:
         args.out.write_text(json.dumps(result, indent=1, default=str) + "\n")
@@ -345,7 +383,13 @@ def main():
     for row in result["perTree"]:
         cells = [show(row[f"{p} {e}"]) if not e.startswith("vs") else row[f"{p} {e}"] for p in PROTOCOLS for e in ("candidate", "v3.0.0", "peer", "vs peer", "vs v3.0.0")]
         print(f"| {row['tree']} | " + " | ".join(cells) + " |")
-    for title, key in (("Losses", "losses"), ("Failed runs", "failedRuns"), ("Overruns above 5%", "overruns"), ("Time to 0.1% of pot", "timeToTarget")):
+    trees_used = sorted({x["tree"] for x in result["peerFallback"]})
+    print(f"\nPeer fallback (rule D15) used on {len(trees_used)} trees, {len(result['peerFallback'])} rows: {', '.join(trees_used) or 'none'}")
+    print(f"Under the original rule, without the fallback: overall {strict['overall']}")
+    for c, d in zip(result["checks"], strict["checks"]):
+        if c["verdict"] != d["verdict"]:
+            print(f"  {c['check']}: {d['verdict']} without the fallback, {c['verdict']} with it")
+    for title, key in (("Losses", "losses"), ("Failed runs", "failedRuns"), ("Overruns above 5%", "overruns"), ("Time to 0.1% of pot", "timeToTarget"), ("Peer fallback rows", "peerFallback")):
         print(f"\n{title}: {len(result[key])}")
         for item in result[key]:
             print("  " + json.dumps(item, default=str))
