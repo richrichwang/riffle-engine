@@ -59,6 +59,7 @@ for (const seat of [0, 1]) {
       const r = smallestPlaybook(game, tables, seat, {
         deadlineMs: Number(process.env.RIFFLE_SEAT_MS ?? 20_000),
         round: Number(process.env.RIFFLE_ROUND ?? 0) || undefined,
+        resolveIterations: Number(process.env.RIFFLE_RESOLVE ?? 0) || undefined,
       });
       writeFileSync(files.book[seat], JSON.stringify(r.book));
       const { book, trace, ...rest } = r;

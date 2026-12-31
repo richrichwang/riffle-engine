@@ -32,8 +32,12 @@ import type { TreeNode } from './river.js';
 export type SmallestOptions = {
   /** Wall-clock budget for this seat. The best verified plan so far is returned at the deadline. */
   deadlineMs?: number;
-  /** 1: plan similarity only, one grid, no repair. 2 (default): strength-aware order, repair and extra merges. */
+  /** 1: plan similarity only, one grid, no repair. 2 (default): strength-aware order, repair and
+   * extra merges. 3: also re-solve the rows of coarser cuts as a game in which the seat cannot
+   * tell the hands of a rule apart. */
   round?: number;
+  /** Updates per re-solve in round 3. */
+  resolveIterations?: number;
 };
 /** Decimal digits of a rule's rows. FULL keeps unrounded probabilities. */
 const FULL = -1;
@@ -54,7 +58,7 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
   const started = performance.now();
   // Work from the policy exactly as the baseline files will state it.
   const full = asWritten(game, solved);
-  const { deadlineMs = 20_000, round = 2 } = options;
+  const { deadlineMs = 20_000, round = 2, resolveIterations = 300 } = options;
   const expired = () => performance.now() - started > deadlineMs;
   const q: Seat = p === 0 ? 1 : 0;
   const { spot, match, weights, mass: deals } = game;
@@ -441,6 +445,160 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
     }
   }
 
+  // 4b. Round 3. Pooled averages are not the best rows a coarse partition can
+  // have. Treat the partition as an abstraction: the seat sees only its rule,
+  // the opponent still sees its exact hand and showdowns use the real cards.
+  // Discounted regret minimization on that game gives rows chosen for the
+  // partition; the result is then rounded and judged like any other candidate.
+  function resolve(nodes: Node[]): Node[] {
+    const G = nodes.length,
+      m = game.hands[q].length;
+    const ruleOf = new Int32Array(n).fill(-1);
+    nodes.forEach((node, g) => node.hands.forEach((i) => (ruleOf[i] = g)));
+    const mine = own.map((d) => ({
+      regret: new Float64Array(G * d.actions.length),
+      sum: new Float64Array(G * d.actions.length),
+      now: new Float64Array(G * d.actions.length),
+    }));
+    const theirs = new Map(
+      game.own[q].map((d) => [
+        d.id,
+        { regret: new Float64Array(m * d.actions.length), now: new Float64Array(m * d.actions.length) },
+      ]),
+    );
+    const match = (regret: Float64Array, now: Float64Array, A: number) => {
+      for (let base = 0; base < regret.length; base += A) {
+        let total = 0;
+        for (let a = 0; a < A; a++) total += Math.max(regret[base + a], 0);
+        for (let a = 0; a < A; a++) now[base + a] = total > 0 ? Math.max(regret[base + a], 0) / total : 1 / A;
+      }
+    };
+    let positive = 1,
+      averaging = 1;
+    const discount = (regret: Float64Array) => {
+      for (let x = 0; x < regret.length; x++) regret[x] *= regret[x] > 0 ? positive : 0.5;
+    };
+    /** Update the seat. Returns each hand's counterfactual value. */
+    function seatWalk(node: TreeNode, reachOpp: Float64Array, reachRule: Float64Array): Float64Array {
+      if (node.kind !== 'decision') {
+        const v = node.kind === 'showdown' ? game.match.showdown(p, reachOpp) : game.match.compatible(p, reachOpp);
+        const factor = node.kind === 'showdown' ? node.amount : node.folder === p ? -node.loss : node.loss;
+        for (let i = 0; i < n; i++) v[i] *= factor;
+        return v;
+      }
+      const A = node.actions.length;
+      const out = new Float64Array(n);
+      if (node.player === q) {
+        const { now } = theirs.get(node.id)!;
+        node.children.forEach((child, a) => {
+          const next = new Float64Array(m);
+          for (let j = 0; j < m; j++) next[j] = reachOpp[j] * now[j * A + a];
+          const v = seatWalk(child, next, reachRule);
+          for (let i = 0; i < n; i++) out[i] += v[i];
+        });
+        return out;
+      }
+      const table = mine[position.get(node.id)!];
+      match(table.regret, table.now, A);
+      const values = node.children.map((child, a) => {
+        const next = new Float64Array(G);
+        for (let g = 0; g < G; g++) next[g] = reachRule[g] * table.now[g * A + a];
+        return seatWalk(child, reachOpp, next);
+      });
+      for (const i of alive) {
+        const g = ruleOf[i];
+        let v = 0;
+        for (let a = 0; a < A; a++) v += table.now[g * A + a] * values[a][i];
+        out[i] = v;
+        for (let a = 0; a < A; a++) table.regret[g * A + a] += weights[p][i] * (values[a][i] - v);
+      }
+      discount(table.regret);
+      for (let g = 0; g < G; g++)
+        for (let a = 0; a < A; a++)
+          table.sum[g * A + a] = (table.sum[g * A + a] + reachRule[g] * table.now[g * A + a]) * averaging;
+      return out;
+    }
+    /** Update the opponent against the seat's current rows. */
+    function replyWalk(node: TreeNode, reach: Float64Array): Float64Array {
+      if (node.kind !== 'decision') {
+        const v = node.kind === 'showdown' ? game.match.showdown(q, reach) : game.match.compatible(q, reach);
+        const factor = node.kind === 'showdown' ? node.amount : node.folder === q ? -node.loss : node.loss;
+        for (let j = 0; j < m; j++) v[j] *= factor;
+        return v;
+      }
+      const A = node.actions.length;
+      const out = new Float64Array(m);
+      if (node.player === p) {
+        const { now } = mine[position.get(node.id)!];
+        node.children.forEach((child, a) => {
+          const next = new Float64Array(n);
+          for (const i of alive) next[i] = reach[i] * now[ruleOf[i] * A + a];
+          const v = replyWalk(child, next);
+          for (let j = 0; j < m; j++) out[j] += v[j];
+        });
+        return out;
+      }
+      const table = theirs.get(node.id)!;
+      match(table.regret, table.now, A);
+      const values = node.children.map((child) => replyWalk(child, reach));
+      for (let j = 0; j < m; j++) {
+        let v = 0;
+        for (let a = 0; a < A; a++) v += table.now[j * A + a] * values[a][j];
+        out[j] = v;
+        for (let a = 0; a < A; a++) table.regret[j * A + a] += values[a][j] - v;
+      }
+      discount(table.regret);
+      return out;
+    }
+    const start = new Float64Array(n);
+    for (const i of alive) start[i] = weights[p][i];
+    for (let t = 1; t <= resolveIterations && !expired(); t++) {
+      const power = Math.pow(t, 1.5);
+      positive = power / (power + 1);
+      averaging = Math.pow(t / (t + 1), 2);
+      seatWalk(game.root, weights[q], new Float64Array(G).fill(1));
+      for (const table of mine) {
+        // The reply faces the rows this update produced.
+        const A = table.now.length / G;
+        match(table.regret, table.now, A);
+      }
+      replyWalk(game.root, start);
+    }
+    // Average rows, expressed as the sequence probabilities they imply.
+    return nodes.map((node, g) => {
+      const rows = own.map((d, k) => {
+        const A = d.actions.length;
+        let total = 0;
+        for (let a = 0; a < A; a++) total += mine[k].sum[g * A + a];
+        return d.actions.map((_, a) => (total > 0 ? mine[k].sum[g * A + a] / total : Number(a === 0)));
+      });
+      const implied = impliedFlow(rows);
+      const flow = new Float64Array(dim);
+      for (let x = 0; x < dim; x++) flow[x] = node.mass * implied[x];
+      return { ...node, flow };
+    });
+  }
+  let resolves = 0;
+  if (round >= 3 && best) {
+    let lo = 1,
+      hi = best.c.nodes.length;
+    while (lo < hi && !expired()) {
+      const mid = (lo + hi) >> 1;
+      const nodes = resolve(cut(Math.min(mid, leaves.length)));
+      resolves++;
+      let passed = false;
+      for (const digits of [1, 2, 3]) {
+        if (expired()) break;
+        if (keep(score(uniform(nodes, digits), 'resolve'))) {
+          passed = true;
+          break;
+        }
+      }
+      if (passed) hi = mid;
+      else lo = mid + 1;
+    }
+  }
+
   // 5. Single extra merges of the best plan, cheapest first.
   let rejected: Scored | undefined;
   let rejectedPair: [Node, Node] | undefined;
@@ -492,7 +650,7 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
   // The next coarser cut explains the result when no single merge was tried.
   if (best && !rejected && !expired()) {
     const fewer = best.c.nodes.length - 1;
-    if (fewer >= 1 && best.c.nodes.every((node) => all.includes(node))) {
+    if (round < 3 && fewer >= 1 && best.c.nodes.every((node) => all.includes(node))) {
       const s = score(uniform(cut(fewer), Math.max(...best.c.digits.map((d) => (d === FULL ? 3 : d)))), 'next cut');
       if (!s.pass) rejected = s;
     }
@@ -615,6 +773,7 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
     // Hands that lose most, in chips per deal, to the best response against this plan.
     worstHands,
     evaluations,
+    resolves,
     ms: performance.now() - started,
     expired: expired(),
     rejected: explanation,
