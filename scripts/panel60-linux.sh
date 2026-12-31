@@ -26,9 +26,14 @@ prepare() {
   mkdir -p "$out/bin" node_modules
   [ -d node_modules/poker-flopsolve ] || cp -R /deps/poker-flopsolve node_modules/poker-flopsolve
   build() { (cd "$1" && run_node --input-type=module -e 'import { buildNative } from "./research/solver/native.ts"; buildNative(process.argv[1]);' "$2"); }
-  # The candidate is rebuilt whenever its solver sources change.
-  local now; now="$(git rev-parse HEAD:research/solver)"
-  if [ ! -x "$out/bin/native-candidate" ] || [ "$(cat "$out/bin/candidate.tree" 2>/dev/null)" != "$now" ]; then
+  # One candidate build per output folder. If the solver sources have changed
+  # since, the folder's rows belong to another build: start a new folder.
+  local now; now="$(git ls-tree -r HEAD research/solver | grep -v '\.md$' | sha256sum | cut -c1-64)"
+  if [ -x "$out/bin/native-candidate" ] && [ "$(cat "$out/bin/candidate.tree" 2>/dev/null)" != "$now" ]; then
+    if [ -s "$out/raw.ndjson" ]; then echo "$out holds results of a different candidate build. Use a new output folder." >&2; exit 2; fi
+    rm -f "$out/bin/native-candidate"
+  fi
+  if [ ! -x "$out/bin/native-candidate" ]; then
     step "build candidate"; build "$here" "$out/bin/native-candidate" && echo "$now" > "$out/bin/candidate.tree" || exit 2
   fi
   rm -rf /work/v300 && mkdir -p /work/v300 && git archive v3.0.0 | tar -x -C /work/v300 && ln -sfn "$here/node_modules" /work/v300/node_modules
