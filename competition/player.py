@@ -112,6 +112,25 @@ def last_hand_action(state, active, bankroll, candidate):
     return candidate
 
 
+# Modes with lead protection: once the bankroll exceeds every blind still to
+# be posted, the player folds whenever it may and wins the match by doing so.
+PROTECTED = ("match", "risk", "finish", "reply", "line", "horizon", "blend", "trained", "hybrid", "selective",
+             "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field")
+
+
+def lead_protection():
+    """Strategy switch RIFFLE_LEAD_PROTECTION. Unset or 1 keeps lead protection, 0 turns it off.
+
+    Off, a mode in PROTECTED never folds merely because its lead is safe: it
+    plays every hand on its merits. Nothing else changes. The last-hand
+    rule and match-utility comparison of the modes that have them stay on.
+    """
+    value = os.environ.get("RIFFLE_LEAD_PROTECTION", "1")
+    if value not in ("0", "1"):
+        raise ValueError("RIFFLE_LEAD_PROTECTION must be 0 or 1")
+    return value == "1"
+
+
 # Explicit candidates: the behaviour of an existing mode, driven by a
 # feature-mode-0 book named in RIFFLE_CANDIDATE and pinned by
 # RIFFLE_CANDIDATE_SHA256. Neither variable has a default.
@@ -150,6 +169,8 @@ class Player(Bot):
             if mode in ("horizon", "blend", "hybrid", "ensemble"):
                 self.horizon = Horizon()
         self.mode = mode
+        self.protect = lead_protection()
+        self.locked = 0     # hands begun with the lead locked; only the harness reads it
         self.rng = random.Random(seed)
         if mode in ("selective", "cluster-safe", "ensemble"):
             self.policy_rng = random.Random(None if seed is None else seed ^ 0xb173)
@@ -167,8 +188,9 @@ class Player(Bot):
 
     def handle_new_round(self, game_state, round_state, active):
         self.remaining = NUM_ROUNDS + 1 - game_state.round_num
-        self.lock = (self.mode in ("match", "risk", "finish", "reply", "line", "horizon", "blend", "trained", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field")
+        self.lock = (self.protect and self.mode in PROTECTED
                      and game_state.bankroll > blinds_left(self.remaining, active))
+        self.locked += self.lock
         if self.river_risk:
             self.river_risk.latest = None
         self.pre = self.post = 0

@@ -50,6 +50,23 @@ On the campaign's macOS host (Apple clang, Python 3.14.2) the default player dif
 
 Historical, macOS arm64 with Apple clang, on the earlier fixture of 1,469 decisions (the record at commit `310ba1a`), in the same order: 0, 133, 0, 25, 23, 18, 315, 383, 335, 147, 472, 353. The two rows of numbers come from different recorded hands and different platforms, so they are not a paired comparison.
 
+## Lead protection switch
+
+`RIFFLE_LEAD_PROTECTION=0` turns lead protection off in every mode that has it. Unset or `1` is the default and leaves every decision as it was: `match` still replays the recording with 0 differences, and the check `test_default_match_is_unchanged` runs with the switch code in place. Any other value is an error at start.
+
+The fixture's last segment begins 45 of its 300 hands with the lead locked. `records/lead-protection.json` holds the replay with the switch on and off, book `q0.h4.bin`, in the recording environment. Differing decisions out of 1,467:
+
+| Comparison | Reference Linux image |
+|---|---|
+| `match` off vs `match` | 27 |
+| `match` off vs `chips` | 0 |
+| `ensemble` off vs `ensemble` | 29 |
+| `priced` off vs `priced` | 44 |
+| `candidate` q0 off vs `candidate` q0 | 28 |
+| `candidate-priced` q0 off vs `candidate-priced` q0 | 37 |
+
+Every differing decision is in a locked hand. `chips` is `match` without lead protection, so the two agree once the switch is off. The replay is open loop, so these counts show the switch reaches the decisions and say nothing about chips. Each path's report carries `lead_protection`: the switch as the player read it and the number of hands it began locked.
+
 ## The candidate modes
 
 `ensemble` asks for the calibrated book (feature mode 2) through `RIFFLE_CALIBRATED`. It never reads `RIFFLE_PRICED`, so pointing `RIFFLE_PRICED` at a signed book changes nothing in `ensemble`.
@@ -85,7 +102,7 @@ python3 competition/engine23/livelog.py LOG.ndjson
 
 ## Run it
 
-Build the kernel, then run the checks (about one minute, 15 checks):
+Build the kernel, then run the checks (about one minute, 16 checks):
 
 ```sh
 make -C competition/engine23 OUT=/tmp/riffle23 /tmp/riffle23/equity.so

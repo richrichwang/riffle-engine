@@ -65,6 +65,9 @@ def worker(root, fd, index, mode, seed):
         status = Path("/proc/self/status").read_text().splitlines()
         peak = next(int(x.split()[1]) for x in status if x.startswith("VmHWM:"))
         metrics = dict(peak_kib=peak)
+        # The strategy switches as the bot itself read them, for the runner to check against its plan.
+        metrics["strategy"] = dict(lead_protection=agent.protect, locked_hands=agent.locked,
+                                   translate_bp=getattr(getattr(agent, "trained", None), "near", None))
         if getattr(agent, "river_risk", None):
             metrics.update(agent.river_risk.summary())
         if getattr(agent, "trained", None):

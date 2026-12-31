@@ -250,6 +250,39 @@ class Replay(unittest.TestCase):
             with self.subTest(key):
                 self.assertEqual(value, record["compare"][key])
 
+    def test_lead_protection_switch(self):
+        """RIFFLE_LEAD_PROTECTION=1 is the default, 0 changes actions in locked hands and nowhere else."""
+        left = lambda row: player.blinds_left(states.NUM_ROUNDS + 1 - row["round"], row["hero"])
+        locked = {row["n"] for row in fixture if row["bankroll"] > left(row)}
+        self.assertGreater(len(locked), 20)
+        self.assertLess(len(locked), len(fixture) // 2)
+        with self.assertRaisesRegex(ValueError, "RIFFLE_LEAD_PROTECTION must be 0 or 1"):
+            run("match", RIFFLE_LEAD_PROTECTION="off")
+        paths = {"match": {}, "ensemble": {}, "priced": {}, "candidate": candidate(self.book),
+                 "candidate-priced": candidate(self.book)}
+        for mode, env in paths.items():
+            with self.subTest(mode):
+                default = once(mode, **env)
+                on, shown = run(mode, **env, RIFFLE_LEAD_PROTECTION=1)
+                self.assertEqual(on, default)
+                self.assertEqual(shown["lead_protection"], dict(on=True, locked_hands=len(locked)))
+                off, shown = run(mode, **env, RIFFLE_LEAD_PROTECTION=0)
+                self.assertEqual(shown["lead_protection"], dict(on=False, locked_hands=0))
+                self.assertEqual(shown["illegal"], 0)
+                changed = [(a, b) for a, b in zip(default, off) if a != b]
+                self.assertGreater(len(changed), 10)
+                # Every changed decision is in a locked hand, and protected most of them were
+                # folds. A locked fold draws no random number, so later decisions of the same
+                # player can differ too once the switch is off.
+                self.assertTrue(all(a[0] in locked for a, _ in changed))
+                self.assertGreater(sum(a[2] == "f" for a, _ in changed), 10)
+                self.assertGreater(sum(b[2] != "f" for _, b in changed), 10)
+                self.assertEqual([a for a in default if a[0] not in locked], [b for b in off if b[0] not in locked])
+        # The switch reaches no mode that has no lead protection.
+        self.assertEqual(run("chips", RIFFLE_LEAD_PROTECTION=0)[0], run("chips")[0])
+        # Plain match without it is the chips mode, decision for decision.
+        self.assertEqual(run("match", RIFFLE_LEAD_PROTECTION=0)[0], run("chips")[0])
+
     def test_priced_variable_does_not_reach_ensemble(self):
         for other in ("field.bin", "priced.bin"):
             taken, report = run("ensemble", RIFFLE_PRICED=BOOKS / other)
