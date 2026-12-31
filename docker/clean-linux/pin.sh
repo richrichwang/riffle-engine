@@ -23,7 +23,12 @@ NODE_SHA256_ARM64=${arm64}
 PINS
 
 # Python: resolve inside the pinned base image so the files match its
-# platform and interpreter. Wheels only. One line per package, with the hash
+# platform and interpreter. Wheels only.
+# Known gap: in the image built on 2026-12-30 pkrbot 1.0.4 carries the tag
+# linux_aarch64, so on arm64 it was compiled from its source archive and no
+# arm64 wheel was used. This step will then stop on arm64. Pinning that
+# needs the hash of the source archive and hashed build requirements; decide
+# that with network access, not here. One line per package, with the hash
 # of its wheel on each platform.
 for platform in linux/amd64 linux/arm64; do
   docker run --rm --platform "$platform" -v "$PWD":/pin:ro "ubuntu@${digest}" bash -euc '

@@ -117,12 +117,17 @@ Four choices here interpret the plan. All four were accepted on December 30, 202
 
 ## The development set
 
-[`scripts/panel60-dev.py`](../../scripts/panel60-dev.py) keeps 20 of the pilot trees: five per peer per street, one at each stack depth, textures in rotation. They share no flop or turn with the panel, its reserves or any archived fixture. They are for measuring where the solver stands and for tuning it. A result on them is never part of the final evidence, and the scorer gives a development file no pass or fail: only counts, medians and a per-tree table.
+[`scripts/panel60-dev.py`](../../scripts/panel60-dev.py) keeps 20 of the pilot trees: five per peer per street, one at each stack depth, textures in rotation. They share no flop or turn, up to a relabeling of suits, with any panel tree, reserve or archived fixture. They are for measuring where the solver stands and for tuning it. A result on them is never part of the final evidence, and the scorer gives a development file no pass or fail: only counts, medians and a per-tree table.
 
 ```
-python3 scripts/panel60-fixtures.py --pilot | python3 scripts/panel60-dev.py > dev20.json
+python3 scripts/panel60-fixtures.py --pilot | python3 scripts/panel60-dev.py PANEL.json > dev20.json
 scripts/panel60-docker.sh panel REPO OPENSOLVER dev20.json OUT
 ```
+
+The generator keeps each new board apart from every earlier board of the same street, and each new turn apart from every earlier flop. It does not record the flop of a turn it has drawn. Two consequences, neither touching an archived board:
+
+- Four of the 80 pilot trees share a flop with a panel turn tree: XOF08 with OT11, XPT05 with OT10, XPT07 with OT05, XOTR1 with PT13. None of the four was ever given to a solver, and the development set skips them.
+- Inside the panel, turn trees OT14 and PT09 share a flop, as do reserves OTR4 and PTR1. Their turn cards, ranges and stacks differ.
 
 ## Limits
 
