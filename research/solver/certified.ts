@@ -14,8 +14,9 @@
 // is not certified is replaced on disk by the full policies and counts as 1x.
 //
 // A folder holds game.json, full0.json, full1.json, book0.json and book1.json.
-// Those five files are the whole input of any check. certificate.json beside
-// them records what this export measured; no evaluator reads it.
+// Those five files are the whole input of every evaluator. certificate.json
+// beside them records what this export measured. No limit is judged on its
+// numbers; the Python checker only compares its own results with it.
 import {
   copyFileSync,
   existsSync,

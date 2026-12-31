@@ -78,6 +78,7 @@ start=$(now)
   echo "cpus visible: $(getconf _NPROCESSORS_ONLN 2>/dev/null)"
   [ -r /sys/fs/cgroup/cpu.max ] && echo "cgroup cpu.max: $(cat /sys/fs/cgroup/cpu.max)"
   [ -r /proc/loadavg ] && echo "load at start: $(cat /proc/loadavg)"
+  [ -d /sys/class/net ] && echo "network interfaces: $(ls /sys/class/net | tr '\n' ' ')"
   echo "node: $(node --version 2>&1)"
   echo "npm: $(npm --version 2>&1)"
   echo "python: $(python3 --version 2>&1)"
