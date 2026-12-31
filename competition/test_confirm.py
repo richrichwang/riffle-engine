@@ -671,7 +671,10 @@ assert choice == dict(rule="riffle-dev-select/1", incumbent="match", ranking=["q
                       excluded={}, selected="q0", final=True)
 text = screen.render(summary)
 assert text.startswith("# DEVELOPMENT screen") and text.count("DEVELOPMENT") == 5
-assert "Selected for confirmation: q0." in text and "rule riffle-dev-select/1" in text
+assert "Rule 1 would select: q0. Not a selection: rule 2 decides." in text and "Selected for confirmation" not in text
+# Rule 1 is shown for reference; the summary says twice which rule is in force.
+assert text.count("RULE IN FORCE: riffle-dev-select/2") == 2 and "Rule riffle-dev-select/1, for reference only: NOT IN FORCE" in text
+assert summary["rule_in_force"] == "riffle-dev-select/2" and summary["selection_is_reference_only"] is True
 assert "| q0-t150-nolp | candidate | q0.h4.bin " + BOOK[:12] + " | off | 150 |" in text
 assert "| match (incumbent) | match | none | on | 0 |" in text and summary["loaded"]["q0"] == [("q0.h4.bin", BOOK)]
 assert "| q0 | 5 | 8/8 | 8/0/0 | 100.0 | +5.0 [+5.0, +5.0] | none | 8,000 | 3,600 | 400 |" in text
@@ -679,7 +682,7 @@ assert "dev-sizes (" + confirm.local.digest("dev-sizes")[:12] + ")" in text and 
 # An unfinished log shows the working and selects nothing.
 assert not partial["selection"]["final"] and partial["played"] == 40
 assert all(reasons[0].startswith("a: ") for reasons in partial["selection"]["excluded"].values())
-assert "NOT FINAL" in screen.render(partial) and "Selected for confirmation" not in screen.render(partial)
+assert "NOT FINAL" in screen.render(partial) and "Not a selection." in screen.render(partial)
 out = io.StringIO()
 with redirect_stdout(out), redirect_stderr(io.StringIO()):
     assert screen.main(["summary", str(dev_log), "--json", str(work / "dev.json")]) == 0
@@ -708,7 +711,7 @@ assert faulty["cells"]["q0"]["dev-sizes"]["failures"] == {"riffle illegal_action
 assert faulty["cells"]["ens"]["4"]["failures"] == {"harness harness_error": 1}
 assert faulty["cells"]["q0-t150-nolp"]["5"]["failures"] == {"opponent timeout": 1}
 assert [faulty["comparisons"][label]["other_failures"] for label in ("q0", "ens", "q0-t150-nolp")] == [0, 1, 1]
-assert "Selected for confirmation: none." in screen.render(faulty)
+assert "Rule 1 would select none" in screen.render(faulty)
 
 # The rule itself, boundary by boundary, on made-up comparisons.
 def compared(gain, chip_low=-2, chips=0, each=None, **change):

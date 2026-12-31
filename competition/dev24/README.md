@@ -34,7 +34,20 @@ python3 competition/screen.py summary dev.ndjson --json dev.json
 
 Use the generator seed the confirmation plan will be written with: the development stream of a generator seed cannot contain one of its confirmation seeds. Add `--list` to print the policies and the count without playing. Rerun the same command to resume.
 
-The summary reports every policy against every opponent, every policy against `match` by the paired analysis of `paired.py`, and applies selection rule `riffle-dev-select/1`. The rule is written at the top of `screen.py` and was fixed before any screening result existed.
+The summary reports every policy against every opponent and every policy against `match` by the paired analysis of `paired.py`. It also applies selection rule `riffle-dev-select/1`, for reference only: that rule is not in force.
+
+## The selection in force: two stages, rule `riffle-dev-select/2`
+
+The campaign froze its development selection in the file `S6-development` (SHA-256 `aa76c5da…de10`) before any screening match. The rule is restated at the top of `screen.py`, and two commands apply it:
+
+```sh
+python3 competition/screen.py shortlist STAGE1_LOG --json shortlist.json     # after stage 1: seeds 0..19
+python3 competition/screen.py select STAGE2_LOG --stage1 STAGE1_LOG --json selection.json   # after stage 2: seeds 20..59
+```
+
+`shortlist` ranks the stage-1 policies that have enough usable seeds and no failure of their own, marks the first four, and prints the `screen.py run` command for stage 2. `select` checks each stage-2 policy against the four conditions of the rule and prints the decision, which may be that none is selected and `match` stays. Both refuse a stage-1 log that is not the frozen matrix of policies, opponents, hands and book, a log with a planned match that has no row, and a log with other seeds than the stage's. `select` also refuses a stage 2 that is not the incumbent plus the shortlist with the same books and switches, opponents and hands per match. A refusal exits with status 3 and decides nothing.
+
+`python3 competition/test_screen.py` checks both commands on made-up logs.
 
 ## Strategy switches
 
