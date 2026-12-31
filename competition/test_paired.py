@@ -363,7 +363,7 @@ def confirm_plan(**change):
     """A plan as confirm.py writes it: the fixed design plus what a runner must find."""
     plan = dict(
         schema=tool.CONFIRM_SCHEMA, name="confirmation", stage="confirmation", candidate="new", incumbent="match",
-        policies=dict(new=dict(mode="candidate", env={}, books=dict(
+        policies=dict(new=dict(mode="candidate", env={"RIFFLE_LEAD_PROTECTION": "1"}, books=dict(
             RIFFLE_CANDIDATE=dict(file="q0.h4.bin", sha256=BOOK, feature_mode=0))),
             match=dict(mode="match", env={}, books={})),
         opponents=["4", "5"], seeds=SEEDS, hands=1000, generator=dict(method=seed_lists.METHOD, seed=GENERATOR),
@@ -381,7 +381,9 @@ def runner_log(rows, plan):
     """The same matches as a confirm.py log: header, session, and typed rows with their live record."""
     fingerprint = dict(code=dict(plan["code"], dirty=False), books=tool.planned_books(plan),
                        kernel=dict(sha256="e" * 64), harness=dict(plan["harness"], python="3.12.3"),
-                       engine=dict(game_clock=60.0, response_timeout=10.0, hands=plan["hands"]))
+                       engine=dict(game_clock=60.0, response_timeout=10.0, hands=plan["hands"]),
+                       strategy={label: tool.strategy_of(policy) for label, policy in plan["policies"].items()},
+                       opponents={})
     out = [dict(type="header", schema=tool.LOG_SCHEMA, stage=plan["stage"], fingerprint=fingerprint,
                 plan=dict(name=plan["name"], sha256=plan["sha256"])),
            dict(type="session", fingerprint_sha256=tool.fingerprint_digest(fingerprint))]
@@ -389,7 +391,9 @@ def runner_log(rows, plan):
         books = plan["policies"][row["mode"]]["books"].values()
         live = dict(policies=[dict(sha256=b["sha256"], feature_mode=b["feature_mode"]) for b in books],
                     decisions=2000, lookups=1000 * bool(books), proposals=500 * bool(books), switches=15 * bool(books))
-        out.append(dict(row, type="match", stage=plan["stage"], live=live))
+        strategy = dict(tool.strategy_of(plan["policies"][row["mode"]]), locked_hands=3)
+        out.append(dict(row, type="match", stage=plan["stage"], live=live,
+                        strategy=dict(strategy, translate_bp=strategy["translate_bp"] if books else None)))
     return out
 
 
@@ -455,6 +459,53 @@ for rows, registration in ((full, old), (bare_rows, old), (bare_rows, plan)):
     assert other["groups"] == g and other["verdict"]["verdict"] == "inconclusive", registration["schema"]
     assert status(other, "registration" if registration is old else "runner log") == "inconclusive"
 assert analyse(bare_rows, "new", "match", plan)["verdict"]["decision"] == "incomplete"
+# The strategy switches are frozen with the plan: the candidate's entry states lead protection, the
+# header repeats what the plan sets, and every row carries what the bot itself read.
+assert tool.strategy_of(plan["policies"]["new"]) == dict(lead_protection=True, translate_bp=0)
+assert tool.strategy_of(dict(env={"RIFFLE_LEAD_PROTECTION": "0", "RIFFLE_TRANSLATE_BP": "150"})) \
+    == dict(lead_protection=False, translate_bp=150)
+for bad in ({"RIFFLE_LEAD_PROTECTION": "off"}, {"RIFFLE_TRANSLATE_BP": "5001"}, {"RIFFLE_TRANSLATE_BP": "-1"},
+            {"RIFFLE_TRANSLATE_BP": "1.5"}):
+    assert fails(lambda: tool.strategy_of(dict(env=bad))), bad
+    assert fails(lambda: tool.check_plan(confirm_plan(policies=dict(
+        confirm_plan()["policies"], new=dict(confirm_plan()["policies"]["new"], env=bad))))), bad
+unstated = confirm_plan(policies=dict(confirm_plan()["policies"], new=dict(confirm_plan()["policies"]["new"], env={})))
+assert tool.conformance(tool.check_plan(unstated)) == ["the candidate's entry does not state RIFFLE_LEAD_PROTECTION"]
+off = dict(plan, policies=dict(plan["policies"], new=dict(plan["policies"]["new"],
+                                                         env={"RIFFLE_LEAD_PROTECTION": "0"})))
+assert tool.conformance(off) == []                    # a frozen choice either way
+assert any("strategy switches are not the plan's" in p for p in tool.provenance(full, off)["problems"])
+assert sum("did not play with the plan's strategy switches" in p for p in tool.provenance(full, off)["problems"]) == 640
+assert tool.provenance(runner_log(bare_rows, off), off)["problems"] == []
+for change in (dict(strategy=None), dict(strategy=dict(lead_protection=False, translate_bp=0)),
+               dict(strategy=dict(lead_protection=True, translate_bp=150))):
+    rows = [dict(row) for row in full]
+    next(r for r in rows if r.get("mode") == "new").update(change)
+    found = tool.provenance(rows, plan)["problems"]
+    assert len(found) == 1 and "did not play with the plan's strategy switches" in found[0], change
+rows = [dict(row) for row in full]
+rows[0] = dict(rows[0], fingerprint=dict(rows[0]["fingerprint"], opponents={"dev-sizes": "f" * 64}))
+assert any("development opponents" in p for p in tool.provenance(rows, plan)["problems"])
+# A policy without a planned book may load a book the code ships, as the header lists it, and nothing else.
+calibrated = dict(name="calibrated", file="calibrated.bin", sha256="c" * 64, feature_mode=2, pinned=False)
+rows = [dict(row) for row in full]
+rows[0] = dict(rows[0], fingerprint=dict(rows[0]["fingerprint"], shipped={"calibrated.bin": "c" * 64}))
+for row in rows:
+    if row.get("type") == "session":
+        row["fingerprint_sha256"] = tool.fingerprint_digest(rows[0]["fingerprint"])
+    if row.get("mode") == "match":
+        row["live"] = dict(row["live"], policies=[calibrated], lookups=700)
+shown = tool.provenance(rows, plan)
+assert shown["problems"] == [] and any("no book planned, shipped cccccccccccc" in n for n in shown["notes"])
+other = next(r for r in rows if r.get("mode") == "match")
+other["live"] = dict(other["live"], policies=[dict(calibrated, sha256="d" * 64)])
+found = tool.provenance(rows, plan)["problems"]
+assert len(found) == 1 and "has no planned book and loaded one the code does not ship" in found[0]
+other["live"] = dict(other["live"], policies=[calibrated], lookups=0)
+assert any("made no table lookup" in p for p in tool.provenance(rows, plan)["problems"])
+unlisted = [dict(row) for row in rows]
+unlisted[0] = full[0]                                   # a header that lists no shipped book
+assert sum("does not ship" in p for p in tool.provenance(unlisted, plan)["problems"]) == 640
 assert analyse(full, "new", "match", old)["verdict"]["decision"] == "not promoted"
 assert "160 deal seeds x 2 opponents (4, 5) x 2 seats x 2 policies = 1,280 matches, 1,280,000 hands" in text
 assert tool.small(0.0314) == "0.031" and tool.small(1 / 20001) == "5e-05" and "| 5e-05 |" in text

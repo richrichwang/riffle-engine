@@ -722,6 +722,32 @@ def block(rows, candidate, baseline, plan=None, prior=(), draws=DRAWS, seed=SEED
     return result
 
 
+def strategy_of(policy):
+    """The strategy switches a plan's policy entry sets. ValueError when one is malformed.
+
+    lead_protection: RIFFLE_LEAD_PROTECTION, on unless the entry sets it to 0.
+    translate_bp: RIFFLE_TRANSLATE_BP, the bounded-translation limit; 0 is the exact fallback.
+    The runner gives a bot no RIFFLE_ variable but those of its entry, so an entry
+    that names neither freezes both defaults.
+    """
+    env = policy["env"]
+    lead, bound = env.get("RIFFLE_LEAD_PROTECTION", "1"), env.get("RIFFLE_TRANSLATE_BP", "0")
+    if lead not in ("0", "1"):
+        raise ValueError("RIFFLE_LEAD_PROTECTION must be 0 or 1")
+    if not (bound.isascii() and bound.isdigit() and int(bound) <= 5000):
+        raise ValueError("RIFFLE_TRANSLATE_BP must be within 0..5000")
+    return dict(lead_protection=lead == "1", translate_bp=int(bound))
+
+
+def played_as(row, policy):
+    """Whether a match row's strategy record, written by the bot itself, is what the policy entry sets."""
+    wanted, found = strategy_of(policy), row.get("strategy")
+    if not isinstance(found, dict) or found.get("lead_protection") is not wanted["lead_protection"]:
+        return False
+    # A mode without a price table reports no bound. It can only agree with the exact fallback.
+    return (found.get("translate_bp") or 0) == wanted["translate_bp"]
+
+
 def conformance(plan):
     """Ways a registered plan departs from the confirmation design. Empty when it matches."""
     departures = []
@@ -751,6 +777,9 @@ def conformance(plan):
     old = plan["policies"].get(plan["incumbent"])
     if old is None or old["mode"] != SECTION_6["incumbent"] or old["env"] or old["books"]:
         departures.append("the incumbent is not plain match with an empty environment")
+    new = plan["policies"].get(plan["candidate"])
+    if new is None or "RIFFLE_LEAD_PROTECTION" not in new["env"]:
+        departures.append("the candidate's entry does not state RIFFLE_LEAD_PROTECTION")
     return departures
 
 
@@ -787,6 +816,10 @@ def check_confirm(plan):
                 fail(f"policy {label} book {variable} needs a bare file name, a SHA-256 and a feature mode")
             if variable in env or variable + "_SHA256" in env:
                 fail(f"policy {label} names {variable} both as a book and in env")
+        try:
+            strategy_of(policy)
+        except ValueError as error:
+            fail(f"policy {label}: {error}")
     generator = plan["generator"]
     if (not isinstance(generator, dict) or set(generator) != {"method", "seed"}
             or type(generator["method"]) is not str or type(generator["seed"]) is not int):
@@ -851,6 +884,10 @@ def provenance(rows, plan):
         harness = fingerprint.get("harness") if isinstance(fingerprint.get("harness"), dict) else {}
         if {k: harness.get(k) for k in ("pins_sha256", "pkrbot")} != plan["harness"]:
             problems.append("the header's harness pins or pkrbot version are not the plan's")
+        if fingerprint.get("strategy") != {label: strategy_of(policy) for label, policy in plan["policies"].items()}:
+            problems.append("the header's strategy switches are not the plan's")
+        if fingerprint.get("opponents"):
+            problems.append("the header names development opponents")
         engine = fingerprint.get("engine") if isinstance(fingerprint.get("engine"), dict) else {}
         if engine.get("hands") != plan["hands"]:
             problems.append("the header's hands per match are not the plan's")
@@ -874,6 +911,8 @@ def provenance(rows, plan):
     modes = {label: sorted(book["feature_mode"] for book in policy["books"].values())
              for label, policy in plan["policies"].items()}
     use = {label: Counter() for label in wanted}
+    held = {label: set() for label in wanted}
+    shipped = fingerprint.get("shipped") if isinstance(fingerprint.get("shipped"), dict) else {}
     for origin, row in dicts:
         if row.get("type") in CONTROL:
             continue
@@ -891,15 +930,24 @@ def provenance(rows, plan):
             if not row.get("failure"):
                 problems.append(f"{origin} carries no live-policy record")
             continue
+        if not played_as(row, plan["policies"][label]) and not any(
+                kind == "policy_inactive" for _, kind in failures_or_none(row)):
+            problems.append(f"{origin}: {label} did not play with the plan's strategy switches "
+                            "and the row records no failure for it")
         loaded = live.get("policies") if isinstance(live.get("policies"), list) else None
-        if loaded is None or sorted(str(p.get("sha256")) for p in loaded if isinstance(p, dict)) != wanted[label] \
+        if loaded is not None and not wanted[label]:
+            # No planned book: only books shipped with the frozen code, as the header lists them.
+            if any(not isinstance(p, dict) or shipped.get(p.get("file")) != p.get("sha256") for p in loaded):
+                problems.append(f"{origin}: {label} has no planned book and loaded one the code does not ship")
+            held[label].update(str(p.get("sha256")) for p in loaded if isinstance(p, dict))
+        elif loaded is None or sorted(str(p.get("sha256")) for p in loaded if isinstance(p, dict)) != wanted[label] \
                 or sorted(p.get("feature_mode") for p in loaded if isinstance(p, dict)) != modes[label]:
             problems.append(f"{origin}: {label} did not load exactly the planned books")
         counts = {k: live.get(k) for k in ("lookups", "proposals", "switches", "decisions")}
         if not all(type(v) is int and v >= 0 for v in counts.values()):
             problems.append(f"{origin}: the live-policy counts are unreadable")
             continue
-        if wanted[label] and not counts["lookups"] and not any(
+        if (wanted[label] or loaded) and not counts["lookups"] and not any(
                 kind == "policy_inactive" for _, kind in failures_or_none(row)):
             problems.append(f"{origin}: {label} made no table lookup and the row records no failure for it")
         use[label].update(matches=1, **counts)
@@ -911,7 +959,9 @@ def provenance(rows, plan):
                          f"lookups, {tally['proposals']:,} proposals, {tally['switches']:,} switches; "
                          f"{tally['idle']} matches without a lookup")
         elif tally["matches"]:
-            notes.append(f"{label}: no book planned; over {tally['matches']} matches {tally['decisions']:,} "
+            notes.append(f"{label}: no book planned" + (f", shipped {', '.join(sorted(d[:12] for d in held[label]))}"
+                                                        if held[label] else "")
+                         + f"; over {tally['matches']} matches {tally['decisions']:,} "
                          f"decisions and {tally['lookups']:,} table lookups")
     return dict(problems=problems, notes=notes)
 

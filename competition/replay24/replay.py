@@ -315,6 +315,8 @@ def run_path(player, actions, states, fixture, mode, env, seed):
                   decisions=len(taken), illegal=illegal)
     if mode is None:
         return taken, report
+    report["lead_protection"] = dict(on=all(agent.protect for agent in agents),
+                                     locked_hands=sum(agent.locked for agent in agents))
     for agent in agents:
         table = getattr(agent, "trained", None)
         if table is not None:
