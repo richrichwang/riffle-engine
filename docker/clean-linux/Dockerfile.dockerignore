@@ -1,0 +1,6 @@
+# Only the few files the image copies. The repository itself is mounted at run time.
+*
+!package.json
+!package-lock.json
+!docker/clean-linux/requirements.in
+!docker/clean-linux/requirements.lock

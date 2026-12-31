@@ -1,0 +1,4 @@
+# Not yet resolved. Run docker/clean-linux/pin.sh on a machine with network
+# access; it writes one line per file: name==version --hash=sha256:...
+# While this file has no entries the Dockerfile installs the versions in
+# requirements.in without hash checks, and build.sh refuses to run.
