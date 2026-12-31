@@ -1,83 +1,62 @@
-# Clean Linux environment for the release checks and the solver panel.
-# Written but never built: the machine it was written on may not start Docker
-# or use the network. Treat every step as untested until the first build.
+# The campaign Linux environment: GCC 14 with OpenMP, Python 3.12, Node 24.
+# One file for development runs and for the release check.
 #
-# Nothing is downloaded unpinned. The build refuses to start without:
-#   BASE_IMAGE    ubuntu:24.04 by digest, e.g. ubuntu@sha256:<64 hex>
-#   APT_SNAPSHOT  a snapshot.ubuntu.com timestamp, e.g. 20261230T000000Z
-#   NODE_SHA256   SHA-256 of node-v${NODE_VERSION}-linux-<arch>.tar.xz from
-#                 https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt
-# and a requirements.lock with a hash for every Python file (see pin.sh).
-# Pinned inside the repository already: npm packages (package-lock.json
-# integrity), the MIT engine and opponents (competition/pins.json SHA-256),
-# OpenSolver (commit below; scripts/open19.py checks the source fingerprint
-# before every use).
+#   docker build -t riffle-campaign:1 -f docker/clean-linux/Dockerfile .      # as first built, 2026-12-30
+#   docker/clean-linux/build.sh                                                # the same, with every download pinned
 #
-# Build context: the repository root. See build.sh.
-ARG BASE_IMAGE
+# The first form is how the image used for the campaign's Linux runs was
+# built: current ubuntu:24.04, current archive, Node checked against the
+# checksum list published beside it, Python packages by version. build.sh
+# passes the pins recorded in pins.env and requirements.lock: the base image
+# by digest, a dated archive snapshot, the Node checksum and a hash for
+# every Python file. Both forms install the same things.
+#
+# The pinned form and the npm layer have never been built. Build context:
+# the repository root (only package.json, package-lock.json and
+# docker/clean-linux/requirements.* are read; see .dockerignore there).
+ARG BASE_IMAGE=ubuntu:24.04
 FROM ${BASE_IMAGE}
-
-ARG APT_SNAPSHOT
-ARG NODE_VERSION=24.24.0
-ARG NODE_SHA256
-ARG OPENSOLVER_COMMIT=91580f6b6b0b536d4e92b95d886576ac9a35b680
-ARG TARGETARCH
-ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
-
-# apt packages come from a dated snapshot of the archive, whose signed index
-# fixes every package version and checksum. The address rewrite below is the
-# least certain line in this file: check it against the snapshot service's
-# documentation on the first build.
-# Toolchain the archived records name: GCC 14 with OpenMP, Make, Python 3.12,
-# zlib headers and binutils for OpenSolver, util-linux for taskset, MPI for
-# the optional distributed test.
-RUN test -n "${APT_SNAPSHOT}" && test -n "${NODE_SHA256}" \
- && sed -i -E "s#https?://(archive|security)\.ubuntu\.com/ubuntu/?#http://snapshot.ubuntu.com/ubuntu/${APT_SNAPSHOT}/#; s#https?://ports\.ubuntu\.com/ubuntu-ports/?#http://snapshot.ubuntu.com/ubuntu/${APT_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
- && apt-get update \
- && apt-get install -y --no-install-recommends \
-      g++-14 make python3 python3-venv python3-dev git ca-certificates curl xz-utils \
-      zlib1g-dev binutils util-linux libopenmpi-dev openmpi-bin \
+ENV DEBIAN_FRONTEND=noninteractive
+# Empty: the current archive. A snapshot.ubuntu.com timestamp such as
+# 20261230T000000Z fixes every package version through its signed index.
+# The address rewrite is the least certain line here: check it against the
+# snapshot service's documentation on the first pinned build.
+ARG APT_SNAPSHOT=
+RUN if [ -n "${APT_SNAPSHOT}" ]; then \
+      sed -i -E "s#https?://(archive|security)\.ubuntu\.com/ubuntu/?#http://snapshot.ubuntu.com/ubuntu/${APT_SNAPSHOT}/#; s#https?://ports\.ubuntu\.com/ubuntu-ports/?#http://snapshot.ubuntu.com/ubuntu/${APT_SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi \
+ && apt-get update && apt-get install -y --no-install-recommends \
+      g++-14 gcc-14 make python3 python3-venv python3-dev git ca-certificates \
+      zlib1g-dev binutils xz-utils curl time util-linux procps \
  && update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100 \
  && update-alternatives --install /usr/bin/c++ c++ /usr/bin/g++-14 100 \
  && update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 \
- && rm -rf /var/lib/apt/lists/* \
- && g++ --version && python3 --version
-
-# Node, checked against the published checksum.
-RUN arch="$( [ "${TARGETARCH}" = amd64 ] && echo x64 || echo arm64 )" \
- && file="node-v${NODE_VERSION}-linux-${arch}.tar.xz" \
- && curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${file}" \
- && echo "${NODE_SHA256}  ${file}" | sha256sum -c - \
- && tar -xJf "${file}" -C /usr/local --strip-components=1 && rm "${file}" \
- && node --version
-
-# Python packages, every file hash-checked. Wheels only: a source build would
-# fetch its build requirements without hashes. If a package has no wheel for
-# this platform the build stops here, and its build requirements have to be
-# pinned before going on.
-COPY docker/clean-linux/requirements.lock /opt/clean/requirements.lock
+ && update-alternatives --install /usr/bin/cc cc /usr/bin/gcc-14 100 \
+ && ln -sf /usr/bin/gcc-14 "/usr/bin/$(gcc-14 -dumpmachine)-gcc" \
+ && ln -sf /usr/bin/g++-14 "/usr/bin/$(gcc-14 -dumpmachine)-g++" \
+ && rm -rf /var/lib/apt/lists/*
+ARG NODE_VERSION=24.22.1
+# Empty: check the tarball against SHASUMS256.txt fetched with it. Set: check against this value.
+ARG NODE_SHA256=
+RUN set -eux; arch="$(dpkg --print-architecture)"; case "$arch" in arm64) n=arm64;; amd64) n=x64;; esac; \
+    cd /tmp; curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${n}.tar.xz"; \
+    if [ -n "${NODE_SHA256}" ]; then echo "${NODE_SHA256}  node-v${NODE_VERSION}-linux-${n}.tar.xz" | sha256sum -c -; \
+    else curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"; grep " node-v${NODE_VERSION}-linux-${n}.tar.xz\$" SHASUMS256.txt | sha256sum -c -; fi; \
+    tar -xJf "node-v${NODE_VERSION}-linux-${n}.tar.xz" -C /usr/local --strip-components=1; rm -f /tmp/node-* /tmp/SHASUMS256.txt; \
+    node --version; npm --version
+# Python packages. With hashes in requirements.lock every file is checked and
+# only wheels are accepted, since a source build would fetch its build
+# requirements unchecked. Without them, the versions in requirements.in.
+COPY docker/clean-linux/requirements.in docker/clean-linux/requirements.lock /opt/clean/
 RUN python3 -m venv /opt/venv \
- && /opt/venv/bin/pip install --no-cache-dir --require-hashes --only-binary :all: -r /opt/clean/requirements.lock
+ && if grep -q -- '--hash=sha256:' /opt/clean/requirements.lock; then \
+      /opt/venv/bin/pip install --no-cache-dir --require-hashes --only-binary :all: -r /opt/clean/requirements.lock; \
+    else /opt/venv/bin/pip install --no-cache-dir -r /opt/clean/requirements.in; fi \
+ && /opt/venv/bin/pip freeze > /opt/venv/freeze.txt
 ENV PATH=/opt/venv/bin:$PATH
-
-# npm packages into a cache the offline install reads. The lock file's
-# integrity hashes are verified by npm.
+# npm packages for this platform, in a cache that `npm ci --offline` can read
+# in a container without network. npm checks each against the lock file's
+# integrity hash. Not in the image first built on 2026-12-30.
 COPY package.json package-lock.json /opt/clean/npm/
 RUN cd /opt/clean/npm && npm ci --ignore-scripts --cache /opt/npm-cache && rm -rf node_modules
-
-# MIT Pokerbots 2026 engine and public opponents 4 and 5, verified file by
-# file against competition/pins.json by the repository's own fetcher.
-COPY competition/pins.json competition/sources.py /opt/clean/mit/
-RUN cd /opt/clean/mit && python3 sources.py /opt/mit --ids 4 5
-
-# OpenSolver at the pinned commit, built as the archived runs built it.
-# x86-64 only: on other platforms the source is fetched but not built.
-RUN git clone https://github.com/weston/OpenSolver.git /opt/opensolver \
- && git -C /opt/opensolver checkout --detach "${OPENSOLVER_COMMIT}" \
- && test "$(git -C /opt/opensolver rev-parse HEAD)" = "${OPENSOLVER_COMMIT}" \
- && if [ "${TARGETARCH}" = amd64 ]; then make -C /opt/opensolver -j1 CXX=g++ solver; fi
-
-COPY docker/clean-linux/inside.sh /opt/clean/inside.sh
-RUN chmod +x /opt/clean/inside.sh
 WORKDIR /work
-ENTRYPOINT ["/opt/clean/inside.sh"]

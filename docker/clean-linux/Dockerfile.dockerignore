@@ -2,7 +2,5 @@
 *
 !package.json
 !package-lock.json
-!competition/pins.json
-!competition/sources.py
+!docker/clean-linux/requirements.in
 !docker/clean-linux/requirements.lock
-!docker/clean-linux/inside.sh
