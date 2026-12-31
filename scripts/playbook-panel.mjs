@@ -1,97 +1,36 @@
 // Run a river panel through one export method, one game per child process.
 //   node --import tsx scripts/playbook-panel.mjs <panel.json> <out dir> <current|smallest> [solve target fraction] [--only a,b]
-//   node --import tsx scripts/playbook-panel.mjs --summary <out dir or results.ndjson>
+//   node --import tsx scripts/playbook-panel.mjs --summary <out dir or results.ndjson> <panel.json>
 // Finished games are skipped, so the same command resumes an interrupted run.
-// A child that exceeds the hard limit is recorded as a timeout and counts as 1x.
+// A child that crashes or exceeds the hard limit is recorded and counts as 1x.
+//
+// The summary is always taken against the panel file: it prints the
+// denominator and throws if any game of the panel has no result. A run with
+// --only prints its games and no summary.
+//
+// The sealed final panel is refused; see scripts/playbook-seal.mjs.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { guardPanel, readPanel } from './playbook-seal.mjs';
+import { summarize } from './playbook-summary.mjs';
 
 const args = process.argv.slice(2);
-const median = (list) => {
-  const s = list.slice().sort((a, b) => a - b);
-  return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
-};
-export function summarize(all) {
-  // A game whose child crashed or ran past the hard limit has no certificate.
-  // It still counts, at 1x, in every acceptance number.
-  const ratios = all.map((r) => r.countedRatio);
-  const results = all.filter((r) => r.certificate);
-  const verified = results.filter((r) => r.status === 'verified');
-  const holds = (r) =>
-    r.certificate.verified &&
-    r.certificate.solvedOK &&
-    r.certificate.pairOK &&
-    r.certificate.seats.every((s) => s.valueOK && s.floorOK && s.absoluteOK);
-  const by = {};
-  for (const r of all) by[r.status] = (by[r.status] ?? 0) + 1;
-  return {
-    games: all.length,
-    status: by,
-    withoutCertificate: all.length - results.length,
-    twoVerifiedAtFiveTimes: verified.filter((r) => r.countedRatio >= 5).length,
-    twoVerifiedAtTenTimes: verified.filter((r) => r.countedRatio >= 10).length,
-    medianRatioAllGames: median(ratios),
-    minRatio: Math.min(...ratios),
-    maxRatio: Math.max(...ratios),
-    aggregateRatio:
-      results.reduce((s, r) => s + r.certificate.fullBytes, 0) /
-      results.reduce((s, r) => s + r.certificate.bytes, 0),
-    everyCertifiedHoldsAllRules: verified.every(holds),
-    secondEvaluator: {
-      checked: results.filter((r) => r.plain).length,
-      agree: results.filter((r) => r.plain?.agrees).length,
-      worstDifferenceOfPot: Math.max(0, ...results.map((r) => r.plain?.worstDifferenceOfPot ?? 0)),
-    },
-    meanExploitabilityPercentOfPot: {
-      full: results.reduce((s, r) => s + r.certificate.baseExploitability / r.certificate.pot, 0) / results.length * 100,
-      shipped: results.reduce((s, r) => s + r.certificate.exploitability / r.certificate.pot, 0) / results.length * 100,
-    },
-    worstIncreasePercentOfPotAmongCertified: Math.max(
-      0,
-      ...verified.map((r) => (r.certificate.increase / r.certificate.pot) * 100),
-    ),
-    worstSeatDropPercentOfPotAmongCertified: Math.max(
-      0,
-      ...verified.flatMap((r) => r.certificate.seats.map((s) => (s.floorDrop / r.certificate.pot) * 100)),
-    ),
-    rulesPerSeat: {
-      median: median(results.flatMap((r) => r.certificate.seats.map((s) => s.rules))),
-      max: Math.max(...results.flatMap((r) => r.certificate.seats.map((s) => s.rules))),
-    },
-    labels: results.flatMap((r) => r.seats.map((s) => s.label ?? 'n/a')).reduce((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {}),
-    bytesOverSchemaLowerBound: results.every((r) => r.seats.every((s) => s.lowerBoundBytes))
-      ? {
-          aggregate:
-            results.reduce((t, r) => t + r.certificate.bytes, 0) /
-            results.reduce((t, r) => t + r.seats.reduce((u, s) => u + s.lowerBoundBytes, 0), 0),
-          worstGame: Math.max(...results.map((r) => r.certificate.bytes / r.seats.reduce((u, s) => u + s.lowerBoundBytes, 0))),
-        }
-      : null,
-    medianGzipRatio: median(all.map((r) => (r.status === 'verified' ? r.certificate.gzipRatio : 1))),
-    medianPackedBinaryRatio: results.every((r) => r.packed) ? median(all.map((r) => (r.status === 'verified' ? r.packed.ratio : 1))) : null,
-    decoder: results.every((r) => r.decoder)
-      ? {
-          maxParseAndValidateMs: Math.max(...results.flatMap((r) => r.decoder.map((d) => d.parseAndValidateMs))),
-          maxLookupMicroseconds: Math.max(...results.flatMap((r) => r.decoder.map((d) => d.lookupMicroseconds))),
-        }
-      : null,
-    exportMs: { median: median(results.map((r) => r.exportMs)), max: Math.max(...results.map((r) => r.exportMs)) },
-    belowFiveTimes: all.filter((r) => r.countedRatio < 5).map((r) => r.id + ' ' + r.status + ' x' + r.countedRatio.toFixed(2)),
-  };
-}
+const expectedOf = ({ panel, sha256 }) => ({ name: panel.name, sha256, ids: panel.games.map((g) => g.id) });
 const load = (out) =>
   readFileSync(out.endsWith('.ndjson') ? out : join(out, 'results.ndjson'), 'utf8')
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
-if (args[0] === '--summary') console.log(JSON.stringify(summarize(load(args[1])), null, 1));
-else {
+if (args[0] === '--summary') {
+  if (!args[2]) throw new Error('Give the panel file: --summary <out dir or results.ndjson> <panel.json>');
+  // Reads game ids only. Nothing is solved, so the seal is not involved.
+  console.log(JSON.stringify(summarize(load(args[1]), expectedOf(readPanel(args[2]))), null, 1));
+} else {
   const [panelFile, out, method = 'smallest', fraction = '0.0004'] = args;
   const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
-  const panel = JSON.parse(readFileSync(panelFile, 'utf8'));
-  if (panel.name === 'final' && process.env.RIFFLE_OPEN_FINAL !== 'once')
-    throw new Error('The final panel is sealed. It is opened once, by the campaign lead.');
+  const guarded = guardPanel(panelFile, out);
+  const { panel } = guarded;
   mkdirSync(out, { recursive: true });
   const hardLimitMs = Number(process.env.RIFFLE_HARD_MS ?? 0) || 300_000;
   const results = [];
@@ -120,6 +59,11 @@ else {
     }
     results.push(JSON.parse(readFileSync(file, 'utf8')));
   }
-  if (!only) writeFileSync(join(out, 'results.ndjson'), results.map((r) => JSON.stringify(r)).join('\n') + '\n');
-  if (results.length) console.log(JSON.stringify(summarize(results), null, 1));
+  if (only) console.log('Partial run of ' + results.length + ' of ' + panel.games.length + ' games (--only). No summary: the denominator is the whole panel.');
+  else {
+    // Throws before anything is written if a game of the panel has no result.
+    const summary = summarize(results, expectedOf(guarded));
+    writeFileSync(join(out, 'results.ndjson'), results.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    console.log(JSON.stringify(summary, null, 1));
+  }
 }
