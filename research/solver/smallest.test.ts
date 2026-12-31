@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { solveRiver, type RiverSpot } from './river.js';
-import { certify, fullBook, gameFile, limits, prepare, solutionTables } from './certify.js';
+import { bookTables, certify, evaluate, fullBook, gameFile, limits, prepare, solutionTables } from './certify.js';
 import { certifyPlain } from './certifyPlain.js';
 import { generatePanel, panelSpot, rng } from './riverPanel.js';
 import { lookupPlaybook } from './playbook.js';
@@ -58,9 +58,21 @@ test('exports are certified from disk, smaller than the full policy, and explain
       const r = results[p],
         seat = certificate.seats[p];
       assert.ok(r.label === 'smallest found' || r.label === 'minimum');
-      // The search and the certificate read the same numbers: no drift between
-      // what was optimized in memory and what is on disk.
-      assert.equal(r.floorDrop, seat.floorDrop, id);
+      // The search works on the weights as stored. Scoring those same stored
+      // weights with the certificate's evaluator gives its number exactly: no
+      // drift between what was optimized in memory and what is on disk.
+      const stored = (file: string) => bookTables(game, JSON.parse(readFileSync(file, 'utf8')), true);
+      const q = p === 0 ? 1 : 0;
+      const theirs = stored(files.full[q]);
+      const drop =
+        evaluate(game, p, stored(files.full[p]), theirs).floor -
+        evaluate(game, p, stored(files.book[p]), theirs).floor;
+      assert.equal(r.floorDrop, drop, id);
+      // The certificate scores what the decoder plays, which rescales any
+      // unrounded row whose stored sum is not exactly one. That moves the
+      // number in its last digits only. Before the decoder's rule was written
+      // down this line asserted exact equality with the certificate.
+      assert.ok(Math.abs(r.floorDrop - seat.floorDrop) <= 1e-12 * spot.pot, id);
       assert.equal(r.bytes, seat.bytes);
       assert.equal(r.rules, seat.rules);
       assert.ok(r.rules < r.hands);

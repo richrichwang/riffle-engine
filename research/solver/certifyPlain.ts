@@ -6,6 +6,11 @@
 // and checks each action against no-limit betting rules. Hands are ranked by a
 // small evaluator of its own, and every value is a plain sum over all pairs of
 // private hands. It is slow by design and meant for small games.
+//
+// It also applies every rule of the certificate to its own numbers, with its
+// own copy of the limits, its own check that each file is canonical and its
+// own reading of a stored row. A game counts as certified only when this
+// evaluator and certify.ts each pass every rule on their own.
 import { readFileSync } from 'node:fs';
 
 type Book = {
@@ -22,6 +27,33 @@ type Node =
   | { end: 'fold'; folder: number; loss: number }
   | { end: 'showdown'; amount: number }
   | { end: null; seat: number; key: string; actions: string[]; next: Node[] };
+
+/** The plan's limits, restated here on purpose. */
+const SOLVED = 0.0005,
+  RELATIVE = 0.01,
+  ABSOLUTE = 0.001,
+  ROW_SUM_WINDOW = 1e-12;
+const GAME_KEYS = 'format,board,pot,stack,betSizes,raiseSizes,maxRaises,ranges',
+  BOOK_KEYS = 'format,board,seat,pot,stack,denominator,decisions,rules';
+/** Throws unless `value` is an object with exactly these keys, in any order. */
+function keys(value: unknown, expected: string, what: string) {
+  const ok =
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).sort().join() === expected.split(',').sort().join();
+  if (!ok) throw new Error(what + ' does not have exactly the keys ' + expected + '.');
+}
+/** A file must be byte for byte the compact JSON of what it parses to. */
+function strict(file: string, what: string) {
+  const bytes = readFileSync(file);
+  const text = bytes.toString('utf8');
+  const value = JSON.parse(text);
+  const again = JSON.stringify(value);
+  if (again !== text || Buffer.byteLength(again, 'utf8') !== bytes.length)
+    throw new Error(what + ' is not canonical JSON.');
+  return { value, bytes: bytes.length };
+}
 
 const RANK = '23456789TJQKA',
   SUIT = 'shdc';
@@ -83,20 +115,60 @@ function compare(a: number[], b: number[]) {
   return 0;
 }
 
+export const plainLimits = { solved: SOLVED, relative: RELATIVE, absolute: ABSOLUTE } as const;
+/** Every rule of the certificate, applied to four values per seat. Written
+ * here a second time so that this evaluator judges its own numbers. */
+export function plainVerdict(
+  pot: number,
+  seats: { seat: number; baseValue: number; baseFloor: number; value: number; floor: number }[],
+) {
+  const least = (v: number) => v - RELATIVE * Math.abs(v);
+  const checked = seats.map((s) => ({
+    ...s,
+    valueOK: s.value >= least(s.baseValue),
+    floorOK: s.floor >= least(s.baseFloor),
+    absoluteOK: s.baseFloor - s.floor <= ABSOLUTE * pot,
+  }));
+  const baseExploitability = (pot - seats[0].baseFloor - seats[1].baseFloor) / 2;
+  const exploitability = (pot - seats[0].floor - seats[1].floor) / 2;
+  const solvedOK = baseExploitability <= SOLVED * pot;
+  const pairOK = exploitability - baseExploitability <= ABSOLUTE * pot;
+  return {
+    seats: checked,
+    baseExploitability,
+    exploitability,
+    solvedOK,
+    pairOK,
+    verified: solvedOK && pairOK && checked.every((s) => s.valueOK && s.floorOK && s.absoluteOK),
+  };
+}
+
 export function certifyPlain(files: {
   game: string;
   full: [string, string];
   book: [string, string];
 }) {
-  const read = (f: string) => JSON.parse(readFileSync(f, 'utf8'));
-  const game = read(files.game) as {
+  const game = strict(files.game, 'Game file').value as {
     board: string[];
     pot: number;
     stack: number;
     ranges: [string, number][][];
   };
-  const full = files.full.map(read) as Book[],
-    book = files.book.map(read) as Book[];
+  keys(game, GAME_KEYS, 'Game file');
+  const fullFiles = files.full.map((f, p) => strict(f, 'Full policy ' + p)),
+    bookFiles = files.book.map((f, p) => strict(f, 'Playbook ' + p));
+  const full = fullFiles.map((f) => f.value) as Book[],
+    book = bookFiles.map((f) => f.value) as Book[];
+  [...full, ...book].forEach((b) => {
+    keys(b, BOOK_KEYS, 'Policy file');
+    if (!Array.isArray(b.decisions) || !Array.isArray(b.rules)) throw new Error('Bad policy file.');
+    for (const d of b.decisions) keys(d, 'line,actions', 'Decision');
+    for (const r of b.rules) keys(r, 'hands,rows', 'Rule');
+  });
+  // The baseline is one unrounded rule per hand.
+  for (const b of full)
+    if (b.denominator !== 0 || b.rules.some((r) => !Array.isArray(r.hands) || r.hands.length !== 1))
+      throw new Error('Baseline is not one unrounded rule per hand.');
   const { pot, stack } = game;
   const board = game.board.map(card);
   if (board.length !== 5 || new Set(board.map((c) => c.id)).size !== 5) throw new Error('Bad board.');
@@ -221,13 +293,21 @@ export function certifyPlain(files: {
     const seen = new Set<number>();
     for (const rule of b.rules) {
       if (rule.rows.length !== b.decisions.length) throw new Error('Incomplete rule.');
+      if (!Array.isArray(rule.rows) || !Array.isArray(rule.hands)) throw new Error('Bad rule.');
       const rows = rule.rows.map((row, k) => {
-        if (row.length !== b.decisions[k].actions.length) throw new Error('Bad row.');
-        const sum = row.reduce((s, v) => s + v, 0);
-        if (row.some((v) => !(v >= 0) || (den > 0 && !Number.isInteger(v))))
+        if (!Array.isArray(row) || row.length !== b.decisions[k].actions.length) throw new Error('Bad row.');
+        if (row.some((v) => typeof v !== 'number' || !(v >= 0) || !(v <= (den || 1))))
           throw new Error('Bad weight in row.');
-        if (den > 0 ? sum !== den : Math.abs(sum - 1) > 1e-12) throw new Error('Row sum.');
-        return row.map((v) => v / (den || 1));
+        // The decoder's rule. Weights are added left to right.
+        const sum = row.reduce((s, v) => s + v, 0);
+        if (den > 0) {
+          if (row.some((v) => !Number.isInteger(v)) || sum !== den) throw new Error('Row sum.');
+          return row.map((v) => v / den);
+        }
+        // Unrounded row: the sum must be within the stated window of one, and
+        // the reader plays each weight divided by that sum.
+        if (!(Math.abs(sum - 1) <= ROW_SUM_WINDOW)) throw new Error('Row sum.');
+        return row.map((v) => v / sum);
       });
       for (const name of rule.hands) {
         const i = index.get(name);
@@ -332,12 +412,8 @@ export function certifyPlain(files: {
       floor: floor(p, bookPolicy[p]),
     };
   });
-  return {
-    pot,
-    decisions: listed.size,
-    terminals,
-    seats,
-    baseExploitability: (pot - seats[0].baseFloor - seats[1].baseFloor) / 2,
-    exploitability: (pot - seats[0].floor - seats[1].floor) / 2,
-  };
+  const verdict = plainVerdict(pot, seats);
+  const bytes = bookFiles[0].bytes + bookFiles[1].bytes,
+    fullBytes = fullFiles[0].bytes + fullFiles[1].bytes;
+  return { pot, decisions: listed.size, terminals, ...verdict, bytes, fullBytes, ratio: fullBytes / bytes };
 }

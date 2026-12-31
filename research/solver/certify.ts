@@ -15,6 +15,15 @@
 //   absolute   each seat's floor falls by at most 0.001 x pot, and the pair's
 //              exploitability (pot - floor0 - floor1) / 2 rises by at most the same
 // Comparisons use no numerical tolerance.
+//
+// Files. A game, policy or playbook file is accepted only when its bytes are
+// exactly the compact JSON of its own parse and its keys are exactly the
+// schema's. Pretty-printing, extra fields, padded numbers and repeated keys
+// are all rejected, so the byte counts behind the size ratio cannot be
+// inflated and two JSON readers cannot disagree about what a file says.
+//
+// Rows. The policy that is scored is the one `decodeRow` returns, which is the
+// documented decoder (see protected.md, "Reading a file").
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -41,6 +50,61 @@ export const handLabel = (hand: Hand) =>
     .sort((a, b) => b - a)
     .map(cardName)
     .join('');
+
+/** True when `value` is a plain object whose own keys are exactly `keys`. */
+const hasExactly = (value: unknown, keys: readonly string[]) =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === keys.length &&
+  keys.every((key) => Object.hasOwn(value, key));
+const gameKeys = ['format', 'board', 'pot', 'stack', 'betSizes', 'raiseSizes', 'maxRaises', 'ranges'];
+const bookKeys = ['format', 'board', 'seat', 'pot', 'stack', 'denominator', 'decisions', 'rules'];
+
+/** Parse a file strictly: the bytes must be the compact JSON of their own
+ * parse. `JSON.parse` keeps the last of two equal keys and ignores spacing and
+ * number padding; writing the parse back and comparing bytes rejects all of
+ * those, so a file has one reading and one length. */
+export function readCanonical(bytes: Uint8Array, what: string): unknown {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(bytes).toString('utf8'));
+  } catch {
+    throw new Error(what + ' is not JSON.');
+  }
+  if (!Buffer.from(JSON.stringify(parsed), 'utf8').equals(Buffer.from(bytes)))
+    throw new Error(what + ' is not in canonical form: its bytes differ from the compact JSON of its own parse.');
+  return parsed;
+}
+
+/** Largest distance from one allowed for the sum of an unrounded row. */
+export const rowSumWindow = 1e-12;
+/** The decoder's rule: the probabilities a reader plays for one stored row.
+ *
+ * denominator > 0: every weight is an integer in [0, denominator], the weights
+ * sum to exactly the denominator, and action a has probability w[a] / denominator.
+ *
+ * denominator = 0: every weight is a number in [0, 1]. Let s be the weights
+ * added left to right in double precision. The row is valid only when
+ * |s - 1| <= 1e-12, and action a has probability w[a] / s. A row that already
+ * sums to one is played as written; any other accepted row is rescaled, never
+ * played with probability missing or left over. */
+export function decodeRow(row: readonly number[], denominator: number): number[] {
+  if (!Number.isSafeInteger(denominator) || denominator < 0) throw new Error('Invalid denominator.');
+  let sum = 0;
+  for (const v of row) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > (denominator || 1))
+      throw new Error('Invalid action weights.');
+    if (denominator > 0 && !Number.isInteger(v)) throw new Error('Invalid action weights.');
+    sum += v;
+  }
+  if (denominator > 0) {
+    if (sum !== denominator) throw new Error('Action weights do not sum to the denominator.');
+    return row.map((v) => v / denominator);
+  }
+  if (!(Math.abs(sum - 1) <= rowSumWindow)) throw new Error('Action weights do not sum to one.');
+  return row.map((v) => v / sum);
+}
 
 export type GameFile = {
   format: 'riffle-river-game-1';
@@ -70,6 +134,7 @@ export function gameFile(spot: RiverSpot): GameFile {
 }
 export function spotOf(file: GameFile): RiverSpot {
   if (file?.format !== 'riffle-river-game-1') throw new Error('Not a river game file.');
+  if (!hasExactly(file, gameKeys)) throw new Error('Game file keys differ from the schema.');
   const spot: RiverSpot = {
     board: file.board.map(cardId),
     pot: file.pot,
@@ -152,9 +217,11 @@ export function fullBook(game: Game, p: Seat, tables: Tables): Playbook {
 /** Rebuild one seat's behavioral policy from an untrusted playbook. Every
  * reachable hand must be covered exactly once, every decision of the seat must
  * be listed with exactly the legal actions of this game, and every row must be
- * a probability distribution. Unreachable hands get the first legal action. */
-export function bookTables(game: Game, book: Playbook): Tables {
-  const p = book?.seat;
+ * valid under `decodeRow`, whose output is the policy. Unreachable hands get
+ * the first legal action. */
+export function bookTables(game: Game, book: Playbook, stored = false): Tables {
+  if (!hasExactly(book, bookKeys)) throw new Error('Playbook keys differ from the schema.');
+  const p = book.seat;
   if (p !== 0 && p !== 1) throw new Error('Playbook seat must be 0 or 1.');
   const den = book.denominator;
   const { spot } = game;
@@ -165,7 +232,9 @@ export function bookTables(game: Game, book: Playbook): Tables {
     !Number.isSafeInteger(den) ||
     den < 0 ||
     JSON.stringify(book.board) !== JSON.stringify(spot.board.map(cardName)) ||
-    JSON.stringify((book.decisions ?? []).map(({ line, actions }) => ({ line, actions }))) !==
+    !Array.isArray(book.decisions) ||
+    !book.decisions.every((d) => hasExactly(d, ['line', 'actions'])) ||
+    JSON.stringify(book.decisions.map(({ line, actions }) => ({ line, actions }))) !==
       JSON.stringify(points(game, p))
   )
     throw new Error('Playbook does not match this river game.');
@@ -182,21 +251,16 @@ export function bookTables(game: Game, book: Playbook): Tables {
   const covered = new Uint8Array(n);
   let count = 0;
   for (const rule of book.rules) {
-    if (!Array.isArray(rule?.hands) || !rule.hands.length || rule.rows?.length !== own.length)
+    if (!hasExactly(rule, ['hands', 'rows'])) throw new Error('Rule keys differ from the schema.');
+    if (!Array.isArray(rule.hands) || !rule.hands.length || !Array.isArray(rule.rows) || rule.rows.length !== own.length)
       throw new Error('Incomplete rule.');
     const rows = rule.rows.map((row, i) => {
       if (!Array.isArray(row) || row.length !== own[i].actions.length)
         throw new Error('Invalid action weights.');
-      let sum = 0;
-      for (const v of row) {
-        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > (den || 1))
-          throw new Error('Invalid action weights.');
-        if (den > 0 && !Number.isInteger(v)) throw new Error('Invalid action weights.');
-        sum += v;
-      }
-      if (den > 0 ? sum !== den : Math.abs(sum - 1) > 1e-12)
-        throw new Error('Action weights do not sum to one.');
-      return den > 0 ? row.map((v) => v / den) : row;
+      const played = decodeRow(row, den);
+      // `stored` keeps an unrounded row's weights as written, without the
+      // division by their sum. Only the search's working copy asks for it.
+      return stored && den === 0 ? row : played;
     });
     for (const name of rule.hands) {
       const k = index.get(name);
@@ -319,15 +383,16 @@ export function certify(files: CertificateFiles) {
     full: files.full.map((f) => readFileSync(f)),
     book: files.book.map((f) => readFileSync(f)),
   };
-  const game = prepare(spotOf(JSON.parse(raw.game.toString('utf8'))));
+  const game = prepare(spotOf(readCanonical(raw.game, 'The game file') as GameFile));
   const pot = game.spot.pot;
-  const parse = (bytes: Buffer, p: number) => {
-    const book = JSON.parse(bytes.toString('utf8')) as Playbook;
+  // Sizes are only ever taken from files that pass the canonical-form check.
+  const parse = (what: string) => (bytes: Buffer, p: number) => {
+    const book = readCanonical(bytes, 'Seat ' + p + ' ' + what) as Playbook;
     if (book?.seat !== p) throw new Error('Playbook seat does not match its file slot.');
     return { book, tables: bookTables(game, book) };
   };
-  const full = raw.full.map(parse),
-    book = raw.book.map(parse);
+  const full = raw.full.map(parse('full policy')),
+    book = raw.book.map(parse('playbook'));
   // The baseline must be the unrounded one-rule-per-hand form of the same schema.
   full.forEach(({ book: b }, p) => {
     if (b.denominator !== 0 || b.rules.some((r) => r.hands.length !== 1))
@@ -365,7 +430,7 @@ export function certify(files: CertificateFiles) {
   const bytes = seats[0].bytes + seats[1].bytes,
     fullBytes = seats[0].fullBytes + seats[1].fullBytes;
   return {
-    format: 'riffle-certificate-1' as const,
+    format: 'riffle-certificate-2' as const,
     limits,
     pot,
     sha256: {
@@ -392,13 +457,16 @@ export function certify(files: CertificateFiles) {
 }
 export type Certificate = ReturnType<typeof certify>;
 
-/** The policy a reader recovers from the two baseline files: unreachable hands
- * take the first legal action. Scoring this, not the solver's raw rows, keeps
- * every in-memory number identical to the one computed from disk. */
+/** The search's working copy of the baseline: the weights stored in the two
+ * baseline files, with unreachable hands on the first legal action. A stored
+ * row that sums to exactly one is what the decoder plays. Any other row is
+ * rescaled by the decoder (`decodeRow`), so numbers computed from this copy can
+ * differ from a certificate's in their last digits. Only the certificate, read
+ * from disk, decides whether a playbook passes. */
 export function asWritten(game: Game, tables: Tables): Tables {
   const out: Tables = [];
   for (const p of [0, 1] as const) {
-    const read = bookTables(game, JSON.parse(JSON.stringify(fullBook(game, p, tables))));
+    const read = bookTables(game, JSON.parse(JSON.stringify(fullBook(game, p, tables))), true);
     for (const d of game.own[p]) out[d.id] = read[d.id];
   }
   return out;
