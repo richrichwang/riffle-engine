@@ -12,6 +12,11 @@ points and the recorded action is the one that continues the hand, so all
 paths see exactly the same states. This uses the stand-in skeleton unless
 --skeleton names the pinned one, and it measures whether actions differ. It
 says nothing about which path wins.
+
+The fixture header names the environment it was recorded in. The default
+player's actions are not bit-identical across platforms, so a path equals
+the recording only in that environment. Paths compared with each other in
+one run are always computed in the same environment.
 """
 import argparse
 import ctypes as ct
@@ -19,7 +24,9 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import platform
 import random
+import re
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -30,6 +37,57 @@ SEGMENT = 50
 # Share of the pot after calling. Half and full pot are sizes the trained
 # tree knows. The others are the unusual sizes public opponents use.
 SIZES = (.5, .5, 1., 1., .33, .4, .6, .75, 1.25, 1.5, 2.5)
+
+
+# What must agree with the fixture header for the recording to be reproduced
+# exactly. The compiler fixes the standard library whose std::sort orders
+# tied holdings in equity.cpp, the C library supplies exp(), and the
+# interpreter drives the scripted opponent. numpy is recorded but the
+# default player does not import it.
+EXACT_KEYS = ("system", "machine", "libc", "compiler", "python")
+
+
+def compiler_of(kernel):
+    """Compiler named in an ELF kernel's .comment section. None when absent, as in Mach-O."""
+    found = re.findall(rb"GCC: \([^\0\n]{0,80}\) [0-9][^\0\n]{0,40}|clang version [^\0\n]{1,80}",
+                       Path(kernel).read_bytes())
+    return "; ".join(sorted({x.decode("ascii", "replace") for x in found})) or None
+
+
+def environment(kernel):
+    """Platform, interpreter, numpy and kernel compiler. No host, user or path names."""
+    try:
+        from importlib.metadata import version
+        numpy = version("numpy")
+    except Exception:
+        numpy = None
+    # macOS ships its C library with the system and gives it no version of its own.
+    mac = platform.mac_ver()[0]
+    return dict(system=platform.system(), machine=platform.machine(),
+                libc=" ".join(platform.libc_ver()).strip() or (f"macOS {mac}" if mac else None),
+                python=platform.python_version(), numpy=numpy, compiler=compiler_of(kernel))
+
+
+def environment_gaps(recorded, here):
+    """Names of the settings that keep `here` from being the recording environment."""
+    if not recorded:
+        return ["environment (the fixture header names none)"]
+    minor = lambda text: ".".join(str(text).split(".")[:2])
+    gaps = []
+    for key in EXACT_KEYS:
+        a, b = recorded.get(key), here.get(key)
+        if key == "python":
+            a, b = minor(a), minor(b)
+        # An unknown compiler cannot be shown to be the recording one.
+        if a != b or (key == "compiler" and a is None):
+            gaps.append(key)
+    return gaps
+
+
+def describe(env):
+    env = env or {}
+    return (f"{env.get('system')} {env.get('machine')}, {env.get('libc') or 'no libc version'}, "
+            f"{env.get('compiler') or 'unknown compiler'}, Python {env.get('python')}, numpy {env.get('numpy')}")
 
 
 def setup(code, kernel, skeleton):
@@ -147,8 +205,9 @@ def record(args):
     player, actions, states = setup(args.code, args.kernel, args.skeleton)
     if args.hands % SEGMENT:
         raise ValueError(f"hands must be a multiple of {SEGMENT}")
-    lines = [json.dumps(dict(fixture=2, seed=args.seed, hands=args.hands, segment=SEGMENT,
-                             driver="match", opponent="replay24.Sizer", clock=60.0),
+    lines = [json.dumps(dict(fixture=3, seed=args.seed, hands=args.hands, segment=SEGMENT,
+                             driver="match", opponent="replay24.Sizer", clock=60.0,
+                             environment=environment(args.kernel)),
                         separators=(",", ":"))]
     total = 0
     for n in range(args.hands):
@@ -314,8 +373,11 @@ def replay(args):
     for i, a in enumerate(labels):
         for b in labels[i+1:]:
             compare[f"{b} vs {a}"] = differing(taken[b], taken[a])
+    here = environment(args.kernel)
+    gaps = environment_gaps(head.get("environment"), here)
     out = dict(fixture=dict(file=Path(args.fixture).name, sha256=digest, **head),
                skeleton="stand-in" if getattr(sys.modules["skeleton"], "STANDIN", False) else "external",
+               environment=here, recording_environment=not gaps, environment_gaps=gaps,
                paths=results, compare=compare)
     text = json.dumps(out, indent=1)
     if args.out:
@@ -323,6 +385,10 @@ def replay(args):
     for key, value in compare.items():
         print(key, value["differing"], "of", value["decisions"], "differ;",
               " ".join(f"{s}:{d}/{n}" for s, (n, d) in value["by_street"].items()))
+    if gaps:
+        print(f"NOTE: not the recording environment ({', '.join(gaps)} differ). Recorded on "
+              f"{describe(head.get('environment'))}; running on {describe(here)}. Counts against "
+              "'recorded' include platform differences; only paths run here compare like with like.")
     return out
 
 
