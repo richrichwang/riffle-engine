@@ -1,0 +1,25 @@
+# Adapter that drives b-inary/postflop-solver for scripts/peers2-run.py.
+# The solver itself is not in this repository: it is read from /peers/postflop-solver
+# inside the bench container (see research/solver/peers2.md).
+[package]
+name = "peers2-pfs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# bincode (save and load) is not needed; rayon is the solver's own parallel backend.
+# Named directly only to set and report the worker count; the version is the one the solver resolves to.
+rayon = "1.8"
+postflop-solver = { path = "/peers/postflop-solver", default-features = false, features = ["rayon"] }
+
+[features]
+# The solver's optional allocator for the solve loop. Needs unstable compiler features.
+custom-alloc = ["postflop-solver/custom-alloc"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false

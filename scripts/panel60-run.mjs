@@ -417,7 +417,8 @@ async function run(file, o) {
 // ------------------------------------------------------------------- score
 // The shared evaluator. `game.replay(profile)` evaluates any complete policy
 // on every physical runout: its value and both best responses.
-async function evaluator(tree) {
+// Exported for scripts/peers2-score.mjs, which scores two more solvers' policies with `score`.
+export async function evaluator(tree) {
   const { solveWideFlop, solveWideTurn } = await here('research/solver/wide.ts');
   const { cardName } = await here('shared/analyzer.ts');
   const { audit } = await here('scripts/flop12audit.mjs');
@@ -460,6 +461,8 @@ async function evaluator(tree) {
   };
   return {
     states,
+    /** Any complete policy table, one Float64Array of hands x actions per state, in the order of `states`. */
+    score,
     /** Riffle native: export in batches at a fixed update count, then score. */
     async riffle(engine, iterations, expect) {
       const table = new Array(states.length);
