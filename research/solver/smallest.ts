@@ -17,6 +17,7 @@
 // The result is the smallest plan FOUND. Nothing here proves a minimum.
 import { cardName } from '../../shared/analyzer.js';
 import {
+  asWritten,
   evaluate,
   handLabel,
   judge,
@@ -49,8 +50,10 @@ type Node = {
 };
 type Candidate = { nodes: Node[]; digits: number[] };
 
-export function smallestPlaybook(game: Game, full: Tables, p: Seat, options: SmallestOptions = {}) {
+export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: SmallestOptions = {}) {
   const started = performance.now();
+  // Work from the policy exactly as the baseline files will state it.
+  const full = asWritten(game, solved);
   const { deadlineMs = 20_000, round = 2 } = options;
   const expired = () => performance.now() - started > deadlineMs;
   const q: Seat = p === 0 ? 1 : 0;

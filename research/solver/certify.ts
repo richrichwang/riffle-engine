@@ -92,7 +92,11 @@ export type Game = ReturnType<typeof prepare>;
 export function prepare(spot: RiverSpot) {
   validateSpot(spot, 1);
   const { root, decisions } = buildTree(spot);
-  const hands: [Hand[], Hand[]] = [spot.ranges[0].map((h) => h.hand), spot.ranges[1].map((h) => h.hand)];
+  // Cards of a hand in one fixed order, so that a game read back from its file
+  // is scored with exactly the same arithmetic as the game it was written from.
+  const ordered = ({ hand }: { hand: Hand }): Hand =>
+    hand[0] < hand[1] ? [hand[0], hand[1]] : [hand[1], hand[0]];
+  const hands: [Hand[], Hand[]] = [spot.ranges[0].map(ordered), spot.ranges[1].map(ordered)];
   const match = new Matchups(spot.board, hands);
   const weights = spot.ranges.map((r) => Float64Array.from(r, (h) => h.weight));
   const mass = match.compatible(0, weights[1]).reduce((s, w, i) => s + w * weights[0][i], 0);
@@ -387,6 +391,18 @@ export function certify(files: CertificateFiles) {
   };
 }
 export type Certificate = ReturnType<typeof certify>;
+
+/** The policy a reader recovers from the two baseline files: unreachable hands
+ * take the first legal action. Scoring this, not the solver's raw rows, keeps
+ * every in-memory number identical to the one computed from disk. */
+export function asWritten(game: Game, tables: Tables): Tables {
+  const out: Tables = [];
+  for (const p of [0, 1] as const) {
+    const read = bookTables(game, JSON.parse(JSON.stringify(fullBook(game, p, tables))));
+    for (const d of game.own[p]) out[d.id] = read[d.id];
+  }
+  return out;
+}
 
 /** Tables of a solver result in the same layout. */
 export function solutionTables(

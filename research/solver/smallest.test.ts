@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { solveRiver, type RiverSpot } from './river.js';
+import { certify, fullBook, gameFile, limits, prepare, solutionTables } from './certify.js';
+import { certifyPlain } from './certifyPlain.js';
+import { generatePanel, panelSpot, rng } from './riverPanel.js';
+import { lookupPlaybook } from './playbook.js';
+import { smallestPlaybook } from './smallest.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'riffle-smallest-'));
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+function shrink(spot: RiverSpot, seed: number, keep: number): RiverSpot {
+  const random = rng(seed);
+  const ranges = spot.ranges.map((range) => {
+    const list = range.slice();
+    while (list.length > keep) list.splice(Math.floor(random() * list.length), 1);
+    return list;
+  }) as RiverSpot['ranges'];
+  return { ...spot, ranges };
+}
+const games = generatePanel('unit', 5151, 2).games.map((g, i) => ({
+  id: g.id,
+  spot: shrink(panelSpot(g), 300 + i, 70),
+}));
+
+test('exports are certified from disk, smaller than the full policy, and explained', () => {
+  let explained = 0;
+  for (const [index, { id, spot }] of games.entries()) {
+    const sol = solveRiver(spot, 20_000, {
+      averaging: 'adaptive',
+      targetExploitability: 0.0004 * spot.pot,
+    });
+    const game = prepare(spot);
+    const tables = solutionTables(game, sol.strategy);
+    const files = {
+      game: join(dir, id + '-game.json'),
+      full: [join(dir, id + '-full0.json'), join(dir, id + '-full1.json')] as [string, string],
+      book: [join(dir, id + '-book0.json'), join(dir, id + '-book1.json')] as [string, string],
+    };
+    writeFileSync(files.game, JSON.stringify(gameFile(spot)));
+    const results = ([0, 1] as const).map((p) => {
+      writeFileSync(files.full[p], JSON.stringify(fullBook(game, p, tables)));
+      const r = smallestPlaybook(game, tables, p, { deadlineMs: 10_000, round: index % 4 === 3 ? 1 : 2 });
+      writeFileSync(files.book[p], JSON.stringify(r.book));
+      return r;
+    });
+    const certificate = certify(files);
+    assert.ok(certificate.verified, id);
+    assert.ok(certificate.ratio > 2, id + ' ratio ' + certificate.ratio);
+    assert.ok(certificate.increase <= limits.absolute * spot.pot);
+    const plain = certifyPlain(files);
+    for (const p of [0, 1] as const) {
+      const r = results[p],
+        seat = certificate.seats[p];
+      assert.equal(r.label, 'smallest found');
+      // The search and the certificate read the same numbers: no drift between
+      // what was optimized in memory and what is on disk.
+      assert.equal(r.floorDrop, seat.floorDrop, id);
+      assert.equal(r.bytes, seat.bytes);
+      assert.equal(r.rules, seat.rules);
+      assert.ok(r.rules < r.hands);
+      assert.ok(Math.abs(plain.seats[p].floor - seat.floor) <= 1e-5 * spot.pot);
+      assert.ok(Math.abs(plain.seats[p].value - seat.value) <= 1e-5 * spot.pot);
+      // The existing decoder reads the export.
+      const hand = spot.ranges[p].find((h, k) => game.alive[p][k])!.hand;
+      for (const d of r.book.decisions) {
+        const { mix } = lookupPlaybook(r.book, hand, d.line);
+        assert.ok(Math.abs(mix.reduce((s, v) => s + v, 0) - 1) < 1e-12);
+      }
+      if (r.rejected) {
+        explained++;
+        assert.ok(r.rejected.failed.length > 0);
+        assert.ok(r.rejected.bytes < r.bytes || r.rejected.rules < r.rules);
+        assert.ok(r.rejected.worstHands.length > 0);
+      }
+    }
+  }
+  assert.ok(explained > 0);
+});
+
+test('an expired search hands back the full policy, which certifies at 1x', () => {
+  const { id, spot } = games[1];
+  const sol = solveRiver(spot, 20_000, { averaging: 'adaptive', targetExploitability: 0.0004 * spot.pot });
+  const game = prepare(spot);
+  const tables = solutionTables(game, sol.strategy);
+  const files = {
+    game: join(dir, id + '-x-game.json'),
+    full: [join(dir, id + '-x-full0.json'), join(dir, id + '-x-full1.json')] as [string, string],
+    book: [join(dir, id + '-x-book0.json'), join(dir, id + '-x-book1.json')] as [string, string],
+  };
+  writeFileSync(files.game, JSON.stringify(gameFile(spot)));
+  for (const p of [0, 1] as const) {
+    writeFileSync(files.full[p], JSON.stringify(fullBook(game, p, tables)));
+    const r = smallestPlaybook(game, tables, p, { deadlineMs: -1 });
+    assert.equal(r.label, 'full policy');
+    assert.equal(r.rejected, null);
+    writeFileSync(files.book[p], JSON.stringify(r.book));
+  }
+  const certificate = certify(files);
+  assert.ok(certificate.verified);
+  assert.equal(certificate.ratio, 1);
+  assert.equal(certificate.increase, 0);
+});
