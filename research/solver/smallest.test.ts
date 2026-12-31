@@ -9,6 +9,7 @@ import { certifyPlain } from './certifyPlain.js';
 import { generatePanel, panelSpot, rng } from './riverPanel.js';
 import { lookupPlaybook } from './playbook.js';
 import { smallestPlaybook } from './smallest.js';
+import { packBook, unpackBook } from './bookPack.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'riffle-smallest-'));
 test.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -55,7 +56,7 @@ test('exports are certified from disk, smaller than the full policy, and explain
     for (const p of [0, 1] as const) {
       const r = results[p],
         seat = certificate.seats[p];
-      assert.equal(r.label, 'smallest found');
+      assert.ok(r.label === 'smallest found' || r.label === 'minimum');
       // The search and the certificate read the same numbers: no drift between
       // what was optimized in memory and what is on disk.
       assert.equal(r.floorDrop, seat.floorDrop, id);
@@ -70,6 +71,13 @@ test('exports are certified from disk, smaller than the full policy, and explain
         const { mix } = lookupPlaybook(r.book, hand, d.line);
         assert.ok(Math.abs(mix.reduce((s, v) => s + v, 0) - 1) < 1e-12);
       }
+      // The packed binary form round-trips to the same playbook.
+      const packed = packBook(r.book);
+      assert.deepEqual(unpackBook(packed, r.book), r.book);
+      assert.ok(packed.length < r.bytes);
+      assert.throws(() => unpackBook(packed.subarray(1), r.book));
+      assert.ok(r.bytes >= r.lowerBoundBytes);
+      assert.ok(r.worstHands.length > 0 && r.worstHands[0].chips >= r.worstHands.at(-1)!.chips);
       if (r.rejected) {
         explained++;
         assert.ok(r.rejected.failed.length > 0);

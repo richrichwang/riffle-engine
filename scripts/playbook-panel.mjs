@@ -51,6 +51,27 @@ export function summarize(results) {
       0,
       ...verified.flatMap((r) => r.certificate.seats.map((s) => (s.floorDrop / r.certificate.pot) * 100)),
     ),
+    rulesPerSeat: {
+      median: median(results.flatMap((r) => r.certificate.seats.map((s) => s.rules))),
+      max: Math.max(...results.flatMap((r) => r.certificate.seats.map((s) => s.rules))),
+    },
+    labels: results.flatMap((r) => r.seats.map((s) => s.label ?? 'n/a')).reduce((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {}),
+    bytesOverSchemaLowerBound: results.every((r) => r.seats.every((s) => s.lowerBoundBytes))
+      ? {
+          aggregate:
+            results.reduce((t, r) => t + r.certificate.bytes, 0) /
+            results.reduce((t, r) => t + r.seats.reduce((u, s) => u + s.lowerBoundBytes, 0), 0),
+          worstGame: Math.max(...results.map((r) => r.certificate.bytes / r.seats.reduce((u, s) => u + s.lowerBoundBytes, 0))),
+        }
+      : null,
+    medianGzipRatio: median(results.map((r) => (r.status === 'verified' ? r.certificate.gzipRatio : 1))),
+    medianPackedBinaryRatio: results.every((r) => r.packed) ? median(results.map((r) => (r.status === 'verified' ? r.packed.ratio : 1))) : null,
+    decoder: results.every((r) => r.decoder)
+      ? {
+          maxParseAndValidateMs: Math.max(...results.flatMap((r) => r.decoder.map((d) => d.parseAndValidateMs))),
+          maxLookupMicroseconds: Math.max(...results.flatMap((r) => r.decoder.map((d) => d.lookupMicroseconds))),
+        }
+      : null,
     exportMs: { median: median(results.map((r) => r.exportMs)), max: Math.max(...results.map((r) => r.exportMs)) },
     belowFiveTimes: results.filter((r) => r.countedRatio < 5).map((r) => r.id + ' ' + r.status + ' x' + r.countedRatio.toFixed(2)),
   };

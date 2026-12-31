@@ -357,7 +357,7 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
     if (s.pass && (!best || s.bytes < best.bytes)) best = s;
     return s.pass;
   };
-  const grids = round === 1 ? [2] : [1, 2, 3];
+  const grids = round === 1 ? [2] : [0, 1, 2, 3];
   const coarsest: { digits: number; count: number }[] = [];
   for (const digits of grids) {
     if (expired()) break;
@@ -499,6 +499,20 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
   }
 
   const fullRules = alive.length;
+  // No file in this schema can be shorter than one rule that lists every
+  // reachable hand with one-character weights. A plan of exactly that size is a
+  // proven minimum; anything larger is only the smallest found.
+  const lowerBoundBytes = JSON.stringify({
+    ...header,
+    denominator: 1,
+    decisions,
+    rules: [
+      {
+        hands: alive.map((i) => labels[i]),
+        rows: own.map((d) => d.actions.map((_, a) => Number(a === 0))),
+      },
+    ],
+  } satisfies Playbook).length;
   if (!best) {
     // Nothing passed in time: hand back the full policy, one rule per hand.
     const rows = alive.map((i) =>
@@ -517,7 +531,10 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
       hands: fullRules,
       pools: leaves.length,
       bytes: JSON.stringify(book).length,
+      lowerBoundBytes,
       floorDrop: 0,
+      valueLoss: 0,
+      worstHands: [] as { hand: string; chips: number }[],
       evaluations,
       ms: performance.now() - started,
       expired: expired(),
@@ -580,14 +597,23 @@ export function smallestPlaybook(game: Game, solved: Tables, p: Seat, options: S
       worstHands: worst,
     };
   }
+  const conceded = losses(result, result.response);
+  const worstHands = alive
+    .map((i) => ({ hand: labels[i], chips: conceded[i] }))
+    .sort((a, b) => b.chips - a.chips)
+    .slice(0, 5);
   return {
     book: result.book,
-    label: 'smallest found' as const,
+    label: result.bytes === lowerBoundBytes ? ('minimum' as const) : ('smallest found' as const),
     rules: result.book.rules.length,
     hands: fullRules,
     pools: leaves.length,
     bytes: result.bytes,
+    lowerBoundBytes,
     floorDrop: result.verdict.floorDrop,
+    valueLoss: baseline.value - result.value,
+    // Hands that lose most, in chips per deal, to the best response against this plan.
+    worstHands,
     evaluations,
     ms: performance.now() - started,
     expired: expired(),

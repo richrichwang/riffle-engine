@@ -14,6 +14,9 @@ import { solveRiverAuto, riverBackend } from '../research/solver/backend.ts';
 import { distillPlaybook } from '../research/solver/playbook.ts';
 import { certify, fullBook, gameFile, prepare, solutionTables } from '../research/solver/certify.ts';
 import { certifyPlain } from '../research/solver/certifyPlain.ts';
+import { bookTables } from '../research/solver/certify.ts';
+import { packBook, unpackBook } from '../research/solver/bookPack.ts';
+import { lookupPlaybook } from '../research/solver/playbook.ts';
 
 export const exportCapMs = 60_000;
 const [panelFile, id, out, method = 'smallest', fraction = '0.0004'] = process.argv.slice(2);
@@ -92,21 +95,61 @@ const certificate = certify(files);
 const certifyMs = performance.now() - t;
 if (status === 'verified' && !certificate.verified) throw new Error('Certificate changed between reads.');
 if (!certificate.solvedOK) status = 'unsolved';
-// The slow second evaluator, on games small enough for plain enumeration.
+// The slow second evaluator, by plain enumeration over every pair of hands.
 let plain = null;
-if (game.hands[0].length * game.hands[1].length <= 40_000) {
+if (game.hands[0].length * game.hands[1].length <= 2_000_000) {
+  t = performance.now();
   const second = certifyPlain(files);
   let worst = 0;
   for (const p of [0, 1])
     for (const key of ['baseValue', 'baseFloor', 'value', 'floor'])
       worst = Math.max(worst, Math.abs(second.seats[p][key] - certificate.seats[p][key]));
-  plain = { worstDifferenceOfPot: worst / spot.pot, agrees: worst <= 1e-5 * spot.pot };
+  plain = {
+    worstDifferenceOfPot: worst / spot.pot,
+    agrees: worst <= 1e-5 * spot.pot,
+    ms: performance.now() - t,
+  };
   if (!plain.agrees) status = 'evaluators-disagree';
 }
 function brief(c) {
   const { sha256, limits, ...rest } = c;
   return rest;
 }
+// Reported separately from the JSON ratio: packed binary sizes of the shipped
+// files, and what a reader pays to load one and look a hand up.
+const shipped = files.book.map((f) => readFileSync(f, 'utf8'));
+const baseline = files.full.map((f) => readFileSync(f, 'utf8'));
+const packedBytes = shipped.map((text) => {
+  const book = JSON.parse(text);
+  const bytes = packBook(book);
+  if (JSON.stringify(unpackBook(bytes, book)) !== JSON.stringify({ ...book, seat: book.seat, denominator: book.denominator, rules: book.rules }))
+    throw new Error('Packed playbook did not round-trip.');
+  return bytes.length;
+});
+const packedFullBytes = baseline.map((text) => packBook(JSON.parse(text)).length);
+const decoder = shipped.map((text) => {
+  const loads = [];
+  for (let k = 0; k < 5; k++) {
+    const start = performance.now();
+    bookTables(game, JSON.parse(text));
+    loads.push(performance.now() - start);
+  }
+  const book = JSON.parse(text);
+  const seat = book.seat;
+  const start = performance.now();
+  let lookups = 0;
+  game.hands[seat].forEach((hand, k) => {
+    if (!game.alive[seat][k]) return;
+    for (const d of book.decisions) {
+      lookupPlaybook(book, hand, d.line);
+      lookups++;
+    }
+  });
+  return {
+    parseAndValidateMs: loads.sort((a, b) => a - b)[2],
+    lookupMicroseconds: ((performance.now() - start) * 1000) / lookups,
+  };
+});
 const result = {
   id,
   category: g.category,
@@ -124,6 +167,12 @@ const result = {
   certificate,
   rejected,
   plain,
+  packed: {
+    bytes: packedBytes,
+    fullBytes: packedFullBytes,
+    ratio: (packedFullBytes[0] + packedFullBytes[1]) / (packedBytes[0] + packedBytes[1]),
+  },
+  decoder,
   seats: notes,
 };
 writeFileSync(join(dir, 'result.json'), JSON.stringify(result));
