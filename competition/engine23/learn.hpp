@@ -1,5 +1,5 @@
 #pragma once
-#include "tree.hpp"
+#include "lineage.hpp"
 #include <atomic>
 #include <fstream>
 #include <cstring>
@@ -22,11 +22,12 @@ struct alignas(64) Cell {
   uint64_t count[4]{},reserved[2]{};
 };
 static_assert(sizeof(Cell)==128);
-constexpr uint64_t checkpointVersion=2303;
 #else
 using Cell=Compact;
-constexpr uint64_t checkpointVersion=2301;
 #endif
+// 2310 carries a lineage block for both precisions. 2301 (compact) and 2303
+// (double) are the earlier layouts without one.
+constexpr uint64_t checkpointVersion=2310;
 using Vector=std::array<float,4>;
 struct Step {
   double inv,q;
@@ -40,11 +41,22 @@ struct Meta {
   u64 magic=0x3332454c46464952ULL,version=checkpointVersion,seed=231217,hands=0,scale=2,learned=0,guests=15,rows=0;
   Stats stats;
 };
+// How a caller may open a checkpoint. The default is the strict one: same
+// regret rule and same precision as this build, lineage present.
+struct Access {
+  bool reader=false;  // only the averages are read: any rule, and the double build may read compact cells
+  bool widen=false;   // the operator asked for compact cells to continue in double precision
+  int declared=-1;    // the operator's statement of the rule of a 2301 or 2303 snapshot
+  bool native=false;  // the caller validated its own version tag (distributed.cpp)
+};
 struct Model {
   Meta h;
   Tree t;
   std::vector<Cell> cells;
   std::vector<std::atomic<bool>> locks;
+  Lineage lineage;
+  std::vector<Segment> history;
+  Digest source{};  // SHA-256 of the file load() read
   explicit Model(Meta m):h(m),t(m.scale,m.learned),cells(t.rows),locks(t.rows){
     check(m.guests<100 && m.seed && m.scale<=16 && m.learned<=2,"invalid settings");
     h.rows=t.rows;
@@ -61,58 +73,143 @@ struct Model {
   }
   void leave(int i){locks[i].store(false,std::memory_order_release);}
   u64 digest()const{
-    u64 v=14695981039346656037ULL;
-    auto add=[&](const void* base,size_t n){
-      auto p=static_cast<const unsigned char*>(base);
-      for(size_t i=0;i<n;++i)v=(v^p[i])*1099511628211ULL;
-    };
-    add(&h,sizeof(h));add(cells.data(),cells.size()*sizeof(Cell));return v;
+    u64 v=fnvStart;
+    fnv(v,&h,sizeof(h));fnv(v,cells.data(),cells.size()*sizeof(Cell));return v;
+  }
+  // Start the segment written by this process.
+  void begin(u64 kind,u64 threads,u64 ranks) {
+    Segment s;
+    s.first=s.last=h.hands;s.threads=threads;s.ranks=ranks;s.kind=kind;s.parent=source;s.stamp();
+    history.push_back(s);
   }
   void save(const std::string& path)const {
+    check(h.version!=checkpointVersion||!history.empty(),"checkpoint without history");
     auto sum=digest();
     std::ofstream f(path+".part",std::ios::binary);
-    f.write((const char*)&h,sizeof(h)).write((const char*)cells.data(),sizeof(Cell)*cells.size()).write((const char*)&sum,sizeof(sum));
+    f.write((const char*)&h,sizeof(h));
+    if(h.version==checkpointVersion) {
+      Lineage l=lineage;
+      l.segments=history.size();
+      u64 head=fnvStart;
+      fnv(head,&h,sizeof(h));fnv(head,&l,sizeof(l));fnv(head,history.data(),history.size()*sizeof(Segment));
+      f.write((const char*)&l,sizeof(l)).write((const char*)history.data(),history.size()*sizeof(Segment)).write((const char*)&head,sizeof(head));
+    }
+    f.write((const char*)cells.data(),sizeof(Cell)*cells.size()).write((const char*)&sum,sizeof(sum));
     f.close();
     check(f.good()&&std::rename((path+".part").c_str(),path.c_str())==0,"checkpoint write failed");
   }
+  static bool legacy(u64 version){return version==2301||version==2303;}
   static Meta header(const std::string& path) {
     std::ifstream f(path,std::ios::binary);
     Meta m;
     f.read((char*)&m,sizeof(m));
-    check(f.good()&&m.magic==Meta{}.magic&&(m.version==checkpointVersion || m.version==2301)&&m.scale<=16&&m.learned<=2&&m.hands<=1000000000000000ULL,"invalid checkpoint");
+    check(f.good()&&m.magic==Meta{}.magic&&(m.version==checkpointVersion || legacy(m.version))&&m.scale<=16&&m.learned<=2&&m.hands<=1000000000000000ULL,"invalid checkpoint");
     return m;
   }
-  void load(const std::string& path) {
+  // Read Meta and the lineage block. Leaves the stream at the first cell.
+  static void head(std::ifstream& f,Meta& m,Lineage& l,std::vector<Segment>& past) {
+    f.read((char*)&m,sizeof(m));
+    check(f.good()&&m.magic==Meta{}.magic,"invalid checkpoint");
+    if(m.version!=checkpointVersion)return;
+    u64 sum=0,expect=fnvStart;
+    f.read((char*)&l,sizeof(l));
+    check(f.good()&&l.magic==Lineage{}.magic&&l.rule<=ruleSigned&&l.precision<=cellsDouble&&l.declared<=1&&
+          l.segments&&l.segments<=1048576,"invalid checkpoint lineage");
+    past.resize(l.segments);
+    f.read((char*)past.data(),past.size()*sizeof(Segment)).read((char*)&sum,sizeof(sum));
+    fnv(expect,&m,sizeof(m));fnv(expect,&l,sizeof(l));fnv(expect,past.data(),past.size()*sizeof(Segment));
+    check(f.good()&&sum==expect,"corrupt checkpoint lineage");
+    for(auto& s:past)check(s.kind<=kindSync&&s.precision<=cellsDouble&&s.first<=s.last&&!s.revision[sizeof(s.revision)-1],"invalid checkpoint lineage");
+  }
+  void load(const std::string& path,Access how={}) {
+    source=fileDigest(path);
     std::ifstream f(path,std::ios::binary);
-    u64 sum=0;
-    f.read((char*)&h,sizeof(h));
-    check(f.good()&&h.scale==u64(t.scale)&&h.learned==u64(t.learned)&&h.rows==cells.size()&&
+    lineage=Lineage{};history.clear();
+    head(f,h,lineage,history);
+    check(h.scale==u64(t.scale)&&h.learned==u64(t.learned)&&h.rows==cells.size()&&
           h.seed&&h.guests<100,"checkpoint mismatch");
-#ifdef RIFFLE_LONG
-    if(h.version==2301) {
-      u64 hash=14695981039346656037ULL;
-      auto add=[&](const void* p,size_t n){
-        auto q=static_cast<const unsigned char*>(p);
-        for(size_t i=0;i<n;i++)hash=(hash^q[i])*1099511628211ULL;
-      };
-      add(&h,sizeof(h));
+    if(legacy(h.version)) {
+      check(!how.reader&&!how.native&&how.declared>=0,
+            "this snapshot does not record its regret rule. Migrate it with the trainer for its rule and precision: --migrate FILE --legacy-rule floored|signed --out NEW");
+      lineage.rule=how.declared;lineage.precision=h.version==2303;lineage.declared=1;
+      Segment s;
+      s.last=h.hands;s.kind=kindAdopted;s.precision=lineage.precision;s.parent=source;s.stamp();
+      history.push_back(s);
+    }else if(h.version==checkpointVersion)
+      check(how.declared<0,"this checkpoint records its regret rule. Remove --legacy-rule");
+    else {
+      // A synchronous state file. It has no lineage block. Its updates are
+      // floored by construction and it is only read by its own precision.
+      check(how.native,"invalid checkpoint");
+      if(h.hands){
+        Segment s;
+        s.last=h.hands;s.kind=kindSync;s.parent=source;
+        history.push_back(s);
+      }
+    }
+    check(how.reader||lineage.rule==buildRule,std::string("this checkpoint holds ")+ruleName(lineage.rule)+
+          " regrets and this build keeps "+ruleName(buildRule)+" regrets. Use the matching trainer");
+    const bool same=lineage.precision==buildPrecision;
+    check(same||lineage.precision==cellsCompact,"this checkpoint is double precision. Use the long build");
+    check(same||how.reader||how.widen,"this checkpoint is compact and this build is double precision. "
+          "Use the compact trainer, or state the conversion with --from-precision compact");
+    check(!how.widen||!same,"--from-precision compact needs a compact checkpoint and a long build");
+    u64 sum=0,hash=fnvStart;
+    fnv(hash,&h,sizeof(h));
+    if(same) {
+      f.read((char*)cells.data(),sizeof(Cell)*cells.size());
+      fnv(hash,cells.data(),sizeof(Cell)*cells.size());
+    }else {
       Compact c;
       for(auto& r:cells){
-        f.read((char*)&c,sizeof(c));add(&c,sizeof(c));
+        f.read((char*)&c,sizeof(c));fnv(hash,&c,sizeof(c));
         for(int j=0;j<4;j++){
           r.regret[j]=c.regret[j];r.avg[j]=c.avg[j];r.base[j]=c.base[j];r.count[j]=c.count[j];
         }
       }
-      f.read((char*)&sum,sizeof(sum));
-      check(f.good()&&f.peek()==EOF&&hash==sum,"bad source checkpoint");
-      h.version=checkpointVersion;
-      return;
     }
-#endif
-    f.read((char*)cells.data(),sizeof(Cell)*cells.size()).read((char*)&sum,sizeof(sum));
-    check(f.good()&&f.peek()==EOF&&sum==digest(),"checkpoint mismatch");
+    f.read((char*)&sum,sizeof(sum));
+    check(f.good()&&f.peek()==EOF&&hash==sum,"checkpoint mismatch");
+    if(!how.native)h.version=checkpointVersion;
+    lineage.precision=buildPrecision;
   }
 };
+// One JSON object for any trainer checkpoint, whichever build reads it. The
+// state sum is verified. "state" is that sum: equal states give equal values
+// whatever their lineage. A 2301 or 2303 snapshot reports "unrecorded".
+inline std::string describe(const std::string& path) {
+  const auto sha=hexOf(fileDigest(path));
+  std::ifstream f(path,std::ios::binary);
+  Meta m;Lineage l;std::vector<Segment> past;
+  Model::head(f,m,l,past);
+  const bool old=Model::legacy(m.version);
+  check(old||m.version==checkpointVersion,"invalid checkpoint");
+  const u64 precision=old?m.version==2303:l.precision;
+  u64 hash=fnvStart,sum=0,left=m.rows;
+  fnv(hash,&m,sizeof(m));
+  std::vector<char> buffer(size_t(precision==cellsDouble?128:64)<<13);
+  while(left&&f.good()) {
+    size_t n=size_t(std::min<u64>(left,8192))*(precision==cellsDouble?128:64);
+    f.read(buffer.data(),n);fnv(hash,buffer.data(),n);left-=std::min<u64>(left,8192);
+  }
+  f.read((char*)&sum,sizeof(sum));
+  check(f.good()&&f.peek()==EOF&&hash==sum,"checkpoint mismatch");
+  char state[17];std::snprintf(state,sizeof(state),"%016llx",(unsigned long long)sum);
+  auto n=[](u64 x){return std::to_string(x);};
+  std::string out="{\"sha256\":\""+sha+"\",\"version\":"+n(m.version)+",\"seed\":"+n(m.seed)+",\"hands\":"+n(m.hands)+
+    ",\"resolution\":"+n(m.scale)+",\"cluster\":"+n(m.learned)+",\"population\":"+n(m.guests)+",\"rows\":"+n(m.rows)+
+    ",\"rule\":\""+(old?"unrecorded":ruleName(l.rule))+"\",\"ruleSource\":\""+(old?"none":l.declared?"declared":"trainer")+
+    "\",\"precision\":\""+precisionName(precision)+"\",\"state\":\""+state+"\",\"history\":[";
+  for(size_t i=0;i<past.size();i++) {
+    auto& s=past[i];
+    out+=std::string(i?",":"")+"{\"first\":"+n(s.first)+",\"last\":"+n(s.last)+",\"threads\":"+n(s.threads)+",\"ranks\":"+n(s.ranks)+
+      ",\"kind\":\""+(s.kind==kindAsync?"async":s.kind==kindSync?"sync":"adopted")+"\",\"precision\":\""+precisionName(s.precision)+
+      "\",\"parent\":"+(s.parent==Digest{}?"null":"\""+hexOf(s.parent)+"\"")+",\"revision\":\"";
+    for(const char* c=s.revision;*c;c++)out+=(*c>=32&&*c<127&&*c!='"'&&*c!='\\')?*c:'?';
+    out+="\"}";
+  }
+  return out+"]}";
+}
 // Regret matching on the positive part. With the default per-trajectory
 // floor every stored regret is already nonnegative, so this is unchanged.
 // RIFFLE_PLAIN_REGRET keeps signed cumulative regrets instead of flooring

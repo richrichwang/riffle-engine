@@ -10,6 +10,9 @@
 #define CLUSTER23
 #endif
 #endif
+#ifdef RIFFLE_PLAIN_REGRET
+#error The synchronous update floors every regret. There is no signed build.
+#endif
 #include "learn.hpp"
 #include <charconv>
 #include <omp.h>
@@ -253,6 +256,7 @@ int run(int argc,char** argv,const Team& team) {
   u64 hands=0,batch=8192,threads=1,every=0;
   string in,out,convert;
   bool configured=false,batchSet=false;
+  Access how;
   for(int i=1;i<argc;i+=2){
     check(i+1<argc,"missing value");
     string key=argv[i],v=argv[i+1];
@@ -277,8 +281,11 @@ int run(int argc,char** argv,const Team& team) {
     std::ifstream f(in,std::ios::binary);
     f.read((char*)&h,sizeof(h));
     check(f.good()&&h.magic==Meta{}.magic,"invalid state");
-    if(h.version!=Meta{}.version&&h.version!=2301){
+    // A trainer checkpoint must carry its lineage and hold floored regrets
+    // in this precision. Model::load refuses anything else.
+    if(h.version!=Meta{}.version&&!Model::legacy(h.version)){
       check(h.version>>32==version,"unknown algorithm");
+      how.native=true;
       auto saved=h.version&0xffffffffULL;
       check(!batchSet || batch==saved,"resume preserves batch");
       batch=saved;
@@ -312,7 +319,9 @@ int run(int argc,char** argv,const Team& team) {
   const char* where="cpu";
 #endif
   Model m(h);
-  if(!in.empty())m.load(in);
+  if(!in.empty())m.load(in,how);
+  // Only --export writes this history. The state files have no lineage block.
+  m.begin(kindSync,actual,team.ranks);
   m.h.version=(version<<32)|batch;
   team.verify(m.digest());team.verify(hands);
   auto* nodes=m.t.nodes.data();
@@ -362,6 +371,7 @@ int run(int argc,char** argv,const Team& team) {
     m.save(out);
     if(!convert.empty()) {
       m.h.version=Meta{}.version;
+      m.history.back().last=m.h.hands;
       m.save(convert);
       m.h.version=(version<<32)|batch;
     }

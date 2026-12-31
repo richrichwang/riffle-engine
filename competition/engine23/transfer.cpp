@@ -6,7 +6,8 @@ using namespace engine23;
 int main(int argc,char** argv)try{
   check(argc==5,"transfer input.ckpt prior.old prior_weight output.bin");
   check(std::string(argv[4])!=argv[1]&&std::string(argv[4])!=argv[2],"use a fresh output");
-  Model m(Model::header(argv[1]));m.load(argv[1]);
+  Access reader;reader.reader=true;
+  Model m(Model::header(argv[1]));m.load(argv[1],reader);
   check(!m.t.learned,"class order differs, cannot transfer into clustered policy");
   std::ifstream f(argv[2],std::ios::binary);
   u64 hands=0;
