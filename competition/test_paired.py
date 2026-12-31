@@ -12,6 +12,7 @@ import statistics as stats
 import tempfile
 
 import paired as tool
+import seeds as seed_lists
 from paired import (analyse, audit, bootstrap, compare, judge, load_plan, paired, percentile, render,
                     sign_flip, sign_flip_p, sign_p, t_quantile, write_plan)
 from report import confidence
@@ -270,7 +271,8 @@ assert held["bootstrap"]["seed"] == 99 and free["bootstrap"]["seed"] == 17 == to
 assert held["groups"]["4+5"]["chips"]["mean_exact"] == free["groups"]["4+5"]["chips"]["mean_exact"] == 4
 # A registered plan that is not the 160-seed design is labelled as registered but cannot pass.
 assert status(held, "registration") == "inconclusive" and held["verdict"]["verdict"] == "inconclusive"
-assert tool.conformance(plan) == ["6 seeds, not 160"]
+assert tool.conformance(plan) == ["6 seeds, not 160", "schema riffle-paired-plan/1 freezes nothing a runner checks; "
+                                 "a pass needs riffle-confirm-plan/1"]
 assert fails(lambda: analyse(good, "match", "new", plan))
 # What the plan lists and the log lacks is missing. What the log adds is flagged, not used.
 short = analyse([r for r in good if r["seed"] != 3], "new", "match", plan)
@@ -288,13 +290,14 @@ PASS = dict(gain=Fraction(5), gain_low=Fraction(1, 1000), gain_high=Fraction(12)
 def ruling(**change):
     out = judge(**{**PASS, **change})
     states = {c["name"]: c["status"] for c in out["checks"]}
-    assert len(states) == 6 and all(c["reason"] for c in out["checks"])
+    assert len(states) == 7 + ("runner" in change) and all(c["reason"] for c in out["checks"])
+    assert out["decision"] == "promote" if out["verdict"] == "pass" else out["decision"] in ("not promoted", "incomplete")
     return out["verdict"], states, out["chip_superiority"]
 
 
 # Exactly +5 with a lower bound above zero, a chip bound just above -3 and a fall of exactly 5.
 assert ruling() == ("pass", dict.fromkeys(["registration", "integrity", "match score", "chip rate",
-                                           "each opponent", "reliability"], "pass"), False)
+                                           "each opponent", "reliability", "clean run"], "pass"), False)
 # Match score: at least +5, and the lower bound must exceed zero.
 assert ruling(gain=Fraction(4999, 1000))[:2][1]["match score"] == "fail"
 assert ruling(gain=Fraction(4999, 1000))[0] == "fail"
@@ -325,19 +328,75 @@ assert ruling(failures=1)[1]["reliability"] == "fail" and ruling(failures=1)[0] 
 assert ruling(registration="unregistered log")[0] == "inconclusive"
 assert ruling(issues=1)[0] == "inconclusive" and ruling(issues=1)[1]["integrity"] == "inconclusive"
 assert ruling(registration="unregistered log", failures=2)[0] == "fail"
+# A failure row of the incumbent, an opponent or the harness: not the candidate's, and not a pass.
+assert ruling(others=1)[0] == "inconclusive" and ruling(others=1)[1]["clean run"] == "inconclusive"
+assert ruling(others=1)[1]["reliability"] == "pass" and ruling(others=3, failures=1)[0] == "fail"
+# A plan that binds a runner log: the log must agree with it.
+assert ruling(runner=[])[0] == "pass" and ruling(runner=[])[1]["runner log"] == "pass"
+assert ruling(runner=["the header names another plan hash"])[0] == "inconclusive"
+assert ruling(runner=["x"], failures=1)[0] == "fail"
+# The decision: promote on a pass; incomplete when the evidence is not all there; else not promoted.
+decision = lambda **change: judge(**{**PASS, **change})["decision"]   # noqa: E731
+assert decision() == "promote" and decision(runner=[]) == "promote"
+assert decision(issues=1) == "incomplete" and decision(runner=["x"]) == "incomplete"
+assert decision(gain=None, gain_low=None, gain_high=None) == "incomplete" and decision(opponents=None) == "incomplete"
+assert decision(issues=1, failures=1) == "incomplete"
+assert decision(failures=1) == decision(others=1) == decision(gain=Fraction(4)) == "not promoted"
+assert decision(gain_low=Fraction(0)) == decision(chip_low=Fraction(-3)) == "not promoted"
+assert decision(registration="unregistered log") == "not promoted"
+assert decision(opponents={"4": Fraction(-6), "5": Fraction(40)}) == "not promoted"
 # Floats compare the same way as fractions.
 assert judge(5.0, 0.001, 12.0, -2.99, 8.0, {"4": -5.0}, 0)["verdict"] == "pass"
 assert judge(5.0, 0.0, 12.0, -2.99, 8.0, {"4": -5.0}, 0)["verdict"] == "inconclusive"
 
 # ---- A full 160-seed confirmation -------------------------------------------------------
 
-SEEDS = range(41000, 41160)
+GENERATOR = 20261231
+SEEDS = seed_lists.confirmation(GENERATOR)
+INDEX = {seed: i for i, seed in enumerate(SEEDS)}
+S0, S2 = SEEDS[0], SEEDS[2]
+BOOK = "b" * 64
+CODE = dict(revision="c" * 40, tree="d" * 64)
+
+
+def confirm_plan(**change):
+    """A plan as confirm.py writes it: the fixed design plus what a runner must find."""
+    plan = dict(
+        schema=tool.CONFIRM_SCHEMA, name="confirmation", stage="confirmation", candidate="new", incumbent="match",
+        policies=dict(new=dict(mode="candidate", env={}, books=dict(
+            RIFFLE_CANDIDATE=dict(file="q0.h4.bin", sha256=BOOK, feature_mode=0))),
+            match=dict(mode="match", env={}, books={})),
+        opponents=["4", "5"], seeds=SEEDS, hands=1000, generator=dict(method=seed_lists.METHOD, seed=GENERATOR),
+        bootstrap_seed=20261230, bootstrap_draws=20000, harness=dict(pins_sha256="a" * 64, pkrbot="1.0.4"),
+        code=CODE, thresholds=dict(tool.THRESHOLDS))
+    return {**plan, **change}
+
+
+def freeze(path, content):
+    path.write_text(json.dumps(content, indent=2) + "\n")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def runner_log(rows, plan):
+    """The same matches as a confirm.py log: header, session, and typed rows with their live record."""
+    fingerprint = dict(code=dict(plan["code"], dirty=False), books=tool.planned_books(plan),
+                       kernel=dict(sha256="e" * 64), harness=dict(plan["harness"], python="3.12.3"),
+                       engine=dict(game_clock=60.0, response_timeout=10.0, hands=plan["hands"]))
+    out = [dict(type="header", schema=tool.LOG_SCHEMA, stage=plan["stage"], fingerprint=fingerprint,
+                plan=dict(name=plan["name"], sha256=plan["sha256"])),
+           dict(type="session", fingerprint_sha256=tool.fingerprint_digest(fingerprint))]
+    for row in rows:
+        books = plan["policies"][row["mode"]]["books"].values()
+        live = dict(policies=[dict(sha256=b["sha256"], feature_mode=b["feature_mode"]) for b in books],
+                    decisions=2000, lookups=1000 * bool(books), proposals=500 * bool(books), switches=15 * bool(books))
+        out.append(dict(row, type="match", stage=plan["stage"], live=live))
+    return out
 
 
 def result_160(mode, opponent, seed, seat):
     """Candidate +100 a match, drawing against 5 from seat 1 on 20 seeds. Incumbent +60,
     losing 40 against 5 from seat 1 on every third seed (54 of them)."""
-    i = seed - 41000
+    i = INDEX[seed]
     if opponent == "5" and seat == 1:
         if mode == "new" and i % 8 == 1:
             return 0
@@ -346,14 +405,17 @@ def result_160(mode, opponent, seed, seat):
     return 100 if mode == "new" else 60
 
 
-full = rows_for(result_160, SEEDS)
-assert len(full) == 1280 == 160 * 2 * 2 * 2
+bare_rows = rows_for(result_160, SEEDS)
+assert len(bare_rows) == 1280 == 160 * 2 * 2 * 2
 registered = work / "confirmation.json"
-digest = write_plan(registered, "confirmation", "new", "match", ["4", "5"], SEEDS, 20261230)
+digest = freeze(registered, confirm_plan())
 plan = load_plan(registered, digest)
-assert tool.conformance(plan) == [] and tool.conformance(dict(plan, opponents=["4", "9"], incumbent="blend",
-                                                              bootstrap_draws=10000)) != []
+assert tool.conformance(plan) == [] and len(tool.conformance(dict(plan, opponents=["4", "9"], incumbent="blend",
+                                                                  bootstrap_draws=10000))) == 4
+full = runner_log(bare_rows, plan)
+HEAD = 2                                                            # header and session come first
 done = analyse(full, "new", "match", plan)
+assert done["control"] == HEAD and done["runner"]["problems"] == []
 g = done["groups"]
 assert done["issues"] == [] and len(done["clean"]) == 160 and list(g) == ["4+5", "4", "5"]
 assert g["4+5"]["n"] == 160 and g["4+5"]["matches"] == 640 and g["4"]["matches"] == 320
@@ -380,10 +442,20 @@ for column, per_unit, block in ((units, Fraction(8, 100), score), (chip_units, 8
 assert score["sign_flip_p"] == 1 / 20001 == chips["sign_flip_p"]
 assert done["bootstrap"]["draws"] == 20000 and done["bootstrap"]["seed"] == 20261230
 assert status(done) == dict.fromkeys(["registration", "integrity", "match score", "chip rate",
-                                      "each opponent", "reliability"], "pass")
+                                      "each opponent", "reliability", "clean run", "runner log"], "pass")
 assert done["verdict"]["verdict"] == "pass" and done["verdict"]["chip_superiority"] is True
+assert done["verdict"]["decision"] == "promote"
 text = render(done)
-assert "Verdict: pass. Promote new. Chip superiority is also supported." in text
+assert "Verdict: pass. Promote new. Chip superiority is also supported." in text and "Decision: promote." in text
+# The same matches under a plan of the older schema, or without the runner's rows: registered, not a pass.
+legacy = work / "legacy.json"
+old = load_plan(legacy, write_plan(legacy, "confirmation", "new", "match", ["4", "5"], SEEDS, 20261230))
+for rows, registration in ((full, old), (bare_rows, old), (bare_rows, plan)):
+    other = analyse(rows, "new", "match", registration)
+    assert other["groups"] == g and other["verdict"]["verdict"] == "inconclusive", registration["schema"]
+    assert status(other, "registration" if registration is old else "runner log") == "inconclusive"
+assert analyse(bare_rows, "new", "match", plan)["verdict"]["decision"] == "incomplete"
+assert analyse(full, "new", "match", old)["verdict"]["decision"] == "not promoted"
 assert "160 deal seeds x 2 opponents (4, 5) x 2 seats x 2 policies = 1,280 matches, 1,280,000 hands" in text
 assert tool.small(0.0314) == "0.031" and tool.small(1 / 20001) == "5e-05" and "| 5e-05 |" in text
 assert "+6.9 [" in text and repr(float(score["low"])) in text and repr(float(chips["high"])) in text
@@ -392,8 +464,12 @@ assert analyse(full, "new", "match", plan)["groups"] == g                       
 loose = analyse(full, "new", "match", seed=20261230)
 assert "bootstrap" not in chips and "report.py" not in text      # one interval when registered
 free_chips = dict(loose["groups"]["4+5"]["chips"])
-assert free_chips.pop("bootstrap") == confidence([u / 80 for u in chip_units]) and "report.py bootstrap" in render(loose)
-assert free_chips == chips and loose["groups"]["4+5"]["score"] == score and loose["verdict"]["verdict"] == "inconclusive"
+# Unregistered, the seeds are taken in numerical order, so the resamples differ; the estimates do not.
+assert free_chips.pop("bootstrap") == confidence([chip_units[INDEX[s]] / 80 for s in sorted(SEEDS)])
+assert "report.py bootstrap" in render(loose) and loose["verdict"]["verdict"] == "inconclusive"
+for free_block, block in ((free_chips, chips), (loose["groups"]["4+5"]["score"], score)):
+    assert all(free_block[k] == block[k] for k in ("mean_exact", "signs", "n") if k in block)
+    assert abs(free_block["low"] - block["low"]) < 1 and abs(free_block["high"] - block["high"]) < 1
 assert "Verdict: inconclusive (exploratory reading, not a promotion decision). Retain match." in render(loose)
 
 # ---- Failures stay in the data and count ------------------------------------------------
@@ -401,28 +477,32 @@ assert "Verdict: inconclusive (exploratory reading, not a promotion decision). R
 
 def with_failure(mode, failure, **change):
     rows = [dict(row) for row in full]
-    row = next(r for r in rows if r["mode"] == mode and r["seed"] == 41002 and r["opponent"] == "4" and r["seat"] == 0)
+    row = next(r for r in rows if r.get("mode") == mode and r["seed"] == S2 and r["opponent"] == "4" and r["seat"] == 0)
     row.update(failure=failure, **change)
     return analyse(rows, "new", "match", plan)
 
 
 for kind in tool.KINDS:
-    row = dict(full[2], failure=dict(by="riffle", kind=kind))
-    assert audit(full[:2] + [row] + full[3:], "new", "match")["failures"]["new"] == [(kind, "new vs 5, seed 41000, seat 0")]
-for kind in ("timeout", "hidden_state"):
+    row = dict(bare_rows[2], failure=dict(by="riffle", kind=kind))
+    assert audit(bare_rows[:2] + [row] + bare_rows[3:], "new", "match")["failures"]["new"] \
+        == [(kind, f"new vs 5, seed {S0}, seat 0")]
+for kind in ("timeout", "hidden_state", "policy_inactive"):
     failed = with_failure("new", dict(by="riffle", kind=kind))
     assert failed["issues"] == [] and len(failed["clean"]) == 160 and failed["groups"]["4+5"]["n"] == 160
     assert failed["groups"]["4+5"]["record"][0] == (619, 20, 1)       # the +100 match is scored a loss
     assert failed["groups"]["4+5"]["chips"]["mean_exact"] == chips["mean_exact"]   # chips as recorded
-    assert failed["failures"]["new"] == [(kind, "new vs 4, seed 41002, seat 0")]
+    assert failed["failures"]["new"] == [(kind, f"new vs 4, seed {S2}, seat 0")]
     assert status(failed, "reliability") == "fail" and failed["verdict"]["verdict"] == "fail"
+    assert failed["verdict"]["decision"] == "not promoted"
     assert "Verdict: fail. Retain match." in render(failed) and f"1 {kind}" in render(failed)
 # Several failures in one match, and a clock at the limit with no failure record at all.
 assert len(with_failure("new", [dict(by="riffle", kind="timeout"), dict(by="riffle", kind="crash")])["failures"]["new"]) == 2
 late = with_failure("new", None, seconds=[60.0, 3.0])
-assert late["failures"]["new"] == [("timeout", "new vs 4, seed 41002, seat 0")] and late["verdict"]["verdict"] == "fail"
+assert late["failures"]["new"] == [("timeout", f"new vs 4, seed {S2}, seat 0")] and late["verdict"]["verdict"] == "fail"
 assert with_failure("new", None, seconds=[59.99, 3.0])["verdict"]["verdict"] == "pass"
-assert with_failure("new", None, seconds=[3.0, 60.5])["failures"]["opponent"] == [("timeout", "new vs 4, seed 41002, seat 0")]
+slow = with_failure("new", None, seconds=[3.0, 60.5])
+assert slow["failures"]["opponent"] == [("timeout", f"new vs 4, seed {S2}, seat 0")]
+assert slow["verdict"]["verdict"] == "inconclusive" and status(slow, "clean run") == "inconclusive"
 # A failed match with no chip result still counts as a loss, and the chip check cannot pass.
 blank = with_failure("new", dict(by="riffle", kind="crash"), chips=None, hands=412)
 assert blank["issues"] == [] and blank["groups"]["4+5"]["chips"] is None and blank["groups"]["4+5"]["chips_missing"] == 1
@@ -435,18 +515,25 @@ assert kinds(ragged) == ["malformed row"] and len(ragged["failures"]["new"]) == 
 theirs = with_failure("match", dict(by="riffle", kind="timeout"))
 assert theirs["groups"]["4+5"]["record"][1] == (585, 0, 55) and theirs["failures"]["match"] and not theirs["failures"]["new"]
 assert status(theirs, "reliability") == "pass" and "scored as losses, which favours new" in render(theirs)
+assert status(theirs, "clean run") == "inconclusive" and theirs["verdict"]["verdict"] == "inconclusive"
+# An opponent's failure leaves the scores as played, and the run is still not a clean one: no pass.
 guest = with_failure("new", dict(by="opponent", kind="illegal_action"))
-assert guest["groups"] == g and len(guest["failures"]["opponent"]) == 1 and guest["verdict"]["verdict"] == "pass"
+assert guest["groups"] == g and len(guest["failures"]["opponent"]) == 1
+assert status(guest, "clean run") == "inconclusive" and guest["verdict"]["verdict"] == "inconclusive"
+assert guest["verdict"]["decision"] == "not promoted" and "Promote new" not in render(guest)
 # Without a chip result an opponent's or the harness's failure leaves the match unscorable.
+broken = with_failure("new", dict(by="harness", kind="harness_error"), chips=None)
+assert kinds(broken) == ["malformed row"] and broken["verdict"]["decision"] == "incomplete"
 assert kinds(with_failure("new", dict(by="harness", kind="crash"), chips=None)) == ["malformed row"]
 
 # ---- One opponent falling by more than five points, end to end --------------------------
 
 # Against 4 the candidate loses 20 of 320 matches the incumbent wins: -6.25 points there.
-slip = analyse(rows_for(lambda mode, o, s, t: -100 if (mode, o, t) == ("new", "4", 0) and s % 8 == 0
-                        else result_160(mode, o, s, t), SEEDS), "new", "match", plan)
+slip = analyse(runner_log(rows_for(lambda mode, o, s, t: -100 if (mode, o, t) == ("new", "4", 0) and INDEX[s] % 8 == 0
+                                   else result_160(mode, o, s, t), SEEDS), plan), "new", "match", plan)
 assert slip["groups"]["4"]["score"]["mean_exact"] == Fraction(-25, 4)
 assert status(slip, "each opponent") == "fail" and slip["verdict"]["verdict"] == "fail"
+assert slip["verdict"]["decision"] == "not promoted" and status(slip, "runner log") == "pass"
 
 # ---- Time, memory and fallback counts ---------------------------------------------------
 
@@ -456,7 +543,7 @@ measured = [dict(row, seconds=[2.0 + row["seed"] % 3, 9.0], metrics=dict(peak_ki
 use = analyse(measured, "new", "match")["resources"]
 assert use["new"] == dict(matches=24, timed=24, seconds=72.0, slowest=4.0, opponent_slowest=9.0, measured=24,
                           peak_kib=21504, median_peak_kib=20992.0, counted=24,
-                          fallback=dict(off_tree=72, unvisited=24))
+                          fallback=dict(off_tree=72, unvisited=24), walled=0, wall=0, longest_wall=None)
 assert use["match"]["timed"] == use["match"]["measured"] == use["match"]["counted"] == 0
 assert "| new | 24 | 24 | 72.0 | 3.00 | 4.00 | 9.00 | 24 | 21.0 | 20.5 | 24 | off_tree 72, unvisited 24 |" \
     in render(analyse(measured, "new", "match"))
@@ -477,21 +564,32 @@ def run(*args):
 
 log = work / "log.ndjson"
 log.write_text("".join(json.dumps(row) + "\n" for row in full))
-made = work / "made.json"
-code, out = run("--new-plan", made, "--name", "cli", "--pair", "new", "match", "--opponents", "4", "5",
+# A plan written here registers the analysis; it freezes nothing a runner checks, so it cannot pass.
+old_made = work / "old-made.json"
+code, out = run("--new-plan", old_made, "--name", "old cli", "--pair", "new", "match", "--opponents", "4", "5",
                 "--first-deal-seed", 41000, "--deal-seeds", 160, "--bootstrap-seed", 20261230,
                 "--frozen", "books=abc123", "engine=def456", "--note", "synthetic")
-assert json.loads(made.read_text())["frozen"] == dict(books="abc123", engine="def456")
-made_digest = hashlib.sha256(made.read_bytes()).hexdigest()
-assert code == 0 and out.split() == [made_digest, "made.json"]
-assert run("--new-plan", made, "--name", "cli", "--pair", "new", "match", "--opponents", "4", "5",
+assert json.loads(old_made.read_text())["frozen"] == dict(books="abc123", engine="def456")
+old_digest = hashlib.sha256(old_made.read_bytes()).hexdigest()
+assert code == 0 and out.split() == [old_digest, "old-made.json"]
+assert run("--new-plan", old_made, "--name", "cli", "--pair", "new", "match", "--opponents", "4", "5",
            "--first-deal-seed", 41000, "--deal-seeds", 160, "--bootstrap-seed", 1)[0] == 2   # never overwritten
+old_log = work / "old-log.ndjson"
+old_log.write_text("".join(json.dumps(row) + "\n" for row in rows_for(
+    lambda mode, o, s, t: result_160(mode, o, SEEDS[s - 41000], t), range(41000, 41160))))
+code, out = run(old_log, "--plan", old_made, "--plan-sha256", old_digest)
+assert code == 0 and "(CONFIRMATORY, plan \"old cli\"" in out and "Verdict: inconclusive. Retain match." in out
+assert "Frozen with the plan, not checked here: books abc123, engine def456." in out
+assert "freezes nothing a runner checks" in out and "Decision: not promoted." in out
+# The runner's plan and the runner's log.
+made, made_digest = registered, digest
 saved = work / "out.json"
 code, out = run(log, "--plan", made, "--plan-sha256", made_digest, "--json", saved)
-assert code == 0 and "(CONFIRMATORY, plan \"cli\"" in out and "Verdict: pass. Promote new." in out
-assert "Frozen with the plan, not checked here: books abc123, engine def456." in out
+assert code == 0 and "(CONFIRMATORY, plan \"confirmation\"" in out and "Verdict: pass. Promote new." in out
+assert "Decision: promote." in out and "Runner log" in out
 stored = json.loads(saved.read_text())[0]
 assert stored["verdict"]["verdict"] == "pass" and stored["groups"]["4+5"]["score"]["low"] == float(score["low"])
+assert stored["verdict"]["decision"] == "promote" and stored["runner"]["problems"] == []
 code, out = run(log, "--pair", "new", "match")
 assert code == 0 and "(EXPLORATORY, unregistered log)" in out and "Verdict: inconclusive" in out
 assert run(log, "--plan", made)[0] == 2                              # a plan without its hash
@@ -506,7 +604,8 @@ assert not (work / "bad.json").exists()
 with log.open("a") as file:
     file.write('{"mode": "new", "opponent": "4", "se')                # a line cut short
 code, out = run(log, "--plan", made, "--plan-sha256", made_digest)
-assert code == 1 and "malformed line: log.ndjson:1281" in out and "Verdict: inconclusive. Retain match." in out
+assert code == 1 and "malformed line: log.ndjson:1283" in out and "Verdict: inconclusive. Retain match." in out
+assert "Decision: incomplete." in out
 code, out = run(log, "--pair", "new", "match", "--prior", log)
 assert code == 1 and "reused deals" in out
 
@@ -544,7 +643,7 @@ assert abs(c["chips"]["low"] + 3.3) < 0.1 and abs(c["chips"]["high"] - 11.5) < 0
 assert (c["score"]["low"], c["score"]["high"]) == (0, 25) and c["score"]["levels"] == (97.5, 85.0)
 assert status(analyse(archive, "ensemble", "match")) == dict(
     registration="inconclusive", integrity="pass", reliability="pass",
-    **{"match score": "inconclusive", "chip rate": "inconclusive", "each opponent": "pass"})
+    **{"match score": "inconclusive", "chip rate": "inconclusive", "each opponent": "pass", "clean run": "pass"})
 # The six-seed panel was the one the old default mislabelled.
 panel = [json.loads(line) for line in (HERE / "engine23/records/matches.ndjson").read_text().splitlines()]
 first = analyse(panel, "ensemble", "match")

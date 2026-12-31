@@ -31,11 +31,23 @@ and no log with an issue can pass.
 Failures. A match that did not finish cleanly stays in the log with its usual
 fields and
     "failure": {"by": "riffle" | "opponent" | "harness",
-                "kind": "timeout" | "illegal_action" | "crash" | "hidden_state"}
+                "kind": "timeout" | "illegal_action" | "crash" | "hidden_state"
+                        | "harness_error" | "policy_inactive"}
 (or a list of them). A Riffle failure scores that match as a loss for the policy
 that failed, whatever the chips say. "chips" holds the engine's result, or null
 when there is none. A charged time of 60 seconds or more counts as a timeout,
-the limit report.py already applies.
+the limit report.py already applies. A candidate failure fails the reliability
+check. A failure row of any other party (incumbent, opponent, harness) leaves
+the comparison unclean, and an unclean log never passes.
+
+Runner logs. confirm.py writes a header row, session rows and attempt rows next
+to the match rows. They carry a "type" other than "match" and are not matches.
+A plan with schema riffle-confirm-plan/1 also freezes the policies' books, the
+code revision, the harness pins and the thresholds. Only such a plan, on a log
+whose header and sessions agree with it, can return a pass: see provenance().
+
+Decision. "promote" on a pass. "incomplete" when planned matches are absent or
+unusable or the log is not the runner's. "not promoted" otherwise.
 
 Exit status is 0 when the analysis ran clean, 1 when any integrity issue was
 found and 2 for a bad command line or plan.
@@ -56,6 +68,7 @@ import statistics as stats
 import sys
 
 from report import confidence
+import seeds as seeds_module
 
 HANDS = 1000        # per match
 PER_MATCH = 20      # chips per match -> bb/100: two chips per big blind, 1000 hands
@@ -69,12 +82,20 @@ GAIN = 5            # match-score gain needed, percentage points
 CHIP_MARGIN = -3    # chip-rate lower bound must exceed this, bb/100
 OPPONENT_DROP = 5   # largest tolerated fall against one opponent, percentage points
 SCHEMA = "riffle-paired-plan/1"
+CONFIRM_SCHEMA = "riffle-confirm-plan/1"    # written by confirm.py: also freezes what the runner checks
+LOG_SCHEMA = "riffle-confirm-log/1"         # header row of a confirm.py log
 SECTION_6 = dict(seeds=160, opponents=["4", "5"], incumbent="match", bootstrap_draws=DRAWS)
 BY = ("riffle", "opponent", "harness")
-KINDS = ("timeout", "illegal_action", "crash", "hidden_state")
+KINDS = ("timeout", "illegal_action", "crash", "hidden_state", "harness_error", "policy_inactive")
+CONTROL = ("header", "session", "attempt", "abandoned", "session_end")   # runner rows that are not matches
 PLAN_KEYS = {"schema", "name", "candidate", "incumbent", "opponents", "seeds",
              "bootstrap_seed", "bootstrap_draws"}
 PLAN_OPTIONAL = {"frozen", "note"}
+CONFIRM_KEYS = {"stage", "policies", "hands", "generator", "harness", "code", "thresholds"}
+# The promotion thresholds a confirmation plan must state, word for word. They are fixed.
+THRESHOLDS = dict(score_gain_points=GAIN, score_lower_bound_above=0, chip_lower_bound_above_bb100=CHIP_MARGIN,
+                  chip_superiority_lower_bound_above_bb100=0, opponent_drop_points=OPPONENT_DROP,
+                  candidate_failures=0, other_failure_rows=0)
 
 
 @lru_cache(maxsize=None)
@@ -270,9 +291,13 @@ def parse(row):
     if fallback is not None and not (isinstance(fallback, dict)
                                      and all(type(v) is int for v in fallback.values())):
         faults.append("fallback is not a count or an object of counts")
+    wall = row.get("wall")
+    if wall is not None and not (number(wall) and wall >= 0):
+        faults.append("wall is not a non-negative number")
+        wall = None
     score = 0 if ours or type(chips) is not int else 2 if chips > 0 else 1 if chips == 0 else 0
     return dict(opponent=opponent, seed=seed, seat=seat, chips=chips, score=score, deals=deals,
-                failures=failures, seconds=seconds, peak=peak, fallback=fallback), faults
+                failures=failures, seconds=seconds, peak=peak, fallback=fallback, wall=wall), faults
 
 
 def audit(rows, candidate, baseline, opponents=None, seeds=None, prior=()):
@@ -288,7 +313,7 @@ def audit(rows, candidate, baseline, opponents=None, seeds=None, prior=()):
     issues, broken, matches, taken = [], set(), {}, set()
     by_seed, by_digest = defaultdict(set), defaultdict(set)
     failures = {candidate: [], baseline: [], "opponent": [], "harness": []}
-    ignored = 0
+    ignored = control = 0
 
     def issue(kind, detail, *bad):
         issues.append(dict(kind=kind, detail=detail))
@@ -298,6 +323,9 @@ def audit(rows, candidate, baseline, opponents=None, seeds=None, prior=()):
         origin, row = item if isinstance(item, tuple) else (f"row {position}", item)
         if not isinstance(row, dict):
             issue("malformed line", f"{origin}: not a JSON object")
+            continue
+        if row.get("type") in CONTROL:      # a runner's header, session or attempt row: see provenance()
+            control += 1
             continue
         if type(row.get("seed")) is int and type(row.get("deals")) is str and row["deals"]:
             by_seed[row["seed"]].add(row["deals"])
@@ -367,7 +395,8 @@ def audit(rows, candidate, baseline, opponents=None, seeds=None, prior=()):
     if reused:
         issue("reused deals", f"seeds or deals already in a prior log: {listing(reused)}", *reused)
     return dict(matches=matches, opponents=list(opponents), seeds=list(seeds), issues=issues,
-                clean=[s for s in seeds if s not in broken], failures=failures, ignored=ignored)
+                clean=[s for s in seeds if s not in broken], failures=failures, ignored=ignored,
+                control=control)
 
 
 def listing(items, limit=12):
@@ -416,6 +445,7 @@ def resources(rows):
     """Charged time, peak memory and fallback counts over the matches that carry them."""
     clock = [m["seconds"][0] for m in rows if m["seconds"]]
     peak = [m["peak"] for m in rows if m["peak"] is not None]
+    wall = [m["wall"] for m in rows if m.get("wall") is not None]
     fallback = Counter()
     for m in rows:
         fallback.update(m["fallback"] or {})
@@ -423,11 +453,12 @@ def resources(rows):
                 opponent_slowest=max((m["seconds"][1] for m in rows if m["seconds"]), default=None),
                 measured=len(peak), peak_kib=max(peak, default=None),
                 median_peak_kib=stats.median(peak) if peak else None,
-                counted=sum(m["fallback"] is not None for m in rows), fallback=dict(sorted(fallback.items())))
+                counted=sum(m["fallback"] is not None for m in rows), fallback=dict(sorted(fallback.items())),
+                walled=len(wall), wall=sum(wall), longest_wall=max(wall, default=None))
 
 
 def judge(gain, gain_low, gain_high, chip_low, chip_high, opponents, failures,
-          registration=None, issues=0):
+          registration=None, issues=0, others=0, runner=None):
     """The promotion checks. Every comparison uses the unrounded values.
 
     gain, gain_low, gain_high: match-score gain and its 95% interval, percentage points.
@@ -436,9 +467,13 @@ def judge(gain, gain_low, gain_high, chip_low, chip_high, opponents, failures,
     failures: the candidate's timeouts, illegal actions, crashes and hidden-state violations.
     registration: None for a registered log on the planned design, else why it is not.
     issues: integrity issues found in the log.
+    others: failure rows that are not the candidate's (incumbent, opponent, harness).
+    runner: None when the plan does not bind a runner log, else the list of ways the
+        log departs from what the plan froze (empty when it agrees).
     A statistic that could not be computed is None. Returns the checks, the verdict
-    (pass, fail or inconclusive) and the separate chip-superiority flag, which is set
-    whenever the chip-rate lower bound is above zero and supports a claim only on a pass.
+    (pass, fail or inconclusive), the decision (promote, not promoted or incomplete)
+    and the separate chip-superiority flag, which is set whenever the chip-rate lower
+    bound is above zero and supports a claim only on a pass.
     """
     checks = []
 
@@ -495,9 +530,24 @@ def judge(gain, gain_low, gain_high, chip_low, chip_high, opponents, failures,
     else:
         check("reliability", "pass", "no candidate timeout, illegal action, crash or hidden-state "
               "violation is recorded")
-    states = {c["status"] for c in checks}
-    verdict = "fail" if "fail" in states else "inconclusive" if "inconclusive" in states else "pass"
-    return dict(verdict=verdict, checks=checks, chip_superiority=superior)
+    if others:
+        check("clean run", "inconclusive", f"{others} failure row{'s' * (others != 1)} of the incumbent, an "
+              "opponent or the harness; those matches were not clean contests")
+    else:
+        check("clean run", "pass", "no failure row of the incumbent, an opponent or the harness")
+    if runner:
+        check("runner log", "inconclusive", f"{len(runner)} departure{'s' * (len(runner) != 1)} from what the "
+              "plan froze: " + "; ".join(runner[:6]) + (f"; and {len(runner) - 6} more" if len(runner) > 6 else ""))
+    elif runner is not None:
+        check("runner log", "pass", "the header, every session and every match row agree with the plan")
+    states = {c["name"]: c["status"] for c in checks}
+    verdict = ("fail" if "fail" in states.values() else
+               "inconclusive" if "inconclusive" in states.values() else "pass")
+    # Incomplete: the planned matches are not all present and usable, or the log is not the
+    # runner's own. Anything else that is not a pass is a decision not to promote.
+    unfinished = issues or runner or gain is None or opponents is None
+    decision = "promote" if verdict == "pass" else "incomplete" if unfinished else "not promoted"
+    return dict(verdict=verdict, decision=decision, checks=checks, chip_superiority=superior)
 
 
 def show(x, digits=2):
@@ -516,6 +566,7 @@ def analyse(rows, candidate, baseline, plan=None, prior=(), draws=DRAWS, seed=SE
         draws, seed = plan["bootstrap_draws"], plan["bootstrap_seed"]
         if (candidate, baseline) != (plan["candidate"], plan["incumbent"]):
             raise ValueError("the plan registers a different pair of policies")
+    rows = list(rows)
     book = audit(rows, candidate, baseline, plan and plan["opponents"], plan and plan["seeds"], prior)
     matches, opponents, clean = book["matches"], book["opponents"], book["clean"]
     groups = {}
@@ -531,10 +582,13 @@ def analyse(rows, candidate, baseline, plan=None, prior=(), draws=DRAWS, seed=SE
                         + "; ".join(departures)) if departures else None
     pooled = next(iter(groups.values()), None)
     chips = pooled and pooled["chips"]
+    runner = provenance(rows, plan) if plan and plan["schema"] == CONFIRM_SCHEMA else None
+    others = sum(len(found) for who, found in book["failures"].items() if who != candidate)
     verdict = judge(pooled and pooled["score"]["mean_exact"], pooled and pooled["score"]["low"],
                     pooled and pooled["score"]["high"], chips and chips["low"], chips and chips["high"],
                     {o: groups[o]["score"]["mean_exact"] for o in opponents} if groups else None,
-                    len(book["failures"][candidate]), registration, len(book["issues"]))
+                    len(book["failures"][candidate]), registration, len(book["issues"]), others,
+                    runner and runner["problems"])
     used = {mode: [m for k, m in matches.items() if k[0] == mode] for mode in (candidate, baseline)}
     return dict(candidate=candidate, baseline=baseline, registered=plan is not None,
                 plan=plan and dict(name=plan["name"], sha256=plan["sha256"], frozen=plan.get("frozen")),
@@ -543,7 +597,8 @@ def analyse(rows, candidate, baseline, plan=None, prior=(), draws=DRAWS, seed=SE
                                quantile="linear interpolation at (draws - 1) * p"),
                 seeds=book["seeds"], clean=clean, opponents=opponents, issues=book["issues"],
                 ignored=book["ignored"], groups=groups, failures=book["failures"],
-                resources={mode: resources(used[mode]) for mode in used}, verdict=verdict)
+                resources={mode: resources(used[mode]) for mode in used}, verdict=verdict,
+                control=book["control"], runner=runner)
 
 
 def render(result):
@@ -623,6 +678,16 @@ def render(result):
         fallback = ", ".join(f"{k} {v:,}" for k, v in r["fallback"].items()) if r["counted"] else "n/a"
         out.append(f"| {mode} | {r['matches']} | {r['timed']} | {time} | {r['measured']} | {memory} | "
                    f"{r['counted']} | {fallback or 'none'} |")
+    walls = [(mode, r) for mode, r in result["resources"].items() if r["walled"]]
+    if walls:
+        out.append("\nElapsed wall time per match process, as the runner measured it: " + "; ".join(
+            f"{mode} {r['wall'] / 3600:.2f} h over {r['walled']} matches, mean {r['wall'] / r['walled']:.1f} s, "
+            f"longest {r['longest_wall']:.1f} s" for mode, r in walls) + ".")
+    runner = result.get("runner")
+    if runner:
+        out.append("\nRunner log\n")
+        out += [f"- {line}" for line in runner["notes"]]
+        out += [f"- DEPARTURE: {line}" for line in runner["problems"]]
     out.append("\nRecorded failures\n")
     quiet = True
     for who, found in result["failures"].items():
@@ -644,6 +709,7 @@ def render(result):
         out.append(f"\nVerdict: {v['verdict']}. " + (
             f"Promote {c}." + (" Chip superiority is also supported." if v["chip_superiority"] else
                                " No chip-superiority claim.") if v["verdict"] == "pass" else f"Retain {b}."))
+        out.append(f"Decision: {v['decision']}.")
     else:
         out.append(f"\nVerdict: {v['verdict']} (exploratory reading, not a promotion decision). Retain {b}.")
     return "\n".join(out)
@@ -667,16 +733,204 @@ def conformance(plan):
         departures.append(f"incumbent {plan['incumbent']}, not match")
     if plan["bootstrap_draws"] != SECTION_6["bootstrap_draws"]:
         departures.append(f"{plan['bootstrap_draws']} bootstrap draws, not {DRAWS}")
+    if plan["schema"] != CONFIRM_SCHEMA:
+        departures.append(f"schema {plan['schema']} freezes nothing a runner checks; a pass needs {CONFIRM_SCHEMA}")
+        return departures
+    if plan["stage"] != "confirmation":
+        departures.append(f"stage {plan['stage']}, not confirmation")
+    if plan["hands"] != HANDS:
+        departures.append(f"{plan['hands']} hands per match, not {HANDS:,}")
+    if plan["thresholds"] != THRESHOLDS:
+        departures.append("the thresholds are not the fixed promotion thresholds")
+    generator = plan["generator"]
+    if generator["method"] != seeds_module.METHOD or plan["seeds"] != seeds_module.take(
+            generator["seed"], "confirmation", len(plan["seeds"])):
+        departures.append("the seeds are not the confirmation list of the plan's generator seed")
+    if not (plan["code"]["revision"] and plan["code"]["tree"]):
+        departures.append("no code revision is frozen")
+    old = plan["policies"].get(plan["incumbent"])
+    if old is None or old["mode"] != SECTION_6["incumbent"] or old["env"] or old["books"]:
+        departures.append("the incumbent is not plain match with an empty environment")
     return departures
+
+
+def hexdigest(text):
+    return type(text) is str and len(text) == 64 and all(c in "0123456789abcdef" for c in text)
+
+
+def check_confirm(plan):
+    """The extra fields of a confirm.py plan. Raise ValueError unless they are well formed."""
+    def fail(text):
+        raise ValueError("plan " + text)
+
+    if type(plan["stage"]) is not str or not plan["stage"]:
+        fail("stage must be a name")
+    if type(plan["hands"]) is not int or not 0 < plan["hands"] <= HANDS:
+        fail(f"hands must be an integer from 1 to {HANDS}")
+    policies = plan["policies"]
+    if not isinstance(policies, dict) or set(policies) != {plan["candidate"], plan["incumbent"]}:
+        fail("policies must describe exactly the candidate and the incumbent")
+    for label, policy in policies.items():
+        if not isinstance(policy, dict) or set(policy) != {"mode", "env", "books"}:
+            fail(f"policy {label} needs mode, env and books")
+        if type(policy["mode"]) is not str or not policy["mode"]:
+            fail(f"policy {label} mode must be a name")
+        env, books = policy["env"], policy["books"]
+        if not isinstance(env, dict) or any(type(k) is not str or type(v) is not str for k, v in env.items()):
+            fail(f"policy {label} env must map names to text")
+        if not isinstance(books, dict):
+            fail(f"policy {label} books must be an object")
+        for variable, book in books.items():
+            if (not isinstance(book, dict) or set(book) != {"file", "sha256", "feature_mode"}
+                    or type(book["file"]) is not str or not book["file"] or "/" in book["file"]
+                    or not hexdigest(book["sha256"]) or type(book["feature_mode"]) is not int):
+                fail(f"policy {label} book {variable} needs a bare file name, a SHA-256 and a feature mode")
+            if variable in env or variable + "_SHA256" in env:
+                fail(f"policy {label} names {variable} both as a book and in env")
+    generator = plan["generator"]
+    if (not isinstance(generator, dict) or set(generator) != {"method", "seed"}
+            or type(generator["method"]) is not str or type(generator["seed"]) is not int):
+        fail("generator needs a method and an integer seed")
+    harness = plan["harness"]
+    if (not isinstance(harness, dict) or set(harness) != {"pins_sha256", "pkrbot"}
+            or not hexdigest(harness["pins_sha256"]) or type(harness["pkrbot"]) is not str):
+        fail("harness needs pins_sha256 and the pkrbot version")
+    code = plan["code"]
+    if (not isinstance(code, dict) or set(code) != {"revision", "tree"}
+            or any(value is not None and type(value) is not str for value in code.values())):
+        fail("code needs a revision and a tree digest, or null for either")
+    thresholds = plan["thresholds"]
+    if (not isinstance(thresholds, dict) or set(thresholds) != set(THRESHOLDS)
+            or not all(number(value) for value in thresholds.values())):
+        fail(f"thresholds must give numbers for {sorted(THRESHOLDS)}")
+
+
+def fingerprint_digest(fingerprint):
+    """SHA-256 of a runner's fingerprint (code, books, kernel, harness, engine) in canonical JSON."""
+    return hashlib.sha256(json.dumps(fingerprint, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def planned_books(plan):
+    return {label: {variable: book["sha256"] for variable, book in sorted(policy["books"].items())}
+            for label, policy in plan["policies"].items()}
+
+
+def provenance(rows, plan):
+    """Compare a confirm.py log with the plan that registers it.
+
+    Returns dict(problems, notes). The runner checks pins, books, code and the
+    live policy while it plays and records what it saw. This reads that record
+    back: one header in the first line that names this plan and what it froze,
+    sessions with the header's fingerprint, and match rows of this stage whose
+    audit log shows the planned books, and only those, loaded and consulted.
+    """
+    problems, notes = [], []
+    items = [item if isinstance(item, tuple) else (f"row {i}", item) for i, item in enumerate(rows, 1)]
+    dicts = [(origin, row) for origin, row in items if isinstance(row, dict)]
+    headers = [(origin, row) for origin, row in dicts if row.get("type") == "header"]
+    first = items[0][1] if items else None
+    if len(headers) != 1 or first is not headers[0][1]:
+        problems.append(f"{len(headers)} header rows; a runner log has exactly one, in its first line")
+    header = headers[0][1] if headers else {}
+    fingerprint = header.get("fingerprint") if isinstance(header.get("fingerprint"), dict) else {}
+    if headers:
+        if header.get("schema") != LOG_SCHEMA:
+            problems.append(f"header schema is {header.get('schema')}, not {LOG_SCHEMA}")
+        named = header.get("plan") if isinstance(header.get("plan"), dict) else {}
+        if named.get("sha256") != plan["sha256"]:
+            problems.append("the header names another plan hash")
+        if header.get("stage") != plan["stage"]:
+            problems.append(f"the header's stage is {header.get('stage')}, the plan's is {plan['stage']}")
+        code = fingerprint.get("code") if isinstance(fingerprint.get("code"), dict) else {}
+        if code.get("dirty") is not False:
+            problems.append("the code tree was not clean")
+        if {k: code.get(k) for k in ("revision", "tree")} != plan["code"]:
+            problems.append("the header's code revision or tree digest is not the plan's")
+        if fingerprint.get("books") != planned_books(plan):
+            problems.append("the header's book digests are not the plan's")
+        harness = fingerprint.get("harness") if isinstance(fingerprint.get("harness"), dict) else {}
+        if {k: harness.get(k) for k in ("pins_sha256", "pkrbot")} != plan["harness"]:
+            problems.append("the header's harness pins or pkrbot version are not the plan's")
+        engine = fingerprint.get("engine") if isinstance(fingerprint.get("engine"), dict) else {}
+        if engine.get("hands") != plan["hands"]:
+            problems.append("the header's hands per match are not the plan's")
+        kernel = fingerprint.get("kernel") if isinstance(fingerprint.get("kernel"), dict) else {}
+        if not hexdigest(kernel.get("sha256")):
+            problems.append("the header records no kernel digest")
+        notes.append(f"header: plan {str(named.get('sha256'))[:12]}, code {str(code.get('revision'))[:12]}, "
+                     f"kernel {str(kernel.get('sha256'))[:12]}, pkrbot {harness.get('pkrbot')}, "
+                     f"game clock {engine.get('game_clock')} s, response limit {engine.get('response_timeout')} s")
+    expected = fingerprint_digest(fingerprint) if fingerprint else None
+    sessions = [row for _, row in dicts if row.get("type") == "session"]
+    if not sessions:
+        problems.append("no session row")
+    strangers = sum(row.get("fingerprint_sha256") != expected for row in sessions)
+    if strangers:
+        problems.append(f"{strangers} session rows carry another fingerprint than the header")
+    abandoned = sum(row.get("type") == "abandoned" for _, row in dicts)
+    notes.append(f"{len(sessions)} runner session{'s' * (len(sessions) != 1)}, {abandoned} attempt"
+                 f"{'s' * (abandoned != 1)} abandoned when a runner stopped and played again")
+    wanted = {label: sorted(books.values()) for label, books in planned_books(plan).items()}
+    modes = {label: sorted(book["feature_mode"] for book in policy["books"].values())
+             for label, policy in plan["policies"].items()}
+    use = {label: Counter() for label in wanted}
+    for origin, row in dicts:
+        if row.get("type") in CONTROL:
+            continue
+        label = row.get("mode")
+        if row.get("type") != "match":
+            problems.append(f"{origin} is not a runner match row")
+            continue
+        if label not in wanted:
+            continue
+        if row.get("stage") != plan["stage"]:
+            problems.append(f"{origin} belongs to stage {row.get('stage')}")
+        live = row.get("live") if isinstance(row.get("live"), dict) else None
+        if live is None:
+            # A match whose bot never reported is a failure row already; without one it is a gap.
+            if not row.get("failure"):
+                problems.append(f"{origin} carries no live-policy record")
+            continue
+        loaded = live.get("policies") if isinstance(live.get("policies"), list) else None
+        if loaded is None or sorted(str(p.get("sha256")) for p in loaded if isinstance(p, dict)) != wanted[label] \
+                or sorted(p.get("feature_mode") for p in loaded if isinstance(p, dict)) != modes[label]:
+            problems.append(f"{origin}: {label} did not load exactly the planned books")
+        counts = {k: live.get(k) for k in ("lookups", "proposals", "switches", "decisions")}
+        if not all(type(v) is int and v >= 0 for v in counts.values()):
+            problems.append(f"{origin}: the live-policy counts are unreadable")
+            continue
+        if wanted[label] and not counts["lookups"] and not any(
+                kind == "policy_inactive" for _, kind in failures_or_none(row)):
+            problems.append(f"{origin}: {label} made no table lookup and the row records no failure for it")
+        use[label].update(matches=1, **counts)
+        use[label]["idle"] += not counts["lookups"]
+    for label, tally in use.items():
+        if tally["matches"] and wanted[label]:
+            notes.append(f"{label}: books {', '.join(d[:12] for d in wanted[label])}; over "
+                         f"{tally['matches']} matches {tally['decisions']:,} decisions, {tally['lookups']:,} table "
+                         f"lookups, {tally['proposals']:,} proposals, {tally['switches']:,} switches; "
+                         f"{tally['idle']} matches without a lookup")
+        elif tally["matches"]:
+            notes.append(f"{label}: no book planned; over {tally['matches']} matches {tally['decisions']:,} "
+                         f"decisions and {tally['lookups']:,} table lookups")
+    return dict(problems=problems, notes=notes)
+
+
+def failures_or_none(row):
+    try:
+        return failures_of(row)
+    except ValueError:
+        return []
 
 
 def check_plan(plan):
     """Raise ValueError unless the object is a well-formed plan."""
-    if not isinstance(plan, dict) or plan.get("schema") != SCHEMA:
-        raise ValueError(f"plan schema must be {SCHEMA}")
+    if not isinstance(plan, dict) or plan.get("schema") not in (SCHEMA, CONFIRM_SCHEMA):
+        raise ValueError(f"plan schema must be {SCHEMA} or {CONFIRM_SCHEMA}")
     keys = set(plan)
-    if not PLAN_KEYS <= keys or keys - PLAN_KEYS - PLAN_OPTIONAL:
-        raise ValueError(f"plan keys must be {sorted(PLAN_KEYS)} plus optionally {sorted(PLAN_OPTIONAL)}")
+    needed = PLAN_KEYS | (CONFIRM_KEYS if plan["schema"] == CONFIRM_SCHEMA else set())
+    if not needed <= keys or keys - needed - PLAN_OPTIONAL:
+        raise ValueError(f"plan keys must be {sorted(needed)} plus optionally {sorted(PLAN_OPTIONAL)}")
     for key in ("name", "candidate", "incumbent"):
         if type(plan[key]) is not str or not plan[key]:
             raise ValueError(f"plan {key} must be a name")
@@ -697,6 +951,8 @@ def check_plan(plan):
         raise ValueError("plan frozen must map names to hashes")
     if type(plan.get("note", "")) is not str:
         raise ValueError("plan note must be text")
+    if plan["schema"] == CONFIRM_SCHEMA:
+        check_confirm(plan)
     return plan
 
 

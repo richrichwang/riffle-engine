@@ -193,7 +193,7 @@ def play(engine, root, opponent, mode, seed, seat, breakdown=False):
         pkrbot.Deck = original
 
 
-def build(root, modes=()):
+def build(root, modes=(), timeout=90):
     command = json.loads((HERE / "commands.json").read_text())["build"]
     if set(modes).intersection(("priced", "clustered", "calibrated", "cluster-safe", "ensemble", "field",
                                 "candidate", "candidate-priced",
@@ -204,7 +204,8 @@ def build(root, modes=()):
     elif set(modes).intersection(("line", "horizon", "blend")):
         command[command.index("equity.cpp")] = "belief22/kernel.cpp"
     command[-1] = str(root / command[-1])
-    subprocess.run(command, cwd=HERE, check=True, timeout=90)
+    subprocess.run(command, cwd=HERE, check=True, timeout=timeout)
+    return command
 
 
 def main():
