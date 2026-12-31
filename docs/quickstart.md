@@ -111,6 +111,6 @@ The search for each seat stops at a wall-clock deadline of 20 seconds (`RIFFLE_S
 
 ## How long it takes
 
-Measured in a container limited to two CPUs on a busy 10-core Apple M4 (Linux arm64, Node 24.22.1), so these are upper bounds. Installing either file took about a second. Exporting the example spot (85 hands per seat) or the spot above (100 and 104 hands) took about a second each, and each Python check well under a second. Each of the 48 games of the development panel (57 to 889 hands per seat) took under 6 seconds for solve, search and certificate, with a median of about 1 second.
+Measured in a container limited to two CPUs on a busy 10-core Apple M4 (Linux arm64, Node 24.22.1), so these are upper bounds. Installing either file took about a second. Exporting the example spot (85 hands per seat) or the spot above (100 and 104 hands) took about a second each, and each Python check well under a second. Each of the 48 games of the development panel (57 to 889 hands per seat) took under 10 seconds for solve, search and certificate, with a median of about 1 second, and no search reached its deadline. The Python check of each took under 10 seconds, with a median under half a second.
 
 `scripts/usability-check.sh <folder with the two files> <output folder>` repeats this whole page in a new container with no network, times each step, and also confirms that four kinds of tampered file fail.
