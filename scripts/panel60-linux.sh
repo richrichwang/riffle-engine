@@ -44,13 +44,16 @@ prepare() {
 
 if [ "$mode" = short ]; then
   out=$2; mkdir -p "$out"; prepare
-  cpu="${SHORT_CPU:-3}"
+  # One CPU for the caller, every solve and, in the loaded condition, one busy worker.
+  # The load average seen in here is the container host's, not the machine's: check the machine itself first.
+  cpu="${SHORT_CPU:-3}"; worst=0
   for load in idle loaded; do
     step "short jobs, $load, pinned to CPU $cpu"
     taskset -c "$cpu" $NODE_TS scripts/short1000.mjs "$out/bin/native-candidate" "$load" ${SHORT_COUNT:+--count "$SHORT_COUNT"} > "$out/short-$load.ndjson"
-    echo "exit $?"; tail -1 "$out/short-$load.ndjson" | cut -c1-600
+    code=$?; [ "$code" -le "$worst" ] || worst=$code
+    echo "exit $code"; tail -1 "$out/short-$load.ndjson" | cut -c1-600
   done
-  exit 0
+  exit "$worst"   # 0 pass, 1 fail, 3 not evidence
 fi
 
 trees=$2; out=$3; mkdir -p "$out"; prepare
