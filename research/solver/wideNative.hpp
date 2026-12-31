@@ -1532,6 +1532,21 @@ int run(bool compact = true, bool damped = false) {
 #ifdef __APPLE__
   peak /= 1024;
 #endif
+#ifdef __linux__
+  // Linux carries ru_maxrss over from the process that started this one, so
+  // a small solve would report its launcher's size. VmHWM is this process's
+  // own high-water mark, in the same unit.
+  if (std::FILE* status = std::fopen("/proc/self/status", "r")) {
+    char line[256];
+    while (std::fgets(line, sizeof(line), status))
+      if (!std::strncmp(line, "VmHWM:", 6)) {
+        const long own = std::strtol(line + 6, nullptr, 10);
+        if (own > 0) peak = own;
+        break;
+      }
+    std::fclose(status);
+  }
+#endif
   std::cout << std::setprecision(12) << "{\"iterations\":" << g.t << ",\"ev\":[" << half + ev << ','
             << half - ev << "],\"floorEV\":[" << half - br1 << ',' << half - br0
             << "],\"exploitability\":" << (br0 + br1) / 2 << ",\"setup\":" << setup

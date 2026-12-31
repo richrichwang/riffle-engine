@@ -1,4 +1,5 @@
 // Local binary protocol with native.ts. No network, files or JSON dependencies.
+// The one file read is /proc/self/status on Linux, for the wide solver's own peak memory.
 // Each task owns its ranges, tree and training vectors. Thread-local pointers in
 // the shared DCFR kernel are rebound before each board. Only the queue is shared.
 #include <algorithm>
@@ -6,6 +7,11 @@
 #include <map>
 #include <chrono>
 #include <sys/resource.h>
+#if defined(__linux__)
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#endif
 #if defined(_OPENMP)
 #include <omp.h>
 #endif
