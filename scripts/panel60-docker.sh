@@ -9,16 +9,16 @@
 # TREES.json  a development file, or the frozen panel with MEASURE_PANEL=1
 # OUT         results; rerun the same command to resume
 #
-# No network, four CPUs, one container. poker-flopsolve is plain JavaScript and
+# No network, four CPUs (CPUS=2 for less; not for evidence), one container. poker-flopsolve is plain JavaScript and
 # is taken from the node_modules beside this script, as installed by npm ci.
-# REPEATS, IDS, LADDER, SCORE_JOBS, MEASURE_PANEL, REPLACEMENTS, SHORT_COUNT
+# REPEATS, IDS, LADDER, SCORE_JOBS, PROTOCOLS, MEASURE_PANEL, REPLACEMENTS, SHORT_COUNT
 # and SHORT_CPU pass through; see scripts/panel60-linux.sh.
 set -euo pipefail
 mode=$1; repo=$(cd "$2" && pwd); peer=$(cd "$3" && pwd)
 here="$(cd "$(dirname "$0")/.." && pwd)"
 deps="$here/node_modules/poker-flopsolve"
 [ -d "$deps" ] || { echo "Run npm ci here first: $deps is missing" >&2; exit 2; }
-pass=(); for v in REPEATS IDS LADDER SCORE_JOBS MEASURE_PANEL SHORT_COUNT SHORT_CPU; do [ -z "${!v:-}" ] || pass+=(-e "$v=${!v}"); done
+pass=(); for v in REPEATS IDS LADDER SCORE_JOBS PROTOCOLS MEASURE_PANEL SHORT_COUNT SHORT_CPU; do [ -z "${!v:-}" ] || pass+=(-e "$v=${!v}"); done
 if [ -n "${REPLACEMENTS:-}" ]; then pass+=(-e REPLACEMENTS=/replacements.json -v "$(cd "$(dirname "$REPLACEMENTS")" && pwd)/$(basename "$REPLACEMENTS")":/replacements.json:ro); fi
 if [ "$mode" = panel ]; then
   trees=$(cd "$(dirname "$4")" && pwd)/$(basename "$4"); mkdir -p "$5"; out=$(cd "$5" && pwd); ref=${6:-campaign-survey}
@@ -28,6 +28,7 @@ else
   mounts=(); inner="bash scripts/panel60-linux.sh short /out"
 fi
 # ${x[@]+...}: the system bash on macOS rejects an empty array under set -u.
-exec docker run --rm --network none --cpus 4 ${pass[@]+"${pass[@]}"} ${mounts[@]+"${mounts[@]}"} \
+cpus="${CPUS:-4}"; case "$cpus" in 1|2|3|4) ;; *) echo "CPUS must be 1 to 4" >&2; exit 2;; esac
+exec docker run --rm --network none --cpus "$cpus" ${pass[@]+"${pass[@]}"} ${mounts[@]+"${mounts[@]}"} \
   -v "$repo":/src:ro -v "$peer":/peer:ro -v "$deps":/deps/poker-flopsolve:ro -v "$out":/out \
   "${IMAGE:-riffle-campaign:1}" bash -c "git config --global --add safe.directory '*' && git clone -q /src /work/checkout && cd /work/checkout && git checkout -q '$ref' && $inner"

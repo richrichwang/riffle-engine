@@ -1,6 +1,12 @@
 // Exact multi-street engine. The action tree is shared between boards. Hand
 // columns, blocker indices and strategy slabs belong to the public deal tree.
 namespace wide {
+// Builds without AVX2 evaluate up to sixteen river showdowns, and the folds
+// that go with them, in one pair of sweeps over the opponent's hands. AVX2
+// builds keep their own eight-lane kernel and its batching unchanged.
+#if !defined(__AVX2__)
+#define RIFFLE_WIDE_BATCH 16
+#endif
 using std::string;
 using std::vector;
 using Clock = std::chrono::steady_clock;
@@ -17,6 +23,11 @@ struct Play {
   vector<string> labels;
   bool forced = false;
   unsigned shows = 0, space = 0, skip = 0;
+#ifdef RIFFLE_WIDE_BATCH
+  // A fold that is summed on its own, in ascending hand order, rather than
+  // in a batch. Fixed by the tree alone; see Solver::orderFolds.
+  bool rising = false;
+#endif
 };
 struct Rules {
   unsigned initial = 0;
@@ -29,6 +40,14 @@ struct Rules {
   bool needs[3]{};
   size_t transitions = 0, rivers = 0;
   size_t nodes = 0, decisions[3]{}, cols[3][2]{}, scratch = 0;
+#ifdef RIFFLE_WIDE_BATCH
+  // Scratch columns that batches of at most four showdowns needed. It only
+  // decides which folds are summed in which order.
+  size_t narrow = 0;
+  // Columns one wide batch needs beyond its gathered subtrees: a record of
+  // up to 32 lanes per opponent hand plus one empty record, and 32 results.
+  static constexpr unsigned reserve = 72;
+#endif
   // paid and owed are cumulative commitments. Policy labels are street-local.
   void build(Play& n, unsigned street, int base, int p, int paid, int owed, unsigned depth,
              Path& path, size_t used) {
@@ -58,6 +77,9 @@ struct Rules {
     used += 3 * a + 5;
     require(used <= 8192, "Too many actions along a path");
     scratch = std::max(scratch, used + 16);
+#ifdef RIFFLE_WIDE_BATCH
+    narrow = std::max(narrow, used + 16);
+#endif
     n.children.resize(a);
     n.offset = cols[street][p];
     ++decisions[street];
@@ -110,7 +132,13 @@ struct Rules {
         v.skip = n.space - (3 * a + 1);
         n.space += v.space;
       }
+#ifdef RIFFLE_WIDE_BATCH
+      if (n.shows <= 4) narrow = std::max(narrow, used + n.space + 12);
+      if (n.shows <= RIFFLE_WIDE_BATCH)
+        scratch = std::max(scratch, used + n.space + 12 + reserve);
+#else
       if (n.shows <= 4) scratch = std::max(scratch, used + n.space + 12);
+#endif
     }
   }
 };
@@ -542,6 +570,36 @@ struct Solver {
     }
   }
   struct Batch {
+#ifdef RIFFLE_WIDE_BATCH
+    // Showdowns first, then the folds.
+    static constexpr int most = RIFFLE_WIDE_BATCH;
+    const float* in[2 * most]{};
+    float* out[2 * most]{};
+    float payoff[2 * most]{};
+    int shows = 0, folds = 0;
+    // A terminal the opponent never reaches is worth nothing to any hand.
+    // Its sweeps would add zeros and scale the zero sum by the payoff, so
+    // write that product directly and keep the lane for another terminal.
+    void add(const Deal& d, const Play& n, int p, const float* reach, float* result) {
+      const float amount = n.actor == -3 - p ? -n.amount : n.amount;
+      const int other = d.n[1 - p];
+      int i = 0;
+      for (; i + 2 <= other; i += 2) {
+        unsigned long long pair;
+        __builtin_memcpy(&pair, reach + i, sizeof(pair));
+        if (pair & 0x7fffffff7fffffffull) break;
+      }
+      while (i < other && reach[i] == 0.f) ++i;
+      if (i == other) {
+        std::fill_n(result, d.n[p], 0.f * amount);
+        return;
+      }
+      const int k = n.actor == -2 ? shows++ : most + folds++;
+      in[k] = reach;
+      out[k] = result;
+      payoff[k] = amount;
+    }
+#else
     const float* in[16]{};
     float* out[16]{};
     float payoff[16]{};
@@ -552,6 +610,7 @@ struct Solver {
       out[k] = result;
       payoff[k] = n.actor == -3 - p ? -n.amount : n.amount;
     }
+#endif
     // Evaluate up to eight showdowns and their associated folds in the
     // same two strict sweeps. The fold channels need all opponent ranks.
 #if defined(__AVX2__)
@@ -643,7 +702,170 @@ struct Solver {
         for (int k = 0; k < folds; ++k) put(out[8 + k] + base, line[k]);
       }
     }
+#else
+    // Without AVX2 a sweep that read each terminal's reach from its own row
+    // would gather every opponent hand from many separate rows, twice. Copy
+    // the rows once into one record per opponent hand instead: the showdown
+    // reaches in fours, then the fold reaches in fours. One ascending and
+    // one descending sweep then serve every terminal of the batch. Each
+    // lane receives the additions a terminal evaluated alone would receive,
+    // in the same order, so the size of a batch never changes a result.
+    using Quad = float __attribute__((vector_size(16)));
+    static inline Quad get4(const float* p) {
+      Quad x;
+      __builtin_memcpy(&x, p, sizeof(x));
+      return x;
+    }
+    static inline void put4(float* p, Quad x) { __builtin_memcpy(p, &x, sizeof(x)); }
+    // Four rows by four adjacent hands. This transpose is its own inverse.
+    static inline void transpose4(Quad* v) {
+      const Quad a = __builtin_shufflevector(v[0], v[1], 0, 4, 1, 5);
+      const Quad b = __builtin_shufflevector(v[0], v[1], 2, 6, 3, 7);
+      const Quad c = __builtin_shufflevector(v[2], v[3], 0, 4, 1, 5);
+      const Quad e = __builtin_shufflevector(v[2], v[3], 2, 6, 3, 7);
+      v[0] = __builtin_shufflevector(a, c, 0, 1, 4, 5);
+      v[1] = __builtin_shufflevector(a, c, 2, 3, 6, 7);
+      v[2] = __builtin_shufflevector(b, e, 0, 1, 4, 5);
+      v[3] = __builtin_shufflevector(b, e, 2, 3, 6, 7);
+    }
+    // rows[k][j] becomes base[j * stride + k]. Reads exactly n hands per row.
+    static inline void interleave(const float* const* rows, float* base, int n, int stride) {
+      int j = 0;
+      for (; j + 4 <= n; j += 4) {
+        Quad v[4];
+        for (int k = 0; k < 4; ++k) v[k] = get4(rows[k] + j);
+        transpose4(v);
+        for (int k = 0; k < 4; ++k) put4(base + (j + k) * stride, v[k]);
+      }
+      for (; j < n; ++j)
+        for (int k = 0; k < 4; ++k) base[j * stride + k] = rows[k][j];
+    }
+    // base[i * stride + k] becomes rows[k][i] for the first `used` rows.
+    // Writes exactly n hands per row.
+    static inline void separate(const float* base, int stride, float* const* rows, int used,
+                                int n) {
+      int i = 0;
+      for (; i + 4 <= n; i += 4) {
+        Quad v[4];
+        for (int k = 0; k < 4; ++k) v[k] = get4(base + (i + k) * stride);
+        transpose4(v);
+        for (int k = 0; k < used; ++k) put4(rows[k] + i, v[k]);
+      }
+      for (; i < n; ++i)
+        for (int k = 0; k < used; ++k) rows[k][i] = base[i * stride + k];
+    }
+    // S quads of showdowns and F quads of folds. Kept out of line: the walk
+    // that calls this is recursive and must not carry the tables below in
+    // every frame. `scratch` holds (other + 1) * 4 * (S + F) floats of
+    // records, then count * 4 * (S + F) floats of results.
+    template <int S, int F>
+    __attribute__((noinline)) void sweep(const Deal& d, int p, float* scratch) {
+      constexpr int quads = S + F, size = 4 * quads;
+      const int count = d.n[p], other = d.n[1 - p];
+      const Row *me = d.rows[p], *you = d.rows[1 - p];
+      float* packed = scratch;
+      float* shown = packed + (other + 1) * size;
+      float* folded = shown + count * 4 * S;
+      for (int q = 0; q < S; ++q) interleave(in + 4 * q, packed + 4 * q, other, size);
+      for (int q = 0; q < F; ++q)
+        interleave(in + most + 4 * q, packed + 4 * (S + q), other, size);
+      // A hand the opponent cannot hold has `other` as its twin.
+      for (int k = 0; k < size; ++k) packed[other * size + k] = 0.f;
+      // Strictly weaker opponent hands. Only the showdown lanes are kept.
+      Quad blocked[52][S]{}, total[S]{};
+      int j = 0;
+      for (int i = 0; i < count; ++i) {
+        const Row x = me[i];
+        for (; j < x.lo; ++j) {
+          const float* record = packed + j * size;
+          Quad *a = blocked[you[j].a], *b = blocked[you[j].b];
+          for (int q = 0; q < S; ++q) {
+            const Quad v = get4(record + 4 * q);
+            total[q] += v;
+            a[q] += v;
+            b[q] += v;
+          }
+        }
+        const Quad *a = blocked[x.a], *b = blocked[x.b];
+        for (int q = 0; q < S; ++q) put4(shown + (i * S + q) * 4, total[q] - a[q] - b[q]);
+      }
+      // Strictly stronger opponent hands, from the top. The fold lanes
+      // keep accumulating to the bottom for the total compatible mass.
+      Quad above[52][quads]{}, mass[quads]{};
+      j = other;
+      for (int i = count; i-- > 0;) {
+        const Row x = me[i];
+        while (j > x.hi) {
+          --j;
+          const float* record = packed + j * size;
+          Quad *a = above[you[j].a], *b = above[you[j].b];
+          for (int q = 0; q < quads; ++q) {
+            const Quad v = get4(record + 4 * q);
+            mass[q] += v;
+            a[q] += v;
+            b[q] += v;
+          }
+        }
+        const Quad *a = above[x.a], *b = above[x.b];
+        for (int q = 0; q < S; ++q) {
+          float* at = shown + (i * S + q) * 4;
+          put4(at, (get4(at) - (mass[q] - a[q] - b[q])) * get4(payoff + 4 * q));
+        }
+      }
+      if constexpr (F > 0) {
+        while (j > 0) {
+          --j;
+          const float* record = packed + j * size;
+          Quad *a = above[you[j].a], *b = above[you[j].b];
+          for (int q = S; q < quads; ++q) {
+            const Quad v = get4(record + 4 * q);
+            mass[q] += v;
+            a[q] += v;
+            b[q] += v;
+          }
+        }
+        for (int i = 0; i < count; ++i) {
+          const Row x = me[i];
+          const Quad *a = above[x.a], *b = above[x.b];
+          const float* twin = packed + x.twin * size;
+          for (int q = 0; q < F; ++q) {
+            const Quad v = mass[S + q] - a[S + q] - b[S + q];
+            put4(folded + (i * F + q) * 4,
+                 (v + get4(twin + 4 * (S + q))) * get4(payoff + most + 4 * q));
+          }
+        }
+      }
+      for (int q = 0; q < S; ++q)
+        separate(shown + 4 * q, 4 * S, out + 4 * q, std::min(4, shows - 4 * q), count);
+      for (int q = 0; q < F; ++q)
+        separate(folded + 4 * q, 4 * F, out + most + 4 * q, std::min(4, folds - 4 * q), count);
+    }
+    template <int S>
+    void folding(const Deal& d, int p, float* scratch) {
+      switch ((folds + 3) / 4) {
+        case 0: return sweep<S, 0>(d, p, scratch);
+        case 1: return sweep<S, 1>(d, p, scratch);
+        case 2: return sweep<S, 2>(d, p, scratch);
+        case 3: return sweep<S, 3>(d, p, scratch);
+        default: return sweep<S, 4>(d, p, scratch);
+      }
+    }
+    // Every terminal gathered so far. Unused lanes of a quad read the
+    // first row again and are never written back.
+    void run(const Deal& d, int p, float* scratch) {
+      if (!shows && !folds) return;
+      for (int i = shows; i < most; ++i) in[i] = in[0];
+      for (int i = folds; i < most; ++i) in[most + i] = in[0];
+      switch ((shows + 3) / 4) {
+        case 0:
+        case 1: return folding<1>(d, p, scratch);
+        case 2: return folding<2>(d, p, scratch);
+        case 3: return folding<3>(d, p, scratch);
+        default: return folding<4>(d, p, scratch);
+      }
+    }
 #endif
+#ifndef RIFFLE_WIDE_BATCH
     template <int N>
     void evaluate(const Deal& d, int p, float* scratch) {
       using Word =
@@ -713,6 +935,7 @@ struct Solver {
             out[8 + k][i] = (v[N + k] + (x.twin == other ? 0 : in[8 + k][x.twin])) * payoff[8 + k];
       }
     }
+#endif
   };
   // The forecast is only consumed through regret matching. Store its
   // normalized form directly and reuse it for both traversing players.
@@ -815,6 +1038,7 @@ struct Solver {
       put(sums + i, avg * (get(sums + i) + get(own + i) * x));
     }
   }
+#ifndef RIFFLE_WIDE_BATCH
   // A last bet with a fold/call response has exactly two showdowns.
   // Build all three terminal reaches directly in a single pass.
   inline void lastBet(Deal& d, const Play& n, int p, const float* own, const float* reach,
@@ -858,6 +1082,7 @@ struct Solver {
     if (u != p)
       for (int i = 0; i < w; i += lanes) put(out + i, get(out + i) + get(z + i));
   }
+#endif
   enum Mode { Train, Value, Best, Gather, Replay };
   // Capture the two incoming ranges on each non-forced first-street
   // transition. History subtrees own disjoint columns in each board.
@@ -865,6 +1090,10 @@ struct Solver {
   struct Transition {
     const Play* next = nullptr;
     vector<float> own, other, byCard;
+#ifdef RIFFLE_WIDE_BATCH
+    // The per-card results reduced to one vector for the first street.
+    vector<float> sum;
+#endif
   };
   struct Queue {
     vector<Transition> jobs;
@@ -925,6 +1154,62 @@ struct Solver {
     for (int i = 0; i < b.n[1 - p]; ++i) mem[width + i] = reach[maps[1 - p][i]];
     walk<mode>(b, n, p, mem, mem + width, out, mem + 2 * width);
   }
+#ifdef RIFFLE_WIDE_BATCH
+  // Group betting histories on a common river, as many as one batch of
+  // terminals and the worker's scratch hold. During the gather pass all
+  // state is read-only. Every decision updates exactly once in the second
+  // pass after its terminal vectors have been resolved.
+  void rivers(Queue& q, Deal& d, int p, int card, float* mem) {
+    if (!d.n[0] || !d.n[1]) return;
+    auto& maps = d.copies.front().parent;
+    for (size_t start = 0; start < q.jobs.size();) {
+      size_t end = start;
+      unsigned count = 0, slots = 0;
+      while (end < q.jobs.size()) {
+        auto* n = q.jobs[end].next;
+        if (count + n->shows > Batch::most || slots + 3 + n->space + Rules::reserve > rules.scratch)
+          break;
+        slots += 3 + n->space;
+        count += n->shows;
+        ++end;
+      }
+      auto deliver = [&](Transition& j, const float* out) {
+        if (card >= 0)
+          std::copy_n(out, d.n[p], j.byCard.data() + card * width);
+        else
+          for (auto& cp : d.copies) {
+            const auto* back = cp.parent[p].data();
+            for (int i = 0; i < d.n[p]; ++i) j.byCard[back[i]] += out[i];
+          }
+      };
+      // A history with more showdowns than one batch splits further down.
+      if (end == start) {
+        auto& j = q.jobs[start++];
+        branch<Train>(d, *j.next, p, j.own.data(), j.other.data(), mem, mem + width);
+        deliver(j, mem);
+        continue;
+      }
+      Batch b;
+      float* cur = mem;
+      for (size_t k = start; k < end; ++k) {
+        auto& j = q.jobs[k];
+        for (int i = 0; i < d.n[p]; ++i) cur[i] = j.own[maps[p][i]];
+        for (int i = 0; i < d.n[1 - p]; ++i) cur[width + i] = j.other[maps[1 - p][i]];
+        walk<Gather>(d, *j.next, p, cur, cur + width, cur + 2 * width, cur + 3 * width, &b);
+        cur += (3 + j.next->space) * width;
+      }
+      b.run(d, p, cur);
+      cur = mem;
+      for (size_t k = start; k < end; ++k) {
+        auto& j = q.jobs[k];
+        walk<Replay>(d, *j.next, p, cur, cur + width, cur + 2 * width, cur + 3 * width, &b);
+        deliver(j, cur + 2 * width);
+        cur += (3 + j.next->space) * width;
+      }
+      start = end;
+    }
+  }
+#else
   // Group compatible betting histories on a common river. During the
   // gather pass all state is read-only. Every decision updates exactly
   // once in the second pass after its terminal vectors have been resolved.
@@ -984,6 +1269,7 @@ struct Solver {
       start = end;
     }
   }
+#endif
   static int worker() {
 #ifdef _OPENMP
     return omp_get_thread_num();
@@ -1028,10 +1314,42 @@ struct Solver {
         branch<Train>(d, *j.next, p, j.own.data(), j.other.data(), j.byCard.data() + k * width,
                       scratch);
     }
+#ifdef RIFFLE_WIDE_BATCH
+    // One history per worker. Each hand still receives its cards in deal
+    // order, so the sums are the ones a single thread would form.
+    const int histories = top.jobs.size();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) num_threads(threads) if (threads > 1)
+#endif
+    for (int k = 0; k < histories; ++k) reduce(top.jobs[k], p);
+#endif
   }
+#ifdef RIFFLE_WIDE_BATCH
+  void reduce(Transition& j, int p) {
+    float* out = j.sum.data();
+    std::fill_n(out, deal.n[p], 0.f);
+    int k = 0;
+    for (auto& ptr : deal.next) {
+      auto& b = *ptr;
+      const float* values = j.byCard.data() + k * width;
+      ++k;
+      for (auto& cp : b.copies) {
+        auto* idx = cp.parent[p].data();
+        for (int i = 0; i < b.n[p]; ++i) out[idx[i]] += values[i];
+      }
+    }
+    for (int i = 0; i < deal.n[p]; ++i) out[i] *= 1.f / (45 - deal.street);
+  }
+#endif
   template <Mode mode>
   void chance(Deal& d, const Play& n, int p, const float* own, const float* reach, float* out,
               float* mem) {
+#ifdef RIFFLE_WIDE_BATCH
+    if (mode == Train && d.street == rules.initial && !top.jobs.empty()) {
+      std::copy_n(top.jobs[top.cursor++].sum.data(), d.n[p], out);
+      return;
+    }
+#endif
     std::fill_n(out, d.n[p], 0.f);
     if (mode == Train && t > 1 && d.street != rules.initial && !inner.empty()) {
       auto& q = inner[worker()];
@@ -1060,6 +1378,16 @@ struct Solver {
   void walk(Deal& d, const Play& n, int p, const float* own, const float* reach, float* out,
             float* mem, Batch* work = nullptr) {
     if constexpr (mode == Train) {
+#ifdef RIFFLE_WIDE_BATCH
+      // The opening iteration keeps its batches of at most four showdowns:
+      // its sums are ordered by them. Later ones gather a whole subtree.
+      if (d.street == 2 && n.shows >= 2 && n.shows <= (t > 1 ? Batch::most : 4)) {
+        Batch b;
+        walk<Gather>(d, n, p, own, reach, out, mem, &b);
+        b.run(d, p, mem + n.space * width);
+        return walk<Replay>(d, n, p, own, reach, out, mem, &b);
+      }
+#else
       if (d.street == 2 && n.shows >= 2 && n.shows <= 4) {
         if (t > 1 && n.shows == 2 && n.children.size() == 2 && n.children[1].actor >= 0 &&
             n.children[1].children.size() == 2 && n.children[1].children[0].actor <= -3 &&
@@ -1074,10 +1402,19 @@ struct Solver {
           b.evaluate<4>(d, p, mem + n.space * width);
         return walk<Replay>(d, n, p, own, reach, out, mem, &b);
       }
+#endif
     }
     constexpr bool training = (mode == Train || mode == Gather || mode == Replay);
     if (n.actor < 0) {
+#ifdef RIFFLE_WIDE_BATCH
+      if constexpr (mode == Gather) {
+        if (n.actor <= -3 && n.rising)
+          return fold(d, p, reach, out, n.actor == -3 - p ? -n.amount : n.amount);
+        return work->add(d, n, p, reach, out);
+      }
+#else
       if constexpr (mode == Gather) return work->add(n, p, reach, out);
+#endif
       if constexpr (mode == Replay) return;
       if (n.actor <= -3)
         fold(d, p, reach, out, n.actor == -3 - p ? -n.amount : n.amount);
@@ -1224,7 +1561,13 @@ struct Solver {
           j.own.resize(width);
           j.other.resize(width);
           j.byCard.resize(deal.next.size() * width);
+#ifdef RIFFLE_WIDE_BATCH
+          j.sum.resize(width);
+#endif
         }
+#ifdef RIFFLE_WIDE_BATCH
+        account(rules.transitions * width * sizeof(float));
+#endif
       }
     }
     if (!top.jobs.empty() && rules.initial == 0 && rules.rivers >= 2 && rules.rivers <= 32) {
@@ -1241,7 +1584,74 @@ struct Solver {
     }
     pool.resize(count);
     for (auto& v : pool) v.resize(width * rules.scratch);
+#ifdef RIFFLE_WIDE_BATCH
+    orderFolds();
+#endif
   }
+#ifdef RIFFLE_WIDE_BATCH
+  // River subtrees in the order the transition queues hold them.
+  static void riverRoots(Play& n, unsigned street, vector<Play*>& found) {
+    if (n.actor < 0) {
+      if (n.actor == -1 && !n.forced) {
+        Play& next = n.children.front();
+        if (street == 1)
+          found.push_back(&next);
+        else
+          riverRoots(next, street + 1, found);
+      }
+      return;
+    }
+    if (n.children.size() == 1) return riverRoots(n.children[0], street, found);
+    for (auto& child : n.children)
+      if (child.actor >= -1) riverRoots(child, street, found);
+  }
+  static void orderBelow(Play& n, bool batched) {
+    if (n.actor < 0) return;
+    batched = batched || (n.shows >= 2 && n.shows <= 4);
+    for (auto& child : n.children) {
+      if (child.actor <= -3)
+        child.rising = !batched;
+      else
+        orderBelow(child, batched);
+    }
+  }
+  // A fold's reach is summed over the opponent's hands in ascending order
+  // when the fold is evaluated alone and in descending order inside a
+  // batch, and the two sums can differ in the last bit. Batches used to
+  // hold at most four showdowns: a subtree with two to four of them, or
+  // consecutive queued histories with at most four between them. Wide
+  // batches keep each fold's earlier order, so widening them changes no
+  // result. This marks the folds that were evaluated alone.
+  void orderFolds() {
+    vector<Play*> found;
+    riverRoots(root, rules.initial, found);
+    vector<char> grouped(found.size(), 0);
+    const bool queued = rules.initial == 1 ? !top.jobs.empty() : !inner.empty();
+    if (queued) {
+      require(found.size() == (rules.initial == 1 ? top.jobs.size() : inner[0].jobs.size()),
+              "Native river plan mismatch");
+      const size_t narrow = std::max<size_t>(rules.narrow, 172);
+      for (size_t start = 0; start < found.size();) {
+        size_t end = start;
+        unsigned count = 0, slots = 0;
+        while (end < found.size()) {
+          const Play* n = found[end];
+          if (count + n->shows > 4 || slots + 3 + n->space + 24 > narrow) break;
+          slots += 3 + n->space;
+          count += n->shows;
+          ++end;
+        }
+        if (end <= start + 1) {
+          ++start;
+          continue;
+        }
+        for (size_t k = start; k < end; ++k) grouped[k] = 1;
+        start = end;
+      }
+    }
+    for (size_t k = 0; k < found.size(); ++k) orderBelow(*found[k], grouped[k]);
+  }
+#endif
   void step() {
     ++t;
     double power = std::pow(t, alpha);
@@ -1409,6 +1819,21 @@ int run(bool compact = true, bool damped = false) {
   long peak = usage.ru_maxrss;
 #ifdef __APPLE__
   peak /= 1024;
+#endif
+#ifdef __linux__
+  // Linux carries ru_maxrss over from the process that started this one, so
+  // a small solve would report its launcher's size. VmHWM is this process's
+  // own high-water mark, in the same unit.
+  if (std::FILE* status = std::fopen("/proc/self/status", "r")) {
+    char line[256];
+    while (std::fgets(line, sizeof(line), status))
+      if (!std::strncmp(line, "VmHWM:", 6)) {
+        const long own = std::strtol(line + 6, nullptr, 10);
+        if (own > 0) peak = own;
+        break;
+      }
+    std::fclose(status);
+  }
 #endif
   std::cout << std::setprecision(12) << "{\"iterations\":" << g.t << ",\"ev\":[" << half + ev << ','
             << half - ev << "],\"floorEV\":[" << half - br1 << ',' << half - br0
