@@ -27,4 +27,8 @@ test: all long plain $(OUT)/test_prices $(OUT)/test_translate
 	$(OUT)/test_prices priced.bin
 	$(OUT)/test_translate priced.bin
 	python3 test_training.py $(OUT)
+.PHONY: replay
+# Candidate, load-guard, audit-log and fixed-replay checks on the stand-in skeleton.
+replay: $(OUT)/equity.so
+	python3 ../replay24/test_live.py $(OUT)/equity.so
 -include distributed.mk
