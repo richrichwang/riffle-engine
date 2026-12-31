@@ -21,7 +21,7 @@ One update covers both seats.
 
 Each group of 15 has five boards from each of three textures: rainbow, suited and paired flops (one suited flop in each group is a single suit); unpaired, three-to-a-suit and paired turns. Stacks run from 0.75 to 3 pots on flops and 1 to 6 pots on turns. Pots run from 128 to 768 chips. Both seats hold weighted ranges with at least two fractional weights each. Every tree has at least one raise and at least one decision with more than one bet or raise size. Bet menus are drawn separately for each street and each seat.
 
-Boards are excluded if any tracked text file in the repository names them, or names a board equal to one of them after relabeling suits. That covers every archived fixture. No two trees in the file share a board up to suit relabeling.
+A flop or turn is excluded if any tracked text file in the repository names a board that starts with it, or with a board equal to it after relabeling suits. That covers every archived flop and turn fixture and the opening cards of every archived river, 1,759 boards in all. Three panel flops do occur as later cards of an archived river board, which is not the same game. No two trees in the file share a board up to suit relabeling, and no pilot tree shares one with the panel.
 
 ### Exact sizes
 
