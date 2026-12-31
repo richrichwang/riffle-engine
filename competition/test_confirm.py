@@ -1140,8 +1140,11 @@ def engine_tests(cache, books):
     assert [p["feature_mode"] for p in row["live"]["policies"]] == [2] and row["live"]["lookups"] > 0
     row = play(dict(candidate, mode="match"), label="candidate")
     assert failed(row) == [("riffle", "policy_inactive")] and "no book" in row["failure"][0]["detail"]
+    # A mode that loads a book the code ships needs no plan entry for it. That the incumbent is plain
+    # match is the plan's business (paired.conformance), not the row's.
     row = play(dict(incumbent, mode="priced"), label="match")
-    assert failed(row) == [("harness", "harness_error")] and "without books loaded" in row["failure"][0]["detail"]
+    assert row["status"] == "ok" and [p["file"] for p in row["live"]["policies"]] == ["priced.bin"]
+    assert row["live"]["policies"][0]["sha256"] == shipped["priced.bin"] and row["live"]["lookups"] > 0
 
     # A leaking engine: the opponent's cards sent after a fold. The wire check names the seat that got them.
     honest = engine.Game.log_terminal_state
