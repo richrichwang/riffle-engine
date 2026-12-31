@@ -120,10 +120,20 @@ with it on. Its unmodified console program shows the same on/off difference on t
 with a tree built from its own settings. The likely cause, from reading
 `include/tools/utils.h` (`exchange_color`), is that a hand whose suit-swapped partner was
 removed by the board is swapped with hand number 0 instead of being left alone; this was
-not confirmed further. The audit therefore tries a tree with isomorphism on, and if the
-uniform-play values miss the allowance it tries again with it off. The measured runs use
-the setting the audit accepted, tree by tree: the fastest configuration that solves the
-same game.
+not confirmed further.
+
+Passing the uniform-play comparison with the setting on is not enough. Two flops (XPF10,
+XPF08) passed it, were measured with the setting on, and then the shared evaluator did not
+reproduce their reports (0.68 to 0.72 chips apart on XPF10, pot 192; 0.03 to 0.04 on
+XPF08). With the setting off both are reproduced. On those two and on one turn (XPT09)
+its report after four updates also differs between on and off (0.006 to 0.033 chips),
+where on the other nine turns it differs by at most 0.00013.
+
+The audit therefore keeps the isomorphism for a tree only if both hold: the uniform-play
+values match with it on, and its report after four updates is the same with it on and off,
+each within 0.002 chips. Otherwise the tree is audited and run with it off. On the
+development trees that leaves it on for nine of the ten turns and off for XPT09 and all ten
+flops. This is the fastest configuration found that solves the same game.
 
 ## How strength is measured
 
@@ -202,11 +212,89 @@ threshold and gives no verdict.
 
 ## Development run
 
-DEVELOPMENT_RESULTS
+Three repeats, `REPEATS=3 LADDER=1 MAX_UPDATES=256`, Riffle at `edf9af1`, on the 20
+development trees (10 flops, 10 turns), in a container limited to four CPUs and 4 GB while
+another job used the machine. **Development; machine not quiet; not evidence.** Output:
+campaign folder, `runs/bench/peers-dev/r1` (harness commit `f076079`).
+
+**Matching.** Both peers: 20 of 20 trees matched by the audit (largest uniform-play
+difference 0.0010 chips for postflop-solver, 0.0008 for TexasSolver). Root values: all 40
+tree-and-peer pairs agree within the sum of the two exploitabilities, with overlapping
+brackets. Shared evaluator: 186 of 190 policies reproduced (largest difference from a
+peer's own report 0.00001 chips for postflop-solver and 0.00005 for TexasSolver); the four
+that were not are TexasSolver on XPF10 and XPF08 with its isomorphism on, described above.
+All 360 measured observations and all 319 ladder runs completed: no crash, timeout or
+out-of-memory kill.
+
+**Riffle's record, win / tie / loss, and median exploitability (% of pot).**
+
+| Against | Protocol | All 20 | Flops | Turns | Riffle | Peer | Peer value from |
+|---|---|---|---|---|---|---|---|
+| postflop-solver | fixed work | 16 / 2 / 2 | 10 / 0 / 0 | 6 / 2 / 2 | 0.781 | 1.125 | shared evaluator: 20 |
+| postflop-solver | equal time | 15 / 5 / 0 | 9 / 1 / 0 | 6 / 4 / 0 | 0.017 | 0.047 | shared evaluator: 20 |
+| TexasSolver | fixed work | 18 / 0 / 2 | 10 / 0 / 0 | 8 / 0 / 2 | 0.781 | 1.034 | shared evaluator: 18; own report, not re-scored: 2 |
+| TexasSolver | equal time | 20 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 | 0.017 | 1.865 | shared evaluator: 18; own report, not re-scored: 2 |
+
+Riffle's two fixed-work losses are the same trees against both peers: XOT05 (0.61 point
+behind postflop-solver, 0.26 behind TexasSolver) and XPT02 (0.04 point behind each).
+
+**By street, median exploitability (% of pot).**
+
+| Protocol | Street | Riffle | postflop-solver | TexasSolver |
+|---|---|---|---|---|
+| fixed work | flop | 0.975 | 1.213 | 1.123 |
+| fixed work | turn | 0.569 | 0.973 | 0.769 |
+| equal time | flop | 0.029 | 0.178 | 6.054 |
+| equal time | turn | 0.007 | 0.023 | 0.255 |
+
+**Cost, medians over trees.**
+
+| Protocol | Solver | Updates | Clock ms | End-to-end ms | Peak MiB | Over budget |
+|---|---|---|---|---|---|---|
+| fixed work | Riffle | 40 | 193 | 360 | 21 | |
+| fixed work | postflop-solver | 40 | 296 | 326 | 23 | |
+| fixed work | TexasSolver | 40 | 1398 | 5753 | 136 | |
+| equal time | Riffle | 329 | 2001 | 2179 | 21 | 0 trees, 0 of 60 observations |
+| equal time | postflop-solver | 191 | 1748 | 1777 | 23 | 0 trees, 0 of 60 |
+| equal time | TexasSolver | 41 | 1564 | 6186 | 136 | 0 trees, 4 of 60 |
+
+(The medians mix flops, at a 3 s budget, with turns, at 1 s.) TexasSolver does the same
+number of updates three to sixteen times slower than Riffle here, so at equal time it has
+made 10 to 43 updates on a flop where Riffle has made 120 to 480.
+
+**Time to target**, clock of the first ladder rung at or below the target, judged by each
+solver's own report:
+
+| Target | Riffle | postflop-solver | TexasSolver |
+|---|---|---|---|
+| 0.5% of pot | 20 of 20 trees, median 0.46 s | 20 of 20, 0.94 s | 20 of 20, 3.6 s |
+| 0.1% of pot | 19 of 20, 0.90 s | 17 of 20, 2.1 s | 18 of 20, 11.8 s |
+
+The ladder stopped at 256 updates, which is why some trees did not reach 0.1%.
+
+**Two things in this run that the harness has since changed** (commit `8d839b6`):
+
+* TexasSolver's update count was calibrated once per tree, while the machine's speed moved
+  under it: its timed runs used between 55% and 197% of the budget, median 83%. It is now
+  re-sized before every timed observation. Its timed numbers above therefore understate
+  it somewhat. The direction is not in doubt: at 32 flop updates, more than its budget
+  allows, it is at 0.7% to 2.3% of pot against Riffle's 0.004% to 0.07% at equal time.
+* XPF10, XPF08 and XPT09 were run with TexasSolver's isomorphism on. A second run of those
+  three trees with the final rule (isomorphism off; `runs/bench/peers-dev/r2`) reproduced
+  every policy in the shared evaluator, used 88% to 99% of the budget in eight of nine
+  timed runs, and Riffle won all three trees in both protocols.
+
+postflop-solver's hold rule stopped 9 of its 60 timed runs early at a reset (at 64, 256 or
+1024 updates); the other 51 ran to the budget. Its timed clocks were 81% to 100% of budget.
+
+**Run time.** 20 trees with three repeats took 86 minutes on the busy machine: audit 3,
+measuring 27, ladder 22, shared evaluator 33. Five repeats with the per-observation
+re-sizing should take roughly two and a half to three hours, about eight minutes a tree
+(estimated, not measured).
 
 ## Limits
 
-* One development run, three repeats, on a machine that was not quiet. The timed protocol
+* One development run (and a three-tree rerun), three repeats, on a machine that was not quiet. The timed protocol
   depends on machine load; the fixed-work strength numbers do not.
 * The 20 development trees are the survey's development set. The frozen panel was not
   touched by this work.
