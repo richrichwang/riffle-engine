@@ -11,7 +11,9 @@
 # Everything is resumable: rerun the same command and finished rows are kept.
 #
 # REPEATS (default 5), IDS (comma-separated tree ids), LADDER=1 (also run the
-# time-to-target ladder), MEASURE_PANEL=1 (required to solve the frozen panel).
+# time-to-target ladder), SCORE_JOBS (trees scored side by side, default 1),
+# MEASURE_PANEL=1 (required to solve the frozen panel), REPLACEMENTS (the
+# reserve substitutions file that scripts/panel60-score.py reads).
 set -uo pipefail
 mode=$1
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -50,7 +52,36 @@ trees=$2; out=$3; mkdir -p "$out"; prepare
 purpose="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["purpose"])' "$trees")"
 measure=(); [ "$purpose" != panel ] || [ "${MEASURE_PANEL:-}" != 1 ] || measure=(--measure-panel)
 if [ "$purpose" = panel ] && [ "${MEASURE_PANEL:-}" != 1 ]; then echo "This is the frozen panel. Set MEASURE_PANEL=1 to solve it." >&2; exit 2; fi
-ids=(); [ -z "${IDS:-}" ] || ids=(--ids "$IDS")
+swaps=(); [ -z "${REPLACEMENTS:-}" ] || swaps=(--replacements "$REPLACEMENTS")
+
+# The trees to run: the panel list, never the unused reserves, after any
+# recorded reserve substitution (the scorer's rule is applied before anything
+# is measured), narrowed by IDS. Every tool below is given this list.
+select_ids() { # all | opensolver | audited (passed the audit) | unaudited
+  python3 - "$trees" "${IDS:-}" "${REPLACEMENTS:-}" "$out/audit.ndjson" "$1" <<'PY'
+import importlib.util, json, os, sys
+file, ids, swaps, audit, want = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("score", "scripts/panel60-score.py")
+score = importlib.util.module_from_spec(spec); spec.loader.exec_module(score)
+active = score.active_trees(json.load(open(file)), json.load(open(swaps)) if swaps else None)
+if ids:
+    unknown = set(ids.split(",")) - set(active)
+    if unknown: sys.exit(f"not in the active list: {sorted(unknown)}")
+    active = {k: v for k, v in active.items() if k in ids.split(",")}
+state = {}
+if os.path.exists(audit):
+    for line in open(audit):
+        row = json.loads(line); state[row["id"]] = row["audit"]
+keep = {"all": lambda t: True, "opensolver": lambda t: t["peer"] == "opensolver",
+        "audited": lambda t: t["peer"] == "opensolver" and state.get(t["id"]) == "ok",
+        "unaudited": lambda t: t["peer"] == "opensolver" and t["id"] not in state,
+        "refused": lambda t: t["peer"] == "opensolver" and state.get(t["id"], "ok") != "ok"}[want]
+print(",".join(k for k, t in active.items() if keep(t)))
+PY
+}
+all="$(select_ids all)" || exit 2
+[ -n "$all" ] || { echo "no trees selected" >&2; exit 2; }
+echo "$all" > "$out/active-ids.txt"
 
 # OpenSolver: one build per output folder, so every row of a resumed run names the same binary.
 if [ ! -x "$out/OpenSolver/solver" ]; then
@@ -62,35 +93,42 @@ open="$out/OpenSolver/solver"; sha256sum "$open" > "$out/open-solver.sha256"
 step validate
 run_node scripts/panel60-run.mjs validate "$trees" > "$out/validate.log" || { tail -3 "$out/validate.log"; exit 2; }
 
-# The one-update audit comes before any measurement.
-if [ ! -s "$out/audit.ndjson" ]; then
-  step "OpenSolver audit"
-  python3 scripts/panel60-open.py audit "$trees" /peer --open-bin "$open" --candidate-bin "$out/bin/native-candidate" "${ids[@]}" > "$out/audit.tmp"; mv "$out/audit.tmp" "$out/audit.ndjson"
+# The one-update audit comes before any measurement of either arm.
+todo="$(select_ids unaudited)"
+if [ -n "$todo" ]; then
+  step "OpenSolver audit: $todo"
+  python3 scripts/panel60-open.py audit "$trees" /peer --open-bin "$open" --candidate-bin "$out/bin/native-candidate" --ids "$todo" >> "$out/audit.ndjson"
 fi
-bad="$(grep -c '"incompatible"' "$out/audit.ndjson" || true)"
-passed="$(python3 -c 'import json,sys; print(",".join(json.loads(l)["id"] for l in open(sys.argv[1]) if json.loads(l)["audit"] == "ok"))' "$out/audit.ndjson")"
-if [ "$bad" != 0 ]; then
+refused="$(select_ids refused)"
+if [ -n "$refused" ]; then
   grep '"incompatible"' "$out/audit.ndjson"
   # In the panel a failed audit means a reserve substitution, decided by a person before any result exists.
-  [ "$purpose" != panel ] || { echo "Audit failed on $bad panel trees: substitute from the reserve list, then rerun." >&2; exit 4; }
+  [ "$purpose" != panel ] || { echo "Audit failed on $refused: record a reserve substitution in REPLACEMENTS, then rerun." >&2; exit 4; }
 fi
+passed="$(select_ids audited)"
 
 common=(--out "$out" --base-root /work/v300 --base-bin "$out/bin/native-v300" --candidate-bin "$out/bin/native-candidate")
 step "poker-flopsolve arm, one worker"
-run_node scripts/panel60-run.mjs run "$trees" "${common[@]}" --repeats "${REPEATS:-5}" "${ids[@]}" "${measure[@]}" 2>> "$out/run.log"
+run_node scripts/panel60-run.mjs run "$trees" "${common[@]}" --repeats "${REPEATS:-5}" --ids "$all" "${measure[@]}" 2>> "$out/run.log"
 if [ -n "$passed" ]; then
   step "OpenSolver arm, four workers"
   python3 scripts/panel60-open.py run "$trees" /peer --open-bin "$open" "${common[@]}" --repeats "${REPEATS:-5}" --ids "$passed" "${measure[@]}" 2>> "$out/run.log"
 fi
 if [ "${LADDER:-}" = 1 ]; then
   step ladder
-  run_node scripts/panel60-run.mjs ladder "$trees" "${common[@]}" "${ids[@]}" "${measure[@]}" 2>> "$out/run.log"
+  run_node scripts/panel60-run.mjs ladder "$trees" "${common[@]}" --ids "$all" "${measure[@]}" 2>> "$out/run.log"
 fi
-step "shared evaluator"
-run_node scripts/panel60-run.mjs score "$trees" "${common[@]}" --open-bin "$open" "${ids[@]}" 2>> "$out/score.log"
+# Scoring is not timed, so SCORE_JOBS trees may be scored side by side. Each job holds one tree's evaluator in memory.
+jobs="${SCORE_JOBS:-1}"
+step "shared evaluator, $jobs at a time"
+for ((j = 0; j < jobs; j++)); do
+  part="$(echo "$all" | tr ',' '\n' | awk -v n="$jobs" -v j="$j" 'NR % n == j' | paste -sd, -)"
+  [ -z "$part" ] || run_node scripts/panel60-run.mjs score "$trees" "${common[@]}" --open-bin "$open" --ids "$part" 2>> "$out/score.log" &
+done
+wait
 step scorer
 fewer=(); [ "$purpose" != development ] || fewer=(--repeats "${REPEATS:-5}")
-python3 scripts/panel60-score.py --panel "$trees" --out "$out/verdict.json" "${fewer[@]}" "$out" > "$out/verdict.txt"; code=$?
+python3 scripts/panel60-score.py --panel "$trees" --out "$out/verdict.json" "${swaps[@]}" "${fewer[@]}" "$out" > "$out/verdict.txt"; code=$?
 head -16 "$out/verdict.txt" | cut -c1-240
 step "finished, scorer exit $code"
 exit "$code"

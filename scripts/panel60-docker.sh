@@ -11,13 +11,15 @@
 #
 # No network, four CPUs, one container. poker-flopsolve is plain JavaScript and
 # is taken from the node_modules beside this script, as installed by npm ci.
-# REPEATS, IDS, LADDER, MEASURE_PANEL, SHORT_COUNT and SHORT_CPU pass through.
+# REPEATS, IDS, LADDER, SCORE_JOBS, MEASURE_PANEL, REPLACEMENTS, SHORT_COUNT
+# and SHORT_CPU pass through; see scripts/panel60-linux.sh.
 set -euo pipefail
 mode=$1; repo=$(cd "$2" && pwd); peer=$(cd "$3" && pwd)
 here="$(cd "$(dirname "$0")/.." && pwd)"
 deps="$here/node_modules/poker-flopsolve"
 [ -d "$deps" ] || { echo "Run npm ci here first: $deps is missing" >&2; exit 2; }
-pass=(); for v in REPEATS IDS LADDER MEASURE_PANEL SHORT_COUNT SHORT_CPU; do [ -z "${!v:-}" ] || pass+=(-e "$v=${!v}"); done
+pass=(); for v in REPEATS IDS LADDER SCORE_JOBS MEASURE_PANEL SHORT_COUNT SHORT_CPU; do [ -z "${!v:-}" ] || pass+=(-e "$v=${!v}"); done
+if [ -n "${REPLACEMENTS:-}" ]; then pass+=(-e REPLACEMENTS=/replacements.json -v "$(cd "$(dirname "$REPLACEMENTS")" && pwd)/$(basename "$REPLACEMENTS")":/replacements.json:ro); fi
 if [ "$mode" = panel ]; then
   trees=$(cd "$(dirname "$4")" && pwd)/$(basename "$4"); mkdir -p "$5"; out=$(cd "$5" && pwd); ref=${6:-campaign-survey}
   mounts=(-v "$trees":/trees.json:ro); inner="bash scripts/panel60-linux.sh panel /trees.json /out"
