@@ -19,9 +19,10 @@
 # check the files with the Python checker, print the rules, repeat for a spot
 # written here, show that four kinds of tampered file fail, then do the same
 # through the wheel. One row per step goes to <output folder>/steps.tsv:
-# step, seconds, exit code, expected exit code, ok or FAIL. The last row is the
-# total. Exit code 1 when any step does not end as expected or the total is
-# above RIFFLE_USABILITY_LIMIT seconds (default 300).
+# step, seconds, exit code, expected exit code, ok or FAIL. A step is ok when
+# it ends with the expected exit code and prints the expected line. The last
+# row is the total. Exit code 1 when any step is not ok or the total is above
+# RIFFLE_USABILITY_LIMIT seconds (default 300).
 set -u
 
 if [ "${1:-}" != "--inside" ]; then
@@ -57,17 +58,21 @@ now() {
   if [ -n "${EPOCHREALTIME:-}" ]; then echo "${EPOCHREALTIME/,/.}"; else python3 -c 'import time; print("%.6f" % time.time())'; fi
 }
 since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }'; }
-# step <name> <expected exit code> <command...>: output goes to logs/<name>.log
+# step <name> <expected exit code> <expected output> <command...>
+# The command must end with that exit code and, unless the pattern is empty,
+# print a line that matches it. Output goes to logs/<name>.log.
 step() {
-  local name=$1 want=$2
-  shift 2
+  local name=$1 want=$2 pattern=$3
+  shift 3
   local t0 rc result=ok
   t0=$(now)
   ( "$@" ) > "$out/logs/$name.log" 2>&1 < /dev/null
   rc=$?
-  [ "$rc" = "$want" ] || { result=FAIL; failed=1; }
+  [ "$rc" = "$want" ] || result=FAIL
+  [ -z "$pattern" ] || grep -Eq -- "$pattern" "$out/logs/$name.log" || result=FAIL
+  [ "$result" = ok ] || failed=1
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$(since "$t0")" "$rc" "$want" "$result" >> "$tsv"
-  echo "$name: exit $rc (expected $want) $result"
+  echo "$name: exit $rc (expected $want${pattern:+, output matching \"$pattern\"}) $result"
 }
 sha() { if command -v sha256sum > /dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
@@ -78,7 +83,7 @@ start=$(now)
   echo "cpus visible: $(getconf _NPROCESSORS_ONLN 2>/dev/null)"
   [ -r /sys/fs/cgroup/cpu.max ] && echo "cgroup cpu.max: $(cat /sys/fs/cgroup/cpu.max)"
   [ -r /proc/loadavg ] && echo "load at start: $(cat /proc/loadavg)"
-  [ -d /sys/class/net ] && echo "network interfaces: $(ls /sys/class/net | tr '\n' ' ')"
+  [ -r /proc/net/route ] && echo "ipv4 routes: $(awk 'NR > 1' /proc/net/route | wc -l | tr -d ' ') (0 means no network)"
   echo "node: $(node --version 2>&1)"
   echo "npm: $(npm --version 2>&1)"
   echo "python: $(python3 --version 2>&1)"
@@ -88,12 +93,12 @@ start=$(now)
 } > "$out/environment.txt"
 
 # --- Node package -----------------------------------------------------------
-step node-install 0 npm install "$tgz"
-step node-export-example 0 npx riffle-engine --certify --out example
+step node-install 0 '' npm install "$tgz"
+step node-export-example 0 '^Certified: two playbooks' npx riffle-engine --certify --out example
 verifier=node_modules/@riffle/engine/verify/verify.py
-step node-verify-example 0 python3 "$verifier" example
-step node-explain-example 0 npx riffle-engine --explain example
-step node-recheck-example 0 npx riffle-engine --check example
+step node-verify-example 0 '^VERIFIED: ' python3 "$verifier" example
+step node-explain-example 0 '^Seat 1: [0-9]+ rules for' npx riffle-engine --explain example
+step node-recheck-example 0 '^CERTIFIED ' npx riffle-engine --check example
 
 cat > spot.json <<'EOF'
 {
@@ -107,9 +112,9 @@ cat > spot.json <<'EOF'
   "maxRaises": 1
 }
 EOF
-step node-export-own-spot 0 npx riffle-engine --certify spot.json --out mine
-step node-verify-own-spot 0 python3 "$verifier" mine
-step node-explain-own-spot 0 npx riffle-engine --explain mine
+step node-export-own-spot 0 '^Certified: two playbooks' npx riffle-engine --certify spot.json --out mine
+step node-verify-own-spot 0 '^VERIFIED: ' python3 "$verifier" mine
+step node-explain-own-spot 0 '^Seat 1: [0-9]+ rules for' npx riffle-engine --explain mine
 
 # --- Tampered files must fail -------------------------------------------------
 # 1. A worse strategy: every rule of seat 0 always takes its first action.
@@ -162,22 +167,22 @@ assert text.count('"pot":100,') == 1
 open(path, "w").write(text.replace('"pot":100,', '"pot":101,'))
 EOF
 }
-step tamper-prepare 0 eval 'tamper_strategy && tamper_weight && tamper_format && tamper_game'
-step tamper-strategy-python 1 python3 "$verifier" bad-strategy
-step tamper-strategy-engine 1 npx riffle-engine --check bad-strategy
-step tamper-weight-python 1 python3 "$verifier" bad-weight
-step tamper-format-python 2 python3 "$verifier" bad-format
-step tamper-format-engine 2 npx riffle-engine --check bad-format
-step tamper-game-python 2 python3 "$verifier" bad-game
-step tamper-game-engine 2 npx riffle-engine --check bad-game
+step tamper-prepare 0 '' eval 'tamper_strategy && tamper_weight && tamper_format && tamper_game'
+step tamper-strategy-python 1 '^NOT VERIFIED: .*seat 0' python3 "$verifier" bad-strategy
+step tamper-strategy-engine 1 '^NOT CERTIFIED: ' npx riffle-engine --check bad-strategy
+step tamper-weight-python 1 '^NOT VERIFIED: .*certificate.json names different bytes for book1.json' python3 "$verifier" bad-weight
+step tamper-format-python 2 '^REFUSED: full0.json is not in canonical form' python3 "$verifier" bad-format
+step tamper-format-engine 2 '^REFUSED: .*canonical form' npx riffle-engine --check bad-format
+step tamper-game-python 2 '^REFUSED: .*does not match game.json' python3 "$verifier" bad-game
+step tamper-game-engine 2 '^REFUSED: ' npx riffle-engine --check bad-game
 
 # --- Wheel --------------------------------------------------------------------
-step wheel-install 0 python3 -m pip install --no-index "$whl"
-step wheel-export-example 0 python3 -m riffle_engine --certify --out wheel-example
-step wheel-verify-example 0 python3 -m riffle_engine.verify wheel-example
-step wheel-explain-example 0 python3 -m riffle_engine --explain wheel-example
-step wheel-tamper-strategy 1 python3 -m riffle_engine.verify bad-strategy
-step wheel-api 0 python3 -c '
+step wheel-install 0 '' python3 -m pip install --no-index "$whl"
+step wheel-export-example 0 '^Certified: two playbooks' python3 -m riffle_engine --certify --out wheel-example
+step wheel-verify-example 0 '^VERIFIED: ' python3 -m riffle_engine.verify wheel-example
+step wheel-explain-example 0 '^Seat 1: [0-9]+ rules for' python3 -m riffle_engine --explain wheel-example
+step wheel-tamper-strategy 1 '^NOT VERIFIED: .*seat 0' python3 -m riffle_engine.verify bad-strategy
+step wheel-api 0 '^ratio ' python3 -c '
 import riffle_engine as r
 record = r.certify(folder="wheel-api")
 assert record["status"] == "verified" and record["countedRatio"] > 1, record["status"]
@@ -190,7 +195,7 @@ print("ratio", record["countedRatio"])
 same_files() {
   for name in game full0 full1 book0 book1; do cmp "example/$name.json" "wheel-example/$name.json" || return 1; done
 }
-step routes-agree 0 same_files
+step routes-agree 0 '' same_files
 
 total=$(since "$start")
 result=ok
