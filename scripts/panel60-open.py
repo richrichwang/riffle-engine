@@ -200,7 +200,9 @@ def audit(args, b):
             assert r["status"] == "ok", r
             assert r["menus"] == menus, "Riffle's menus differ from the wager lines"
             assert r["uniform"] and r["decisions"] == counts, "Riffle audit"
-            assert r["hands"] == [len(x) for x in o["ranges"]] == tree["shape"]["hands"], "live hands"
+            weights = [{hand: float(w) for hand, w in seat.items()} for seat in r["ranges"]]
+            assert weights == o["ranges"], "range weights differ"
+            assert r["hands"] == [len(x) for x in weights] == tree["shape"]["hands"], "live hands"
             delta = max(abs(x - y) for k in ("ev", "floorEV") for x, y in zip(r[k], o[k]))
             assert delta < 0.002, delta
             print(json.dumps({"id": tree["id"], "audit": "ok", "decisions": counts, "maxAbsDelta": delta}), flush=True)

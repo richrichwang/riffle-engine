@@ -293,6 +293,11 @@ async function observe() {
     if (request.audit) {
       stats.menus = policies.map((p) => [p.player, p.actions]);
       stats.uniform = policies.every((p) => p.rows.every(([, ...w]) => w.length === p.actions.length && w.every((x) => Math.abs(x - 1 / w.length) <= 1e-6)));
+      const { rangeFromText } = await here('research/solver/ranges.ts');
+      const { cardId, cardName } = await here('shared/analyzer.ts');
+      const board = request.config.board.split(' ').map(cardId);
+      stats.ranges = [request.config.oop, request.config.ip].map((text) =>
+        Object.fromEntries(rangeFromText(text, board).map(({ hand, weight }) => [hand.map(cardName).sort().join(''), weight])));
     }
     console.log(JSON.stringify(stats));
   }
