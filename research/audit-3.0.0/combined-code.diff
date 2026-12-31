@@ -1,0 +1,702 @@
+diff -ruN -x UPGRADES.md a/competition/engine23/Makefile b/competition/engine23/Makefile
+--- a/competition/engine23/Makefile	2026-12-29 23:31:15
++++ b/competition/engine23/Makefile	2026-12-29 23:30:37
+@@ -5,20 +5,26 @@
+ DEPS = $(wildcard *.hpp ../cluster23/*.hpp) ../train22/game.hpp ../equity.cpp
+ BRIDGE = kernel.cpp ../train22/kernel.cpp ../belief22/kernel.cpp $(DEPS)
+ TOOLS = train pack transfer arena improve
+-.PHONY: all test long
++.PHONY: all test long plain
+ all: $(addprefix $(OUT)/,$(TOOLS)) $(OUT)/equity.so
+ long: $(OUT)/train-long $(OUT)/pack-long
++plain: $(OUT)/train-plain
+ $(OUT):
+ 	mkdir -p $@
+ $(OUT)/%: %.cpp $(DEPS) | $(OUT)
+ 	$(CXX) $(CXXFLAGS) $(COMMON) -DCLUSTER23 $< -o $@
+ $(OUT)/%-long: %.cpp $(DEPS) | $(OUT)
+ 	$(CXX) $(CXXFLAGS) $(COMMON) -DCLUSTER23 -DRIFFLE_LONG $< -o $@
++$(OUT)/%-plain: %.cpp $(DEPS) | $(OUT)
++	$(CXX) $(CXXFLAGS) $(COMMON) -DCLUSTER23 -DRIFFLE_PLAIN_REGRET $< -o $@
+ $(OUT)/equity.so: $(BRIDGE) | $(OUT)
+ 	$(CXX) $(CXXFLAGS) $(COMMON) -fPIC -shared kernel.cpp -o $@
+ $(OUT)/test_prices: test_prices.cpp $(BRIDGE) | $(OUT)
+ 	$(CXX) $(CXXFLAGS) $(COMMON) test_prices.cpp -o $@
+-test: all long $(OUT)/test_prices
++$(OUT)/test_translate: test_translate.cpp $(BRIDGE) | $(OUT)
++	$(CXX) $(CXXFLAGS) $(COMMON) test_translate.cpp -o $@
++test: all long plain $(OUT)/test_prices $(OUT)/test_translate
+ 	$(OUT)/test_prices priced.bin
++	$(OUT)/test_translate priced.bin
+ 	python3 test_training.py $(OUT)
+ -include distributed.mk
+diff -ruN -x UPGRADES.md a/competition/engine23/kernel.cpp b/competition/engine23/kernel.cpp
+--- a/competition/engine23/kernel.cpp	2026-12-29 23:31:15
++++ b/competition/engine23/kernel.cpp	2026-12-29 23:30:20
+@@ -26,7 +26,50 @@
+   }
+   return -1;
+ }
++
++// Opt-in companion to locate(). It replays each logged wager at its true
++// commitment and follows the menu raise with the nearest closing-call
++// price, (c-y)/(2c) for a raise to c over an opposing commitment y. Ties
++// take the smaller raise. It fails closed when that price differs by more
++// than `tolerance` basis points, when the tree offers no raise, or when
++// the replayed commitments disagree with the observation. A true all-in
++// follows only the all-in branch.
++inline int locateNear(const Tree& t,int j,int seat,int paid0,int paid1,const int* moves,int count,
++                      int tolerance,int* translated){
++  int id=0,k=0,real[2]={1,2};
++  *translated=0;
++  while(id>=0) {
++    auto& v=t.nodes[id];
++    if(k==count&&v.street==j&&v.actor==seat&&real[0]==paid0&&real[1]==paid1)return id;
++    if(v.street>j || (k<count&&moves[3*k]<v.street))return -1;
++    int i=0;
++    if(!v.tossing() && k<count && moves[3*k]==v.street && moves[3*k+1]==v.actor){
++      const long long c=moves[3*k+2],y=real[1-v.actor];
++      if(c<=y||c>STACK)return -1;
++      long long best=0,scale=0;
++      i=-1;
++      for(int a=0;a<v.n;a++){
++        const long long size=v.actions[a];
++        if(size<=0||(c==STACK&&size!=STACK))continue;
++        long long miss=y*size-v.y*c;
++        if(miss<0)miss=-miss;
++        if(i<0||miss*scale<best*size){i=a;best=miss;scale=size;}
++      }
++      // Price gap = miss/(2*size*c).
++      if(i<0||5000*best>tolerance*scale*c)return -1;
++      *translated+=best!=0;
++      real[v.actor]=int(c);
++      k++;
++    }else{
++      if(!v.tossing())real[v.actor]=real[1-v.actor];
++      while(i<v.n && v.actions[i]!=0)++i;
++      if(i==v.n)return -1;
++    }
++    id=v.next[i];
++  }
++  return -1;
+ }
++}
+ extern "C" void* priced_open(const char* path,int clustered,uint64_t* hands) {
+   using namespace engine23;
+   if(!path||!hands)return nullptr;
+@@ -40,14 +83,18 @@
+ extern "C" void priced_close(void* handle){delete static_cast<engine23::Book*>(handle);}
+ // Arguments contain only our cards and public history. Return codes
+ // -1 off-tree, -2 untrained row, -3 invalid observation.
+-extern "C" int priced_action(const void* handle,const int* in,int length,int* out){
++// tolerance 0 keeps the exact lookup. A positive tolerance (basis points
++// of call price) also writes out[11], the number of translated wagers.
++static int answer(const void* handle,const int* in,int length,int* out,int tolerance){
+   auto deployed=static_cast<const engine23::Book*>(handle);
+   using namespace engine23;
+   if(!deployed||!in||!out||length<14)return -3;
+   int n=in[0],seat=in[1],p=in[2],q=in[3],k=in[4];
+   if(n<0||n==1||n>6||seat<0||seat>1||p<1||p>400||q<1||q>400||k<0||k>8||length!=14+3*k)return -3;
+   const Tree& t=deployed->tree;
+-  int id=locate(t,n?n-1:0,seat,p,q,in+14,k);
++  int moved=0;
++  int id=tolerance>0?locateNear(t,n?n-1:0,seat,p,q,in+14,k,tolerance,&moved):
++                     locate(t,n?n-1:0,seat,p,q,in+14,k);
+   if(id<0)return -1;
+   Deal d{};u64 seen=0;
+   for(int i=0;i<n+3;++i) {
+@@ -65,9 +112,27 @@
+   if(n>=4)a.cards[3]=a.exposed[1]=in[11];
+   auto& v=t.nodes[id];int row=v.base+a.bucket(v,d,t);
+   auto& b=deployed->rows[row];
++  // Menu raises are 2x or 3x the opposing commitment, or all-in. After a
++  // translation, quote them against the true commitment so that every
++  // amount keeps its pot-relative price and stays legal.
++  const int owed=seat?p:q;
++  if(tolerance>0&&!v.tossing())
++    for(int j=0;j<v.n;j++)if(v.actions[j]>0&&v.actions[j]<STACK&&v.actions[j]%v.y)return -1;
+   out[0]=v.n;out[9]=id;out[10]=row;
+   for(int j=0;j<v.n;j++){
+-    out[1+j]=v.tossing()?a.order[v.street-1][j]:v.actions[j];out[5+j]=b[j];
++    int code=v.tossing()?a.order[v.street-1][j]:v.actions[j];
++    if(tolerance>0&&!v.tossing()&&code>0&&code<STACK)code=std::min(STACK,code/v.y*owed);
++    out[1+j]=code;out[5+j]=b[j];
+   }
++  if(tolerance>0)out[11]=moved;
+   return b==Bin{}?-2:row;
++}
++extern "C" int priced_action(const void* handle,const int* in,int length,int* out){
++  return answer(handle,in,length,out,0);
++}
++// Same request as priced_action, with a 12-int `out`. Default deployments
++// never call this entry point.
++extern "C" int priced_action_near(const void* handle,const int* in,int length,int* out,int tolerance){
++  if(tolerance<0||tolerance>5000)return -3;
++  return answer(handle,in,length,out,tolerance);
+ }
+diff -ruN -x UPGRADES.md a/competition/engine23/learn.hpp b/competition/engine23/learn.hpp
+--- a/competition/engine23/learn.hpp	2026-12-29 23:31:15
++++ b/competition/engine23/learn.hpp	2026-12-29 23:30:20
+@@ -113,11 +113,15 @@
+     check(f.good()&&f.peek()==EOF&&sum==digest(),"checkpoint mismatch");
+   }
+ };
++// Regret matching on the positive part. With the default per-trajectory
++// floor every stored regret is already nonnegative, so this is unchanged.
++// RIFFLE_PLAIN_REGRET keeps signed cumulative regrets instead of flooring
++// each sampled update. Benchmark the two learning rules separately.
+ template<class Real> inline Vector normalize(const Real* r,int n) {
+   double sum=0;
+-  for(int i=0;i<n;i++)sum+=r[i];
++  for(int i=0;i<n;i++)sum+=std::max<double>(r[i],0);
+   Vector p{};
+-  for(int i=0;i<n;i++)p[i]=sum>0?r[i]/sum:1./n;
++  for(int i=0;i<n;i++)p[i]=sum>0?std::max<double>(r[i],0)/sum:1./n;
+   return p;
+ }
+ inline double uniform(Random& rng){return (rng.next()+.5)*0x1p-32;}
+@@ -213,7 +217,11 @@
+     }
+     m.enter(s.row);
+     auto& r=m.cells[s.row];
++#ifdef RIFFLE_PLAIN_REGRET
++    for(int i=0;i<s.n;i++)r.regret[i]=r.regret[i]+(e[i]-ev)*s.inv;
++#else
+     for(int i=0;i<s.n;i++)r.regret[i]=std::max(0.,r.regret[i]+(e[i]-ev)*s.inv);
++#endif
+     int k=s.index;
+     if(r.count[k]!=std::numeric_limits<std::remove_reference_t<decltype(r.count[k])>>::max())r.count[k]++;
+     r.base[k]+= (std::clamp(child,-400.,400.)-r.base[k]) / (8.+std::min<u64>(120u,r.count[k]));
+diff -ruN -x UPGRADES.md a/competition/engine23/player.py b/competition/engine23/player.py
+--- a/competition/engine23/player.py	2026-12-29 23:31:15
++++ b/competition/engine23/player.py	2026-12-29 23:30:20
+@@ -34,13 +34,26 @@
+             raise ValueError(f'Invalid or missing {name} policy at {path}')
+         self.hands=count.value
+         weakref.finalize(self,kernel.priced_close,self.handle)
+-        self.lookup=kernel.priced_action
+-        self.lookup.argtypes=[ct.c_void_p,ct.POINTER(ct.c_int),ct.c_int,ct.POINTER(ct.c_int)]
++        # Opt-in: largest call-price gap, in basis points, at which an off-grid
++        # wager may follow the nearest trained size. Unset or 0 keeps exact lookups.
++        self.near=int(os.environ.get('RIFFLE_TRANSLATE_BP','0'))
++        if not 0<=self.near<=5000:
++            raise ValueError('RIFFLE_TRANSLATE_BP must be within 0..5000')
++        self.translated=0
++        self.lookup=kernel.priced_action_near if self.near else kernel.priced_action
++        self.lookup.argtypes=[ct.c_void_p,ct.POINTER(ct.c_int),ct.c_int,ct.POINTER(ct.c_int)]+[ct.c_int]*bool(self.near)
+         self.lookup.restype=ct.c_int
+         self.ids=ids
+         self.stats={s:[0,0] for s in (0,2,3,4,5,6)}
+         self.skips={'off_tree':0,'unvisited':0}
+ 
++    def reject(self,message):
++        # Exact lookups keep their hard failure. A translated history falls back.
++        if not self.near:
++            raise ValueError(message)
++        self.skips['off_tree']+=1
++        return None
++
+     def choose(self,state,seat,rng):
+         legal=state.legal_actions()
+         if CheckAction in legal and (not state.stacks[seat] or len(legal)==1):
+@@ -59,8 +72,8 @@
+         paid=[400-x for x in state.stacks]
+         request=[state.street,seat,*paid,len(log),*cards,*([0]*(9-len(cards))),
+                  *(x for item in log for x in item)]
+-        out=(ct.c_int*11)()
+-        row=self.lookup(self.handle,(ct.c_int*len(request))(*request),len(request),out)
++        out=(ct.c_int*12)()
++        row=self.lookup(self.handle,(ct.c_int*len(request))(*request),len(request),out,*([self.near]*bool(self.near)))
+         if row==-3:
+             raise ValueError('invalid observation')
+         if row<0:
+@@ -82,9 +95,10 @@
+             amount=state.pips[seat]+code-paid[seat]
+             lo,hi=state.raise_bounds()
+             if not lo<=amount<=hi:
+-                raise ValueError('action outside raise bounds')
++                return self.reject('action outside raise bounds')
+             result=RaiseAction(amount)
+         if type(result) not in legal:
+-            raise ValueError('illegal policy action')
++            return self.reject('illegal policy action')
++        self.translated+=out[11]>0
+         self.stats[state.street][1]+=1
+         return result
+diff -ruN -x UPGRADES.md a/competition/engine23/test_training.py b/competition/engine23/test_training.py
+--- a/competition/engine23/test_training.py	2026-12-29 23:31:15
++++ b/competition/engine23/test_training.py	2026-12-29 23:30:20
+@@ -36,6 +36,13 @@
+         run('train','--resume',ck,'--out',ck,'--hands',4096)
+         run('train',*args,'--out',whole,'--hands',4096)
+         assert digest(whole) == digest(ck)
++        # Signed-regret build: same serialization, deterministic one-worker
++        # resume, and a different learning rule from the floored default.
++        run('train-plain',*args,'--out',other,'--hands',2048)
++        run('train-plain','--resume',other,'--out',other,'--hands',4096)
++        run('train-plain',*args,'--out',policy,'--hands',4096)
++        assert digest(other) == digest(policy) != digest(whole)
++        assert run('pack',other,policy)['served'] > 0
+         meta = run('pack',ck,policy)
+         assert meta['served'] > 0 and meta['extraLossChips'] < .12
+         run('pack-long',ck,other)
+diff -ruN -x UPGRADES.md a/competition/engine23/test_translate.cpp b/competition/engine23/test_translate.cpp
+--- a/competition/engine23/test_translate.cpp	1969-12-31 16:00:00
++++ b/competition/engine23/test_translate.cpp	2026-12-29 23:30:20
+@@ -0,0 +1,200 @@
++// Compile this file alone. Exercise opt-in action translation through the C ABI.
++#include "kernel.cpp"
++#include <initializer_list>
++#include <iostream>
++#include <set>
++
++namespace {
++using namespace toss;
++using engine23::check;
++using Log = std::vector<int>;  // (street, seat, cumulative commitment)
++using Answer = std::array<int,12>;
++
++// The test_prices.cpp deal. Both discards use slot 2.
++constexpr Deal d{{51,49,8,0,1,22,43,25,3,33}};
++
++Log request(const State& s,const Log& log) {
++  const int n=s.street?s.street+1:0;
++  Log in{n,s.who,s.paid[0],s.paid[1],int(log.size()/3)};
++  for(int i=0;i<3;i++)in.push_back(d.cards[3*s.who+i]);
++  for(int i=0;i<n;i++)in.push_back(boardCard(d,s,i));
++  in.resize(14);
++  in.insert(in.end(),log.begin(),log.end());
++  return in;
++}
++
++struct Line {
++  State s;
++  Log log;
++  // Positive wagers are true total commitments, on the grid or not.
++  // 0 checks or calls. Discard streets take slot 2.
++  explicit Line(std::initializer_list<int> codes) {
++    for(int code:codes) {
++      const bool toss=s.street==1||s.street==2;
++      check(s.street<6 && (toss?code==2:code>=0),"bad test line");
++      if(!toss&&code>0)log.insert(log.end(),{s.street,s.who,code});
++      act(s,d,code);
++    }
++    check(s.street<6,"test line ended the hand");
++  }
++  Log in() const {return request(s,log);}
++};
++
++struct Reply {
++  int code=0;
++  Answer out{};
++};
++
++struct Audit {
++  const void* book;
++  const Index idx=index3();
++  std::set<int> nodes;
++
++  Reply exact(const Log& in) const {
++    Reply r;
++    r.code=priced_action(book,in.data(),int(in.size()),r.out.data());
++    return r;
++  }
++  Reply near(const Log& in,int bp) const {
++    Reply r;
++    r.code=priced_action_near(book,in.data(),int(in.size()),r.out.data(),bp);
++    return r;
++  }
++  // Same node, row and probabilities. Raise amounts may be requoted.
++  static bool sameRow(const Reply& a,const Reply& b) {
++    bool ok=a.code==b.code && a.code!=-1 && a.code!=-3 && a.out[0]==b.out[0] &&
++            a.out[9]==b.out[9] && a.out[10]==b.out[10];
++    for(int i=5;i<9;i++)ok=ok&&a.out[i]==b.out[i];
++    return ok;
++  }
++  static bool actions(const Reply& r,std::initializer_list<int> want) {
++    int i=0;
++    bool ok=r.out[0]==int(want.size());
++    for(int code:want)ok=ok&&r.out[1+i++]==code;
++    return ok;
++  }
++
++  // Every on-grid history must return exactly what the exact lookup returns.
++  void sweep(const State& s,const Log& log) {
++    if(s.street>=6)return;
++    const Log in=request(s,log);
++    const Reply base=exact(in);
++    check(base.code>=0||base.code==-2,"on-grid history rejected by the exact lookup");
++    check(nodes.insert(base.out[9]).second,"history visited twice");
++    for(int bp:{1,5000}) {
++      const Reply r=near(in,bp);
++      bool ok=r.code==base.code && r.out[11]==0;
++      for(int i=0;i<11;i++)ok=ok&&r.out[i]==base.out[i];
++      check(ok,"translation changed an on-grid lookup");
++    }
++    if(s.street==1||s.street==2) {
++      State child=s;
++      act(child,d,2);
++      sweep(child,log);
++      return;
++    }
++    const Menu m=menu(d,s,idx);
++    for(int i=0;i<m.n;i++) {
++      const int code=m.action[i];
++      if(code<0)continue;
++      State child=s;
++      Log history=log;
++      if(code>0)history.insert(history.end(),{s.street,s.who,code});
++      act(child,d,code);
++      sweep(child,history);
++    }
++  }
++
++  void run() {
++    sweep(State{}, {});
++    check(nodes.size()==6909,"incomplete history traversal");
++    std::cout<<nodes.size()<<" on-grid histories: translated lookups identical at 1 and 5000 bp\n";
++
++    // SB to 4, BB to 12, call. BB bets 12 on the flop, call. Turn checks.
++    // River pot 48. Supported bets are 24 and 48, to 48 and 72.
++    const Reply half=exact(Line{4,12,0,2,2,24,0,0,0,48}.in());
++    const Reply full=exact(Line{4,12,0,2,2,24,0,0,0,72}.in());
++    check(actions(half,{-1,0,144,400}) && actions(full,{-1,0,216,400}) &&
++          half.out[10]!=full.out[10],"river fixture drifted");
++
++    // A 25-chip bet. Call price 25/98 against 24/96, a gap of 51.02 bp.
++    const Log bet25=Line{4,12,0,2,2,24,0,0,0,49}.in();
++    check(exact(bet25).code==-1 && near(bet25,0).code==-1 && near(bet25,51).code==-1,
++          "off-grid wager accepted without a sufficient tolerance");
++    Reply r=near(bet25,52);
++    check(sameRow(r,half) && actions(r,{-1,0,147,400}) && r.out[11]==1,
++          "25-chip bet did not follow the half-pot row at its true price");
++    std::cout<<"river 25 into 48: exact -1, 51 bp -1, 52 bp row "<<r.out[10]
++             <<" (half-pot row "<<half.out[10]<<"), pot raise quoted to "<<r.out[3]<<"\n";
++
++    // Nearest call price changes sides at the harmonic mean of 48 and 72, 57.6.
++    r=near(Line{4,12,0,2,2,24,0,0,0,57}.in(),5000);
++    check(sameRow(r,half) && actions(r,{-1,0,171,400}),"bet to 57 should follow half pot");
++    r=near(Line{4,12,0,2,2,24,0,0,0,58}.in(),5000);
++    check(sameRow(r,full) && actions(r,{-1,0,174,400}),"bet to 58 should follow full pot");
++
++    // A 2-chip bet has a call price of 2/52. The half-pot row is 2115.4 bp away.
++    const Log bet2=Line{4,12,0,2,2,24,0,0,0,26}.in();
++    check(near(bet2,500).code==-1 && near(bet2,2115).code==-1 && sameRow(near(bet2,2116),half),
++          "tolerance does not bound the price gap");
++    std::cout<<"river 33 and 34 into 48 follow half and full pot; a 2-chip bet needs 2116 bp\n";
++
++    // An early off-grid raise no longer hides the rest of the hand. SB to 5
++    // (500 bp from the raise to 4), then the same pot fractions as above.
++    const Line early{5,15,0,2,2,30,0,0,0,60};
++    const Log open5=early.in();
++    check(early.s.paid[0]==30 && early.s.paid[1]==60 && exact(open5).code==-1 &&
++          near(open5,499).code==-1,"early off-grid raise accepted too easily");
++    r=near(open5,500);
++    check(sameRow(r,half) && actions(r,{-1,0,180,400}) && r.out[11]==1,
++          "later decision did not recover after an early off-grid raise");
++    std::cout<<"SB to 5 then on-grid fractions: exact -1, 500 bp row "<<r.out[10]
++             <<", pot raise quoted to "<<r.out[3]<<" for true commitments 30 and 60\n";
++    // The exact-lookup regression in test_prices.cpp: off-grid raise, then familiar commitments.
++    Log familiar=Line{4,12,0,2,2,24,0,0,0,48}.in();
++    familiar[16]=5;
++    check(exact(familiar).code==-1 && sameRow(near(familiar,500),half),
++          "translated history did not reach the familiar node");
++
++    // A true all-in follows only the all-in branch, even where another
++    // raise has a nearer price. SB to 6, pot raises, then BB moves in.
++    const Reply jam=exact(Line{4,12,0,2,2,36,0,108,0,400}.in());
++    const Log shove=Line{6,18,0,2,2,54,0,162,0,400}.in();
++    r=near(shove,5000);
++    check(actions(jam,{-1,0}) && sameRow(r,jam) && actions(r,{-1,0}) && r.out[11]==2 &&
++          sameRow(near(shove,834),jam) && near(shove,833).code==-1,
++          "all-in was not kept on the all-in branch");
++
++    // Still fail closed.
++    Log bad=open5;
++    bad[3]=61;  // Log and current commitments disagree.
++    check(near(bad,5000).code==-1,"inconsistent commitments accepted");
++    bad=open5;
++    bad[3]=bad.back()=30;  // A wager must exceed the opposing commitment.
++    check(near(bad,5000).code==-1,"non-raise accepted");
++    const Line fourBet{4,12,36};  // The tree stops at two raises per street.
++    check(exact(fourBet.in()).code==-1 && near(fourBet.in(),5000).code==-1,
++          "third raise accepted");
++    bad=open5;
++    bad[5]=bad[6];
++    check(near(bad,5000).code==-3 && near(open5,-1).code==-3 && near(open5,5001).code==-3,
++          "invalid observation or tolerance accepted");
++    std::cout<<"all-in kept on the all-in branch; inconsistent, capped and invalid requests rejected\n";
++  }
++};
++} // namespace
++
++int main(int argc,char** argv) {
++  try {
++    check(argc==2,"usage: test_translate POLICY.bin");
++    uint64_t hands=0;
++    auto mode=engine23::Book::header(argv[1]).learned;
++    std::unique_ptr<void,decltype(&priced_close)> handle(
++        priced_open(argv[1],mode,&hands),priced_close);
++    check(handle!=nullptr && hands>0,"cannot load policy");
++    Audit{handle.get()}.run();
++  } catch(const std::exception& e) {
++    std::cerr<<e.what()<<"\n";
++    return 1;
++  }
++}
+diff -ruN -x UPGRADES.md a/competition/paired.py b/competition/paired.py
+--- a/competition/paired.py	1969-12-31 16:00:00
++++ b/competition/paired.py	2026-12-29 23:30:20
+@@ -0,0 +1,173 @@
++"""Duplicate-deal paired statistics for two policies played on identical deal seeds.
++
++Complements report.py on the same match log. The point estimate, the bb/100
++conversion and the seed-17 whole-seed bootstrap are report.py's own. This adds
++what a paired design needs beside them: a t interval, exact sign-flip and sign
++tests over seeds, the paired against the unpaired standard error, leave-one-seed-out
++means, and the match record as a separate paired metric. The independent unit is
++the deal seed. Matches inside a seed share their deals, and the log holds one chip
++total per match, so pairing below the match (hand by hand) is not available here.
++Everything is descriptive with this few seeds.
++"""
++
++import argparse
++from itertools import product
++import json
++from math import comb, exp, lgamma, pi, sqrt
++from pathlib import Path
++import statistics as stats
++
++from report import MODES, confidence
++
++HANDS = 1000   # per match
++PER_MATCH = 20  # chips per match -> bb/100: two chips per big blind, 1000 hands
++
++
++def t_quantile(df, p=0.975):
++    """Student t quantile by Simpson integration of the density and bisection."""
++    scale = exp(lgamma((df + 1) / 2) - lgamma(df / 2)) / sqrt(df * pi)
++
++    def cdf(x, n=4000):
++        h = x / n
++        f = [(1 + (i * h) ** 2 / df) ** (-(df + 1) / 2) for i in range(n + 1)]
++        return 0.5 + scale * h / 3 * (f[0] + f[-1] + 4 * sum(f[1:-1:2]) + 2 * sum(f[2:-1:2]))
++
++    low, high = 0.0, 1000.0
++    for _ in range(60):
++        mid = (low + high) / 2
++        low, high = (mid, high) if cdf(mid) < p else (low, mid)
++    return (low + high) / 2
++
++
++def sign_flip_p(deltas):
++    """Exact two-sided p for a zero mean when every paired difference may flip sign."""
++    if len(deltas) > 20:
++        raise ValueError("exact enumeration is limited to 20 pairs")
++    observed = abs(sum(deltas)) - 1e-9
++    hits = sum(abs(sum(s * d for s, d in zip(signs, deltas))) >= observed
++               for signs in product((1, -1), repeat=len(deltas)))
++    return hits / 2 ** len(deltas)
++
++
++def sign_p(plus, minus):
++    """Exact two-sided binomial sign test. Ties are dropped."""
++    n = plus + minus
++    return min(1.0, 2 * sum(comb(n, k) for k in range(min(plus, minus) + 1)) / 2 ** n) if n else 1.0
++
++
++def paired(candidate, baseline):
++    """Statistics for candidate minus baseline. Both lists follow the same seed order."""
++    n = len(candidate)
++    if n != len(baseline) or n < 2:
++        raise ValueError("need the same two or more seeds for both policies")
++    delta = [c - b for c, b in zip(candidate, baseline)]
++    mean, se = stats.mean(delta), stats.stdev(delta) / sqrt(n)
++    spread = stats.variance(candidate) + stats.variance(baseline)
++    half = t_quantile(n - 1) * se
++    plus, minus = sum(d > 0 for d in delta), sum(d < 0 for d in delta)
++    drop = [(sum(delta) - d) / (n - 1) for d in delta]
++    text = confidence(delta)
++    low, high = (float(x) for x in text[text.index("[") + 1:-1].split(","))
++    covariance = (spread - stats.variance(delta)) / 2
++    scale = sqrt(stats.variance(candidate) * stats.variance(baseline))
++    return dict(n=n, mean=mean, se=se, t=(mean - half, mean + half), bootstrap=text,
++                unpaired_se=sqrt(spread / n),
++                variance_ratio=spread / stats.variance(delta) if se else float("inf"),
++                correlation=covariance / scale if scale else 0.0,
++                sign_flip_p=sign_flip_p(delta), signs=(plus, n - plus - minus, minus),
++                sign_p=sign_p(plus, minus), leave_one_out=(min(drop), max(drop)),
++                zero_inside=dict(bootstrap=low <= 0 <= high, t=mean - half <= 0 <= mean + half))
++
++
++def index(rows):
++    """Match chips by mode, opponent, seed and seat. Reject broken duplicates."""
++    chips, digests = {}, {}
++    for row in rows:
++        key = tuple(row[k] for k in ("mode", "opponent", "seed", "seat"))
++        if (key in chips or row["seat"] not in (0, 1) or row["hands"] != HANDS
++                or digests.setdefault(row["seed"], row["deals"]) != row["deals"]):
++            raise ValueError(f"inconsistent match {key}")
++        chips[key] = row["chips"]
++    return chips
++
++
++def compare(chips, candidate, baseline, opponents):
++    """Pair two modes over whole seeds, pooling the given opponents and both seats."""
++    seeds = sorted({k[2] for k in chips if k[0] in (candidate, baseline)})
++    cells = [(seed, opponent, seat) for seed in seeds for opponent in opponents for seat in (0, 1)]
++    if any((mode, o, s, t) not in chips for mode in (candidate, baseline) for s, o, t in cells):
++        raise ValueError(f"{candidate} and {baseline} must share every seed, opponent and seat")
++    matches = 2 * len(opponents)
++
++    def rate(mode):
++        return [sum(chips[mode, o, seed, t] for o in opponents for t in (0, 1)) / (PER_MATCH * matches)
++                for seed in seeds]
++
++    def won(mode):
++        return [chips[mode, o, s, t] > 0 for s, o, t in cells]
++
++    def tally(mode):
++        scores = [chips[mode, o, s, t] for s, o, t in cells]
++        return sum(x > 0 for x in scores), scores.count(0), sum(x < 0 for x in scores)
++
++    result = paired(rate(candidate), rate(baseline))
++    ours, theirs = won(candidate), won(baseline)
++    only = sum(a and not b for a, b in zip(ours, theirs)), sum(b and not a for a, b in zip(ours, theirs))
++    by_match = [(chips[candidate, o, s, t] - chips[baseline, o, s, t]) / PER_MATCH for s, o, t in cells]
++    by_seed = [sum(ours[i:i + matches]) - sum(theirs[i:i + matches]) for i in range(0, len(cells), matches)]
++    result.update(record=(tally(candidate), tally(baseline)), only=only, mcnemar_p=sign_p(*only),
++                  seed_wins_p=sign_flip_p(by_seed), matches=len(cells),
++                  match_se=stats.stdev(by_match) / sqrt(len(by_match)))
++    return result
++
++
++def block(rows, candidate, baseline, exploratory=()):
++    """Print one paired block: all opponents pooled, then each opponent alone."""
++    chips = index(rows)
++    opponents = sorted({k[1] for k in chips if k[0] == candidate})
++    status = "exploratory, replayed after interim results" if {candidate, baseline} & set(exploratory) else "confirmatory"
++    groups = ([("+".join(opponents), opponents)] if len(opponents) > 1 else []) + [(o, [o]) for o in opponents]
++    results = [(name, compare(chips, candidate, baseline, group)) for name, group in groups]
++    print(f"\n{candidate} minus {baseline}, paired on identical deals ({status})\n")
++    print("| Opponents | Seeds | bb/100 [95% bootstrap] | 95% t interval | Paired SE | Unpaired SE | "
++          "Variance ratio | r | Sign-flip p | Seeds +/0/- | Sign p | Leave-one-seed-out | Zero inside |")
++    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
++    for name, r in results:
++        zero = ", ".join(f"{k} {'yes' if v else 'no'}" for k, v in r["zero_inside"].items())
++        print(f"| {name} | {r['n']} | {r['bootstrap']} | [{r['t'][0]:+.1f}, {r['t'][1]:+.1f}] | {r['se']:.2f} | "
++              f"{r['unpaired_se']:.2f} | {r['variance_ratio']:.2f} | {r['correlation']:+.2f} | "
++              f"{r['sign_flip_p']:.3f} | {'/'.join(map(str, r['signs']))} | {r['sign_p']:.3f} | "
++              f"[{r['leave_one_out'][0]:+.1f}, {r['leave_one_out'][1]:+.1f}] | {zero} |")
++    print(f"\n| Opponents | Matches | {candidate} W/D/L | {baseline} W/D/L | Won by {candidate} only | "
++          f"Won by {baseline} only | McNemar exact p | Seed win-count sign-flip p | Per-match SE |")
++    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
++    for name, r in results:
++        ours, theirs = ("/".join(map(str, x)) for x in r["record"])
++        print(f"| {name} | {r['matches']} | {ours} | {theirs} | {r['only'][0]} | {r['only'][1]} | "
++              f"{r['mcnemar_p']:.3f} | {r['seed_wins_p']:.3f} | {r['match_se']:.2f} |")
++    return dict(results)
++
++
++NOTES = """
++The resampling unit is the whole deal seed. Each seed's value sums chips over the listed
++opponents and both starting seats, at 20 chips per match for 1 bb/100. The bootstrap is
++report.py's: Random(17), 10,000 resamples, 250th and 9,750th ordered means. The t interval
++and the paired SE use the same per-seed differences. Unpaired SE treats the two policies'
++seed values as independent, and the variance ratio is unpaired over paired variance. The
++sign-flip p is exact over all 2^seeds assignments. McNemar and the per-match SE treat
++matches as independent although matches in a seed share deals, so read them as descriptive.
++Lead protection folds out won matches, so chips and match wins are separate metrics."""
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
++    parser.add_argument("log", type=Path, nargs="+")
++    parser.add_argument("--pair", nargs=2, action="append", required=True, choices=MODES,
++                        metavar=("CANDIDATE", "BASELINE"))
++    parser.add_argument("--exploratory", nargs="*", default=[], choices=MODES,
++                        help="modes played after seeing results; their blocks are labelled")
++    args = parser.parse_args()
++    rows = [json.loads(line) for file in args.log for line in file.read_text().splitlines()]
++    for candidate, baseline in args.pair:
++        block(rows, candidate, baseline, args.exploratory)
++    print(NOTES)
+diff -ruN -x UPGRADES.md a/competition/test_paired.py b/competition/test_paired.py
+--- a/competition/test_paired.py	1969-12-31 16:00:00
++++ b/competition/test_paired.py	2026-12-29 23:30:20
+@@ -0,0 +1,64 @@
++"""Check paired.py against hand-computed values and the archived confirmation figures."""
++import hashlib
++import json
++from math import isclose, sqrt
++from pathlib import Path
++
++from paired import block, compare, index, paired, sign_flip_p, sign_p, t_quantile
++from report import confidence
++
++HERE = Path(__file__).resolve().parent
++
++# Standard two-sided 95% t table values.
++for df, value in [(1, 12.706205), (2, 4.302653), (5, 2.570582), (9, 2.262157), (30, 2.042272)]:
++    assert isclose(t_quantile(df), value, abs_tol=2e-6), (df, t_quantile(df))
++
++# Three seeds, one opponent. Seat chips are chosen so that the per-seed rates are
++# candidate 2, 1, 5 and baseline 1, -1, -1 bb/100, hence differences 1, 2, 6.
++CHIPS = {"ensemble": [(50, 30), (60, -20), (0, 200)], "match": [(30, 10), (-50, 10), (-40, 0)]}
++rows = [dict(mode=mode, opponent="4", seed=seed, seat=seat, chips=chips, hands=1000, deals=f"d{seed}")
++        for mode, games in CHIPS.items() for seed, pair in enumerate(games, 1) for seat, chips in enumerate(pair)]
++r = compare(index(rows), "ensemble", "match", ["4"])
++assert r["n"] == 3 and isclose(r["mean"], 3)
++assert isclose(r["se"], sqrt(7 / 3))                     # variance of 1, 2, 6 is 7
++assert isclose(r["t"][0], 3 - 4.302653 * sqrt(7 / 3), abs_tol=1e-5)
++assert isclose(r["t"][1], 3 + 4.302653 * sqrt(7 / 3), abs_tol=1e-5)
++assert isclose(r["unpaired_se"], sqrt((39 / 9 + 12 / 9) / 3))   # variances 39/9 and 12/9
++assert isclose(r["variance_ratio"], (51 / 9) / 7)
++assert isclose(r["correlation"], (51 / 9 - 7) / 2 / sqrt(39 / 9 * 12 / 9))
++assert r["sign_flip_p"] == 2 / 8                         # only +++ and --- reach |sum| = 9
++assert r["signs"] == (3, 0, 0) and r["sign_p"] == 2 / 8
++assert all(isclose(x, y) for x, y in zip(r["leave_one_out"], (1.5, 4.0)))
++assert r["bootstrap"] == confidence([1, 2, 6]) and r["bootstrap"].startswith("+3.0 [")
++assert r["zero_inside"]["t"] is True                     # 3 +/- 6.57 spans zero
++assert r["record"] == ((4, 1, 1), (3, 1, 2)) and r["matches"] == 6
++assert r["only"] == (2, 1) and r["mcnemar_p"] == 1.0     # 2 * (1 + 3) / 8
++assert r["seed_wins_p"] == 1.0                           # per-seed win differences 0, 0, +1
++assert isclose(r["match_se"], sqrt(16.9 / 6))            # match differences 1, 1, 5.5, -1.5, 2, 10
++assert sign_flip_p([1, -1]) == 1.0 and sign_p(0, 0) == 1.0 and isclose(sign_p(9, 1), 22 / 1024)
++assert paired([2, 1, 5], [1, -1, -1])["mean"] == r["mean"]
++for broken in (rows + rows[:1], rows[:-1], [dict(rows[0], deals="x")] + rows[1:]):
++    try:
++        compare(index(broken), "ensemble", "match", ["4"])
++    except ValueError:
++        continue
++    raise AssertionError("accepted a repeated, missing or mismatched duplicate")
++
++# The archived confirmation panel must still give the published figures.
++log = HERE / "engine23/records/confirmation.ndjson"
++digests = json.loads((HERE / "engine23/records/sha256.json").read_text()) if (HERE / "engine23/records/sha256.json").exists() else {}
++assert digests.get("records/confirmation.ndjson", "2b9b969a688acbd00a0722a5b63772d954197cbe60b99983515653bc227e7cd2") \
++    == hashlib.sha256(log.read_bytes()).hexdigest()
++archive = [json.loads(line) for line in log.read_text().splitlines()]
++published = {("ensemble", "match"): "+4.5 [-3.3, +11.5]", ("ensemble", "blend"): "+7.6 [-1.1, +16.5]"}
++by_opponent = {("ensemble", "match"): {"4": "-0.1 [-2.3, +1.9]", "5": "+9.1 [-6.8, +24.2]"},   # report.py
++               ("ensemble", "blend"): {"4": "-0.8 [-2.5, +1.1]", "5": "+15.9 [-1.7, +34.8]"}}  # engine23/verify.py
++confirmatory = [row for row in archive if row["mode"] != "field"]
++for (candidate, baseline), text in published.items():
++    out = block(archive, candidate, baseline, exploratory=["field"])
++    assert out["4+5"]["bootstrap"] == text and out["4+5"]["n"] == 10 and out["4+5"]["matches"] == 40
++    assert {k: out[k]["bootstrap"] for k in "45"} == by_opponent[candidate, baseline]
++    # Rows replayed after interim results never enter a confirmatory block.
++    assert compare(index(confirmatory), candidate, baseline, ["4", "5"]) == out["4+5"]
++    assert out["4+5"]["zero_inside"] == dict(bootstrap=True, t=True)
++print("paired statistics agree with the fixture and the archived confirmation figures")
+diff -ruN -x UPGRADES.md a/scripts/check-strategy.sh b/scripts/check-strategy.sh
+--- a/scripts/check-strategy.sh	2026-12-29 23:31:15
++++ b/scripts/check-strategy.sh	2026-12-29 23:30:20
+@@ -9,6 +9,7 @@
+ make -C competition/cluster23 OUT="$work/cluster" check
+ make -C "$e" OUT="$work/bin" test
+ python3 "$e/verify.py"
++python3 competition/test_paired.py
+ if [ "$#" -gt 0 ]; then
+   python3 competition/test_player.py "$1"
+   i=0

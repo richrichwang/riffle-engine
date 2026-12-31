@@ -36,6 +36,13 @@ with tempfile.TemporaryDirectory() as d:
         run('train','--resume',ck,'--out',ck,'--hands',4096)
         run('train',*args,'--out',whole,'--hands',4096)
         assert digest(whole) == digest(ck)
+        # Signed-regret build: same serialization, deterministic one-worker
+        # resume, and a different learning rule from the floored default.
+        run('train-plain',*args,'--out',other,'--hands',2048)
+        run('train-plain','--resume',other,'--out',other,'--hands',4096)
+        run('train-plain',*args,'--out',policy,'--hands',4096)
+        assert digest(other) == digest(policy) != digest(whole)
+        assert run('pack',other,policy)['served'] > 0
         meta = run('pack',ck,policy)
         assert meta['served'] > 0 and meta['extraLossChips'] < .12
         run('pack-long',ck,other)

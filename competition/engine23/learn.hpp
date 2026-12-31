@@ -113,11 +113,15 @@ struct Model {
     check(f.good()&&f.peek()==EOF&&sum==digest(),"checkpoint mismatch");
   }
 };
+// Regret matching on the positive part. With the default per-trajectory
+// floor every stored regret is already nonnegative, so this is unchanged.
+// RIFFLE_PLAIN_REGRET keeps signed cumulative regrets instead of flooring
+// each sampled update. Benchmark the two learning rules separately.
 template<class Real> inline Vector normalize(const Real* r,int n) {
   double sum=0;
-  for(int i=0;i<n;i++)sum+=r[i];
+  for(int i=0;i<n;i++)sum+=std::max<double>(r[i],0);
   Vector p{};
-  for(int i=0;i<n;i++)p[i]=sum>0?r[i]/sum:1./n;
+  for(int i=0;i<n;i++)p[i]=sum>0?std::max<double>(r[i],0)/sum:1./n;
   return p;
 }
 inline double uniform(Random& rng){return (rng.next()+.5)*0x1p-32;}
@@ -213,7 +217,11 @@ inline Stats trainOne(Model& m, u64 id,double weight) {
     }
     m.enter(s.row);
     auto& r=m.cells[s.row];
+#ifdef RIFFLE_PLAIN_REGRET
+    for(int i=0;i<s.n;i++)r.regret[i]=r.regret[i]+(e[i]-ev)*s.inv;
+#else
     for(int i=0;i<s.n;i++)r.regret[i]=std::max(0.,r.regret[i]+(e[i]-ev)*s.inv);
+#endif
     int k=s.index;
     if(r.count[k]!=std::numeric_limits<std::remove_reference_t<decltype(r.count[k])>>::max())r.count[k]++;
     r.base[k]+= (std::clamp(child,-400.,400.)-r.base[k]) / (8.+std::min<u64>(120u,r.count[k]));

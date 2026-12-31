@@ -1,0 +1,79 @@
+diff -ru a/competition/engine23/Makefile b/competition/engine23/Makefile
+--- a/competition/engine23/Makefile	2026-12-29 23:10:45
++++ b/competition/engine23/Makefile	2026-12-29 23:21:59
+@@ -5,20 +5,23 @@
+ DEPS = $(wildcard *.hpp ../cluster23/*.hpp) ../train22/game.hpp ../equity.cpp
+ BRIDGE = kernel.cpp ../train22/kernel.cpp ../belief22/kernel.cpp $(DEPS)
+ TOOLS = train pack transfer arena improve
+-.PHONY: all test long
++.PHONY: all test long plain
+ all: $(addprefix $(OUT)/,$(TOOLS)) $(OUT)/equity.so
+ long: $(OUT)/train-long $(OUT)/pack-long
++plain: $(OUT)/train-plain
+ $(OUT):
+ 	mkdir -p $@
+ $(OUT)/%: %.cpp $(DEPS) | $(OUT)
+ 	$(CXX) $(CXXFLAGS) $(COMMON) -DCLUSTER23 $< -o $@
+ $(OUT)/%-long: %.cpp $(DEPS) | $(OUT)
+ 	$(CXX) $(CXXFLAGS) $(COMMON) -DCLUSTER23 -DRIFFLE_LONG $< -o $@
++$(OUT)/%-plain: %.cpp $(DEPS) | $(OUT)
++	$(CXX) $(CXXFLAGS) $(COMMON) -DCLUSTER23 -DRIFFLE_PLAIN_REGRET $< -o $@
+ $(OUT)/equity.so: $(BRIDGE) | $(OUT)
+ 	$(CXX) $(CXXFLAGS) $(COMMON) -fPIC -shared kernel.cpp -o $@
+ $(OUT)/test_prices: test_prices.cpp $(BRIDGE) | $(OUT)
+ 	$(CXX) $(CXXFLAGS) $(COMMON) test_prices.cpp -o $@
+-test: all long $(OUT)/test_prices
++test: all long plain $(OUT)/test_prices
+ 	$(OUT)/test_prices priced.bin
+ 	python3 test_training.py $(OUT)
+ -include distributed.mk
+diff -ru a/competition/engine23/learn.hpp b/competition/engine23/learn.hpp
+--- a/competition/engine23/learn.hpp	2026-12-29 23:10:45
++++ b/competition/engine23/learn.hpp	2026-12-29 23:22:13
+@@ -113,11 +113,15 @@
+     check(f.good()&&f.peek()==EOF&&sum==digest(),"checkpoint mismatch");
+   }
+ };
++// Regret matching on the positive part. With the default per-trajectory
++// floor every stored regret is already nonnegative, so this is unchanged.
++// RIFFLE_PLAIN_REGRET keeps signed cumulative regrets instead of flooring
++// each sampled update. Benchmark the two learning rules separately.
+ template<class Real> inline Vector normalize(const Real* r,int n) {
+   double sum=0;
+-  for(int i=0;i<n;i++)sum+=r[i];
++  for(int i=0;i<n;i++)sum+=std::max<double>(r[i],0);
+   Vector p{};
+-  for(int i=0;i<n;i++)p[i]=sum>0?r[i]/sum:1./n;
++  for(int i=0;i<n;i++)p[i]=sum>0?std::max<double>(r[i],0)/sum:1./n;
+   return p;
+ }
+ inline double uniform(Random& rng){return (rng.next()+.5)*0x1p-32;}
+@@ -213,7 +217,11 @@
+     }
+     m.enter(s.row);
+     auto& r=m.cells[s.row];
++#ifdef RIFFLE_PLAIN_REGRET
++    for(int i=0;i<s.n;i++)r.regret[i]=r.regret[i]+(e[i]-ev)*s.inv;
++#else
+     for(int i=0;i<s.n;i++)r.regret[i]=std::max(0.,r.regret[i]+(e[i]-ev)*s.inv);
++#endif
+     int k=s.index;
+     if(r.count[k]!=std::numeric_limits<std::remove_reference_t<decltype(r.count[k])>>::max())r.count[k]++;
+     r.base[k]+= (std::clamp(child,-400.,400.)-r.base[k]) / (8.+std::min<u64>(120u,r.count[k]));
+diff -ru a/competition/engine23/test_training.py b/competition/engine23/test_training.py
+--- a/competition/engine23/test_training.py	2026-12-29 23:10:45
++++ b/competition/engine23/test_training.py	2026-12-29 23:21:59
+@@ -36,6 +36,13 @@
+         run('train','--resume',ck,'--out',ck,'--hands',4096)
+         run('train',*args,'--out',whole,'--hands',4096)
+         assert digest(whole) == digest(ck)
++        # Signed-regret build: same serialization, deterministic one-worker
++        # resume, and a different learning rule from the floored default.
++        run('train-plain',*args,'--out',other,'--hands',2048)
++        run('train-plain','--resume',other,'--out',other,'--hands',4096)
++        run('train-plain',*args,'--out',policy,'--hands',4096)
++        assert digest(other) == digest(policy) != digest(whole)
++        assert run('pack',other,policy)['served'] > 0
+         meta = run('pack',ck,policy)
+         assert meta['served'] > 0 and meta['extraLossChips'] < .12
+         run('pack-long',ck,other)

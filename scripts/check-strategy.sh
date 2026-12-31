@@ -9,6 +9,7 @@ e=competition/engine23
 make -C competition/cluster23 OUT="$work/cluster" check
 make -C "$e" OUT="$work/bin" test
 python3 "$e/verify.py"
+python3 competition/test_paired.py
 if [ "$#" -gt 0 ]; then
   python3 competition/test_player.py "$1"
   i=0

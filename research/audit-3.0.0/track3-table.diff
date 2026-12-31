@@ -1,0 +1,18 @@
+--- a/UPGRADES.md
++++ b/UPGRADES.md
+@@ -110,6 +110,15 @@
+ | AAA and 222 weighted matchups | 123,956,613 and 190,261,566, all eight suit variants matched | PioSOLVER documentation |
+ | 10% trap river game | 123.6184% mean value bet, 0.000622-chip gap | 123.6068% continuous optimum from GTO Wizard's teaching game |
+ 
++Where each number above comes from. Local means code in this archive computed it and the record is archived. Quoted means it was copied from the cited publication and that program was not run here.
++
++| Test | Riffle number | Reference number | Same tree, budget and metric |
++|---|---|---|---|
++| Q♠ 8♦ 7♠ | Local native solve on nine workers, archived in [flops.ndjson](research/reference23/flops.ndjson) | 0.042 and 0.182 are quoted from Weston's measurements. 0.042 was also measured locally on one CPU in [open19-peer.ndjson](research/solver/open19-peer.ndjson). Pio Edge was never run here | Tree reconstructed from the published file. Same gap definition. Each program counts its own 60 steps, on different hardware |
++| Q♠ J♥ 2♥ | Local native solve on nine workers, archived in [flops.ndjson](research/reference23/flops.ndjson). The 220-step budget followed an [earlier 150-step run](research/solver/external16.md) | Both values are quoted from third-party screenshots. Neither program was run here | Reconstructed 3betpotFAST tree. The reference settings are those of the screenshots |
++| AAA and 222 weighted matchups | Local exact count by [pio.ts](research/reference23/pio.ts), archived in [pio.json](research/reference23/pio.json) | Quoted from PioSOLVER documentation | Same archived ranges. This is a combinatorial count with no solve |
++| 10% trap river game | Local WebAssembly solve by [wizard.ts](research/reference23/wizard.ts), 100,000 steps on the 200-size whole-chip grid, archived in [wizard.json](research/reference23/wizard.json) | Analytical formula from the teaching article. It is not solver output | The reference is the continuous optimum. On the same whole-chip grid the analytical optimum bets 124 every time |
++
+ The first two fixtures were already known. The native heads-up solver produced its earlier scores again. The 200-size game had a mode of 124 chips but only 23.6% of the value bets used exactly that size. Equilibrium value and precise bet frequency can converge at different rates. We did not establish commercial product superiority, including against MonkerSolver.
+ 
+ [Neural prediction](research/continuation23/README.md) reduced mean per-hand error from 3.905% to 3.096% of the pot across 120 held-out river trees relative to a 12-step probe. Longer DCFR achieved 0.0395%. The combined prediction was 12.94× faster than the longer river evaluation in paired tests. In a full turn solve the Python implementation took 7.6–8.8 seconds for 48 updates. Native full search took 31–77 ms for 48 updates. A neural update also runs short probes.
