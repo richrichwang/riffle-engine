@@ -1,0 +1,341 @@
+{
+ "format": "riffle-river-panel-1",
+ "name": "review-degenerate",
+ "version": 1,
+ "seed": 0,
+ "perCategory": 0,
+ "excluded": 0,
+ "games": [
+  {
+   "id": "deg-zero-seat0",
+   "category": "other",
+   "board": "2s 3h 7d 9c Kd",
+   "pot": 100,
+   "stack": 200,
+   "oop": "5s4s,6s4s:0.5,6h5h",
+   "ip": "KsKh,KsKc:0.5,KhKc",
+   "betSizes": [
+    [
+     0.5
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-zero-seat1",
+   "category": "other",
+   "board": "2s 3h 7d 9c Kd",
+   "pot": 100,
+   "stack": 200,
+   "oop": "KsKh,KsKc:0.5,KhKc",
+   "ip": "5s4s,6s4s:0.5,6h5h",
+   "betSizes": [
+    [
+     0.5
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-one-hand",
+   "category": "other",
+   "board": "2s 3h 7d 9c Jd",
+   "pot": 100,
+   "stack": 150,
+   "oop": "AsAh",
+   "ip": "KsKh",
+   "betSizes": [
+    [
+     0.5,
+     1
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-one-vs-many",
+   "category": "other",
+   "board": "2s 3h 7d 9c Jd",
+   "pot": 100,
+   "stack": 150,
+   "oop": "QsQh",
+   "ip": "AA,KK,JJ,TT,AK,AQ:0.5,KQ,65s,54s",
+   "betSizes": [
+    [
+     0.5,
+     1
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-allin-only",
+   "category": "other",
+   "board": "4s 8h 9d Jc Kd",
+   "pot": 100,
+   "stack": 60,
+   "oop": "AA,KK,QQ,JJ,TT,99,AK,AQ,KQ,QJ,T9s,76s",
+   "ip": "KK,JJ,99,88,AK,AJ,KQ,QT,T9,A5s",
+   "betSizes": [
+    [
+     50
+    ],
+    [
+     50
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-all-tie",
+   "category": "other",
+   "board": "As Ks Qs Js Ts",
+   "pot": 100,
+   "stack": 300,
+   "oop": "22+,AK,AQ,KQ",
+   "ip": "33+,AJ,KJ,QJ",
+   "betSizes": [
+    [
+     0.5
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 2,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-no-bets",
+   "category": "other",
+   "board": "4s 8h 9d Jc Kd",
+   "pot": 100,
+   "stack": 100,
+   "oop": "AA,KK,QQ,AK,AQ,76s",
+   "ip": "KK,JJ,99,AK,AJ,T9",
+   "betSizes": [
+    [],
+    []
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-odd-pot",
+   "category": "other",
+   "board": "4s 8h 9d Jc Kd",
+   "pot": 7,
+   "stack": 3,
+   "oop": "AA,KK,QQ,JJ,AK,AQ:0.25,KQ,76s,54s",
+   "ip": "KK,JJ,99,AK:0.75,AJ,T9,A5s,32s",
+   "betSizes": [
+    [
+     0.5
+    ],
+    [
+     0.33
+    ]
+   ],
+   "raiseSizes": [
+    0.75
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-mirror",
+   "category": "other",
+   "board": "4s 8h 9d Jc 2d",
+   "pot": 100,
+   "stack": 400,
+   "oop": "AA,KK,QQ,JJ,TT,AK,AQ,KQ,QT,T9s,76s,65s,A5s",
+   "ip": "AA,KK,QQ,JJ,TT,AK,AQ,KQ,QT,T9s,76s,65s,A5s",
+   "betSizes": [
+    [
+     0.33,
+     0.75
+    ],
+    [
+     0.33,
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    0.5,
+    1
+   ],
+   "maxRaises": 3,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  },
+  {
+   "id": "deg-tiny-weights",
+   "category": "other",
+   "board": "4s 8h 9d Jc 2d",
+   "pot": 100,
+   "stack": 200,
+   "oop": "AA:0.000001,KK,QQ:0.001,AK,QT,76s:0.000001,65s",
+   "ip": "JJ,TT:0.000001,AQ,KQ:0.001,T9s,A5s",
+   "betSizes": [
+    [
+     0.5
+    ],
+    [
+     0.75
+    ]
+   ],
+   "raiseSizes": [
+    1
+   ],
+   "maxRaises": 1,
+   "design": {
+    "width": [
+     "narrow",
+     "narrow"
+    ],
+    "shape": [
+     "linear",
+     "linear"
+    ],
+    "depth": "medium",
+    "menu": "small"
+   }
+  }
+ ]
+}
