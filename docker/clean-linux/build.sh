@@ -10,6 +10,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 platform="${PLATFORM:-linux/amd64}"   # OpenSolver needs amd64; timing under emulation is not evidence
+[ -d "$repo/.git" ] || { echo "Run from a full clone: a linked worktree cannot be cloned inside the container" >&2; exit 2; }
 set -a; . "$here/pins.env"; set +a
 node_sha="$NODE_SHA256_AMD64"; [ "$platform" = linux/arm64 ] && node_sha="$NODE_SHA256_ARM64"
 for value in "$BASE_IMAGE" "$APT_SNAPSHOT" "$node_sha"; do

@@ -24,6 +24,10 @@ ARG OPENSOLVER_COMMIT=91580f6b6b0b536d4e92b95d886576ac9a35b680
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 
+# apt packages come from a dated snapshot of the archive, whose signed index
+# fixes every package version and checksum. The address rewrite below is the
+# least certain line in this file: check it against the snapshot service's
+# documentation on the first build.
 # Toolchain the archived records name: GCC 14 with OpenMP, Make, Python 3.12,
 # zlib headers and binutils for OpenSolver, util-linux for taskset, MPI for
 # the optional distributed test.
@@ -47,10 +51,13 @@ RUN arch="$( [ "${TARGETARCH}" = amd64 ] && echo x64 || echo arm64 )" \
  && tar -xJf "${file}" -C /usr/local --strip-components=1 && rm "${file}" \
  && node --version
 
-# Python packages, every file hash-checked.
+# Python packages, every file hash-checked. Wheels only: a source build would
+# fetch its build requirements without hashes. If a package has no wheel for
+# this platform the build stops here, and its build requirements have to be
+# pinned before going on.
 COPY docker/clean-linux/requirements.lock /opt/clean/requirements.lock
 RUN python3 -m venv /opt/venv \
- && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /opt/clean/requirements.lock
+ && /opt/venv/bin/pip install --no-cache-dir --require-hashes --only-binary :all: -r /opt/clean/requirements.lock
 ENV PATH=/opt/venv/bin:$PATH
 
 # npm packages into a cache the offline install reads. The lock file's

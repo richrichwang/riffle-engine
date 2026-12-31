@@ -12,6 +12,7 @@
 set -uo pipefail
 commit="${1:?commit}"; what="${2:-checks}"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+git config --global --add safe.directory /repo && git config --global --add safe.directory /repo/.git
 git clone -q /repo /work/candidate && cd /work/candidate && git checkout -q --detach "$commit" || exit 2
 test -z "$(git status --porcelain)" || exit 2
 git rev-parse HEAD > /out/commit.txt
@@ -37,6 +38,7 @@ if [ "$what" = checks ]; then
   step wheel python3 scripts/wheel.py
   step check-wheel python3 scripts/check-wheel.py
   step independent-check python3 scripts/independent-check.py --out /out/independent-check.ndjson
+  step panel-validate-pilot bash -c 'python3 scripts/panel60-fixtures.py --pilot > /work/pilot.json && node --import tsx scripts/panel60-run.mjs validate /work/pilot.json'
   step score-tests python3 scripts/panel60-score-test.py
   step distributed-test make -C competition/engine23 OUT=/work/bin distributed-test
   ( cd downloads 2>/dev/null && sha256sum *.tgz *.whl ) > /out/committed-packages.sha256 2>/dev/null
@@ -44,10 +46,11 @@ if [ "$what" = checks ]; then
   exit 0
 fi
 
-panel=/repo/../frozen/solver-panel-60.json
-[ -f /out/solver-panel-60.json ] && panel=/out/solver-panel-60.json   # copy the frozen file into the output folder first
-test -f "$panel" || { echo "Put the frozen solver-panel-60.json and .sha256 in the output folder" >&2; exit 2; }
-( cd "$(dirname "$panel")" && sha256sum -c <(grep solver-panel-60.json solver-panel-60.sha256) ) || exit 2
+# The frozen panel is not in the repository. Copy solver-panel-60.json and
+# solver-panel-60.sha256 into the output folder before starting.
+panel=/out/solver-panel-60.json
+test -f "$panel" && test -f /out/solver-panel-60.sha256 || { echo "Put the frozen solver-panel-60.json and .sha256 in the output folder" >&2; exit 2; }
+( cd /out && grep ' solver-panel-60.json$' solver-panel-60.sha256 | sha256sum -c - ) || exit 2
 git archive v3.0.0 --prefix=v300/ | tar -x -C /work
 ( cd /work/v300 && ln -s /work/candidate/node_modules node_modules )
 step build-candidate build_native /work/bin-candidate
