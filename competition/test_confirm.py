@@ -37,15 +37,21 @@ def fake_row(spec, kind="ok"):
     if opponent == "5" and seat == 1:       # the incumbent loses a third of these, the candidate draws some
         chips = 0 if books and index % 8 == 1 else -40 if not books and index % 3 == 0 else chips
     deals = hashlib.sha256(f"deals of {seed}".encode()).hexdigest()
+    env = spec["policy"]["env"]
+    strategy = dict(lead_protection=env.get("RIFFLE_LEAD_PROTECTION", "1") == "1", locked_hands=index % 5,
+                    translate_bp=int(env.get("RIFFLE_TRANSLATE_BP", "0")) if spec["policy"]["mode"] != "match" else None)
     live = dict(policies=[dict(name="candidate", file=b["file"], sha256=b["sha256"], feature_mode=b["feature_mode"],
                                pinned=True) for b in books.values()],
                 hands=spec["hands"], decisions=2000, lookups=1000 if books else 0, proposals=500 if books else 0,
-                switches=15 if books else 0, outcomes={}, streets={})
+                switches=15 if books else 0, outcomes=dict(exact=500, off_tree=450, unvisited=50) if books else {},
+                streets={})
     row = dict(type="match", stage=spec["stage"], opponent=opponent, mode=label, riffle_mode=spec["policy"]["mode"],
                seed=seed, seat=seat, chips=chips, hands=spec["hands"], deals=deals, deals_expected=deals, status="ok",
                actions=[{"K": 5}, {"K": 5}], seconds=[4.0, 2.0], slowest=[0.3, 0.02], queries=[3000, 2500],
                forfeits=[0, 0], exits=[0, 0], metrics=dict(peak_kib=30000, fallback=dict(off_tree=500, unvisited=0)),
-               live=live)
+               live=live, strategy=strategy)
+    if opponent.startswith("dev-"):
+        row["opponent_digest"] = hashlib.sha256(opponent.encode()).hexdigest()
     side, _, what = kind.partition("-")
     if kind == "ok":
         return row
@@ -53,7 +59,7 @@ def fake_row(spec, kind="ok"):
         row.update(chips=None, hands=412, deals=hashlib.sha256(b"partial").hexdigest())
         failure = dict(by="harness", kind="harness_error", detail="the hand was not zero-sum")
     elif what == "policy_inactive":
-        row["live"].update(lookups=0, proposals=0, switches=0)
+        row["live"].update(lookups=0, proposals=0, switches=0, outcomes={})
         failure = dict(by="riffle", kind="policy_inactive", detail="zero table lookups")
     else:
         failure = dict(by=side, kind=what, detail=f"injected {what}")
@@ -267,7 +273,7 @@ assert fails(lambda: confirm.new_plan(plan_path, "again", G, "candidate", 1, cod
 plan = paired.load_plan(plan_path, digest)
 assert fails(lambda: paired.load_plan(plan_path, "0" * 64))        # the hash on the command line decides
 assert plan["seeds"] == confirmation and plan["opponents"] == ["4", "5"] and plan["hands"] == 1000
-assert plan["policies"]["candidate"] == dict(mode="candidate", env={}, books={
+assert plan["policies"]["candidate"] == dict(mode="candidate", env={"RIFFLE_LEAD_PROTECTION": "1"}, books={
     "RIFFLE_CANDIDATE": dict(file="q0.h4.bin", sha256=BOOK, feature_mode=0)})
 assert plan["policies"]["match"] == dict(mode="match", env={}, books={}) and plan["incumbent"] == "match"
 assert plan["thresholds"] == paired.THRESHOLDS == dict(
@@ -289,7 +295,9 @@ for change, word in [(dict(thresholds=dict(raw["thresholds"], score_gain_points=
                      (dict(generator=dict(method="other", seed=G)), "generator"),
                      (dict(policies=dict(raw["policies"], match=dict(mode="match", env={"X": "1"}, books={}))),
                       "incumbent"),
-                     (dict(policies=dict(raw["policies"], match=dict(mode="finish", env={}, books={}))), "incumbent")]:
+                     (dict(policies=dict(raw["policies"], match=dict(mode="finish", env={}, books={}))), "incumbent"),
+                     (dict(policies=dict(raw["policies"], candidate=dict(raw["policies"]["candidate"], env={}))),
+                      "RIFFLE_LEAD_PROTECTION")]:
     departures = paired.conformance(paired.check_plan({**raw, **change}))
     assert departures and any(word in d for d in departures), (change, departures)
 # Malformed plans are refused outright.
@@ -298,6 +306,8 @@ for change in [dict(policies={"candidate": raw["policies"]["candidate"]}), dict(
                dict(code=dict(revision=1, tree=None)), dict(generator=dict(seed=G)), dict(stage=""),
                dict(policies=dict(raw["policies"], candidate=dict(mode="candidate", env={}, books={
                    "RIFFLE_CANDIDATE": dict(file="../q0.h4.bin", sha256=BOOK, feature_mode=0)}))),
+               dict(policies=dict(raw["policies"], candidate=dict(raw["policies"]["candidate"],
+                                                                 env={"RIFFLE_LEAD_PROTECTION": "yes"}))),
                dict(policies=dict(raw["policies"], candidate=dict(mode="candidate", env={"RIFFLE_CANDIDATE": "x"},
                                                                  books=raw["policies"]["candidate"]["books"]))),
                dict(policies=dict(raw["policies"], candidate=dict(mode="candidate", env={}, books={
@@ -330,6 +340,8 @@ def verified(**change):
 
 fingerprint = verified()
 assert fingerprint["books"] == {"candidate": {"RIFFLE_CANDIDATE": BOOK}, "match": {}}
+assert fingerprint["strategy"] == dict.fromkeys(["candidate", "match"], dict(lead_protection=True, translate_bp=0))
+assert fingerprint["opponents"] == {}
 assert fingerprint["code"] == dict(CODE, dirty=False) and fingerprint["engine"]["hands"] == 1000
 
 
@@ -359,6 +371,25 @@ wrong["candidate"]["mode"] = "telepathy"
 assert refused(lambda: verified(policies=wrong), "unknown mode")
 wrong["candidate"] = dict(design["policies"]["candidate"], env={"RIFFLE_LIVE_LOG": "/dev/null"})
 assert refused(lambda: verified(policies=wrong), "the runner owns")
+wrong["candidate"] = dict(design["policies"]["candidate"], env={"RIFFLE_LEAD_PROTECTION": "maybe"})
+assert refused(lambda: verified(policies=wrong), "RIFFLE_LEAD_PROTECTION must be 0 or 1")
+wrong["candidate"] = dict(design["policies"]["candidate"], env={"RIFFLE_TRANSLATE_BP": "9000"})
+assert refused(lambda: verified(policies=wrong), "RIFFLE_TRANSLATE_BP must be within 0..5000")
+# Scripted development opponents never enter a plan's run, whatever the plan says.
+assert refused(lambda: verified(opponents=["4", "dev-sizes"]), "dev-sizes", "stage development only")
+assert refused(lambda: verified(opponents=["4", "dev-sizes"], stage="smoke"), "stage development only")
+assert refused(lambda: verified(opponents=["dev-nobody"], stage="development"), "unknown development opponent")
+dev_print = verified(opponents=["5", "dev-sizes", "dev-toss"], stage="development")
+assert dev_print["opponents"] == {name: confirm.local.digest(name) for name in ("dev-sizes", "dev-toss")}
+# new-plan states the candidate's lead-protection switch either way, and the header repeats it.
+off_path = work / "off.json"
+off_plan = paired.load_plan(off_path, confirm.new_plan(off_path, "off", G, "candidate", 5, code=CODE,
+                                                       books={"RIFFLE_CANDIDATE": book}, lead_protection=False,
+                                                       env={"RIFFLE_TRANSLATE_BP": "150"}))
+assert off_plan["policies"]["candidate"]["env"] == {"RIFFLE_LEAD_PROTECTION": "0", "RIFFLE_TRANSLATE_BP": "150"}
+assert paired.conformance(off_plan) == []
+assert confirm.verify(confirm.design_of(off_plan), work / "cache", book.parent, installed="1.0.4")["strategy"] == dict(
+    candidate=dict(lead_protection=False, translate_bp=150), match=dict(lead_protection=True, translate_bp=0))
 confirm.code_identity = lambda root=None: dict(CODE, dirty=True)
 assert refused(verified, "not a clean git revision")
 assert confirm.verify(design, work / "cache", book.parent, allow_dirty=True, installed="1.0.4")["code"]["dirty"] is True
@@ -520,6 +551,9 @@ assert refused(lambda: go(log, fingerprint=dict(base, books={"candidate": {"RIFF
                "book digest differs for candidate/RIFFLE_CANDIDATE")
 assert refused(lambda: go(log, fingerprint=dict(base, harness=dict(base["harness"], pkrbot="1.0.5"))), "harness differs")
 assert refused(lambda: go(log, fingerprint=dict(base, engine=dict(base["engine"], game_clock=30.0))), "engine differs")
+assert refused(lambda: go(log, fingerprint=dict(base, strategy=dict(base["strategy"], candidate=dict(
+    lead_protection=False, translate_bp=0)))), "strategy differs")
+assert refused(lambda: go(log, fingerprint=dict(base, opponents={"dev-sizes": "0" * 64})), "opponents differs")
 
 
 def other_kernel(folder, modes):
@@ -563,32 +597,163 @@ assert "import time; time.sleep(600)" not in orphans                 # the stand
 
 # ---- Development screening ---------------------------------------------------------------
 
-scenario("clean")
+dev_order = {str(seed): i for i, seed in enumerate(development)}
+scenario("dev", order=dev_order)
 dev_log = work / "dev.ndjson"
-arguments = [str(work / "cache"), "--books", str(book.parent), "--generator-seed", str(G), "--first", "4",
-             "--count", "3", "--policy", "match=match", "--policy", "q0=candidate", "--policy", "ens=ensemble",
-             "--book", "q0:RIFFLE_CANDIDATE=q0.h4.bin", "--log", str(dev_log), "--work", str(work / "wd")]
+head = ["run", str(work / "cache"), "--books", str(book.parent), "--generator-seed", str(G), "--first", "4",
+        "--count", "4"]
+chosen = ["--policy", "match=match", "--policy", "q0=candidate", "--policy", "ens=ensemble",
+          "--policy", "q0-t150-nolp=candidate", "--book", "q0:RIFFLE_CANDIDATE=q0.h4.bin",
+          "--book", "q0-t150-nolp:RIFFLE_CANDIDATE=q0.h4.bin", "--env", "q0-t150-nolp:RIFFLE_LEAD_PROTECTION=0",
+          "--env", "q0-t150-nolp:RIFFLE_TRANSLATE_BP=150", "--opponents", "4", "5", "dev-sizes", "dev-medley"]
+tail = ["--log", str(dev_log), "--work", str(work / "wd")]
 confirm.metadata.version = lambda name: "1.0.4"
 real_run = confirm.run
 confirm.run = lambda *a, **k: real_run(*a, **dict(k, command=FAKE, builder=kernel))
 with redirect_stderr(io.StringIO()) as said:
-    assert screen.main(arguments + ["--jobs", "2"]) == 0
-assert "DEVELOPMENT" in said.getvalue() and "--pair q0 match --pair ens match" in said.getvalue()
+    assert screen.main(head + chosen + tail + ["--jobs", "2", "--limit", "40"]) == 4
+    partial = screen.summarise(*screen.load(dev_log))
+    assert screen.main(head[1:] + chosen + tail + ["--jobs", "2"]) == 0            # "run" is the default command
+assert "DEVELOPMENT" in said.getvalue() and "screen.py summary" in said.getvalue()
+assert "--pair q0 match --pair ens match --pair q0-t150-nolp match" in said.getvalue()
 dev_rows = rows_of(dev_log)
-assert dev_rows[0]["stage"] == "development" and dev_rows[0]["design"]["seeds"] == development[4:7]
+assert dev_rows[0]["stage"] == "development" and dev_rows[0]["design"]["seeds"] == development[4:8]
+assert dev_rows[0]["design"]["opponents"] == ["4", "5", "dev-sizes", "dev-medley"]
+assert dev_rows[0]["fingerprint"]["opponents"] == {n: confirm.local.digest(n) for n in ("dev-sizes", "dev-medley")}
+assert dev_rows[0]["fingerprint"]["strategy"]["q0-t150-nolp"] == dict(lead_protection=False, translate_bp=150)
 dev_matches = matches_of(dev_log)
-assert len(dev_matches) == 3 * 2 * 2 * 3 and {r["stage"] for r in dev_matches} == {"development"}
-assert {r["mode"] for r in dev_matches} == {"match", "q0", "ens"}
+assert len(dev_matches) == 4 * 4 * 2 * 4 and {r["stage"] for r in dev_matches} == {"development"}
+assert {r["mode"] for r in dev_matches} == {"match", "q0", "ens", "q0-t150-nolp"}
+assert {r["opponent"] for r in dev_matches} == {"4", "5", "dev-sizes", "dev-medley"}
+assert all(("opponent_digest" in r) == r["opponent"].startswith("dev-") for r in dev_matches)
+assert {(r["strategy"]["lead_protection"], r["strategy"]["translate_bp"]) for r in dev_matches
+        if r["mode"] == "q0-t150-nolp"} == {(False, 150)}
 assert not {r["seed"] for r in dev_matches} & set(seed_lists.confirmation(G, seed_lists.RESERVED))
-# Resuming with a changed policy set is another design: refused. The same command resumes (nothing left).
+# Resuming with a changed policy, switch or opponent is another design: refused. The same command resumes.
 with redirect_stderr(io.StringIO()) as said:
-    assert screen.main(arguments[:-4] + ["--env", "q0:RIFFLE_TRANSLATE_BP=50", "--log", str(dev_log),
-                                         "--work", str(work / "wd")]) == 3
-    assert "REFUSED" in said.getvalue()
-    assert screen.main(arguments) == 0
-    assert fails(lambda: screen.main(arguments[:9] + ["--log", "x", "--work", "y", "--policy", "a=match"]), SystemExit)
-    assert fails(lambda: screen.main(arguments + ["--book", "nobody:RIFFLE_CANDIDATE=q0.h4.bin"]), SystemExit)
+    for change in (["--env", "q0:RIFFLE_TRANSLATE_BP=50"], ["--env", "ens:RIFFLE_LEAD_PROTECTION=0"]):
+        assert screen.main(head + chosen[:-5] + change + chosen[-5:] + tail) == 3
+    assert screen.main(head + chosen + ["dev-toss"] + tail) == 3
+    assert said.getvalue().count("REFUSED") == 3
+    assert screen.main(head + chosen + tail) == 0
+    for bad in (["--policy", "a=match"], ["--book", "nobody:RIFFLE_CANDIDATE=q0.h4.bin"]):
+        assert fails(lambda: screen.main(head + chosen[:-5] + bad + chosen[-5:] + tail), SystemExit), bad
+    for bad in (chosen + ["dev-nobody"], chosen + ["4"], chosen[2:],                    # no incumbent
+                chosen[:-5] + ["--env", "q0:RIFFLE_LEAD_PROTECTION=2"] + chosen[-5:]):
+        assert fails(lambda: screen.main(head + bad + ["--log", str(work / "x"), "--work", str(work / "y")]),
+                     SystemExit), bad
 confirm.run = real_run
+
+# The summary: every policy against every opponent, every policy against the incumbent, the selection.
+summary = screen.summarise(*screen.load(dev_log))
+assert (summary["incumbent"], summary["public"], summary["planned"], summary["played"]) == ("match", ["4", "5"], 128, 128)
+assert set(summary["scripted"]) == {"dev-sizes", "dev-medley"} and summary["stage"] == "development"
+cell = summary["cells"]["q0"]["5"]
+assert (cell["matches"], cell["planned"], cell["record"], cell["score"]) == (8, 8, (8, 0, 0), 100)
+assert (cell["lookups"], cell["off_tree"], cell["unvisited"], cell["decisions"]) == (8000, 3600, 400, 16000)
+assert cell["chip_rate"] == 5 and cell["chip_interval"] == (5, 5) and cell["failures"] == {}
+assert (cell["clock_mean"], cell["clock_max"], cell["peak_kib"]) == (4.0, 4.0, 30000) and cell["wall_mean"] > 0
+plain = summary["cells"]["match"]["5"]                    # development seed 6 loses from seat 1
+assert plain["record"] == (7, 0, 1) and plain["score"] == Fraction(175, 2) and plain["lookups"] == 0
+assert plain["chip_rate"] == Fraction(60 * 7 - 40, 8 * 20) and plain["chip_interval"][0] < plain["chip_rate"]
+assert summary["cells"]["q0-t150-nolp"]["dev-medley"]["locked_hands"] == 2 * (4 + 0 + 1 + 2)
+versus = summary["comparisons"]["q0"]
+assert versus["complete"] and list(versus["groups"]) == ["public", "scripted", "4", "5", "dev-sizes", "dev-medley"]
+assert versus["groups"]["public"]["score"]["mean_exact"] == Fraction(25, 4)       # one match in sixteen
+assert versus["groups"]["5"]["score"]["mean_exact"] == Fraction(25, 2) and versus["groups"]["4"]["score"]["mean_exact"] == 0
+assert versus["groups"]["scripted"]["score"]["mean_exact"] == 0 and versus["groups"]["public"]["chips"]["low"] > 0
+# Two candidates tie on gain and chips; the one without translation and with lead protection is simpler.
+choice = summary["selection"]
+assert choice == dict(rule="riffle-dev-select/1", incumbent="match", ranking=["q0", "q0-t150-nolp", "ens"],
+                      excluded={}, selected="q0", final=True)
+text = screen.render(summary)
+assert text.startswith("# DEVELOPMENT screen") and text.count("DEVELOPMENT") == 5
+assert "Selected for confirmation: q0." in text and "rule riffle-dev-select/1" in text
+assert "| q0-t150-nolp | candidate | q0.h4.bin " + BOOK[:12] + " | off | 150 |" in text
+assert "| match (incumbent) | match | shipped or none | on | 0 |" in text
+assert "| q0 | 5 | 8/8 | 8/0/0 | 100.0 | +5.0 [+5.0, +5.0] | none | 8,000 | 3,600 | 400 |" in text
+assert "dev-sizes (" + confirm.local.digest("dev-sizes")[:12] + ")" in text and "supports no claim" in text
+# An unfinished log shows the working and selects nothing.
+assert not partial["selection"]["final"] and partial["played"] == 40
+assert all(reasons[0].startswith("a: ") for reasons in partial["selection"]["excluded"].values())
+assert "NOT FINAL" in screen.render(partial) and "Selected for confirmation" not in screen.render(partial)
+out = io.StringIO()
+with redirect_stdout(out), redirect_stderr(io.StringIO()):
+    assert screen.main(["summary", str(dev_log), "--json", str(work / "dev.json")]) == 0
+    assert fails(lambda: screen.main(["summary", str(work / "small.ndjson")]), SystemExit)   # not a development log
+assert out.getvalue().strip() == text
+assert json.loads((work / "dev.json").read_text())["selection"]["selected"] == "q0"
+
+# The same screen with faults: a failure of the policy excludes it, an unusable match leaves it incomplete.
+fault_log = work / "dev-fault.ndjson"
+seed6 = development[6]
+scenario("dev-fault", order=dev_order, faults={f"{seed6}-dev-sizes-0-q0": "riffle-illegal_action",
+                                               f"{seed6}-4-1-ens": "harness-harness_error",
+                                               f"{seed6}-5-0-q0-t150-nolp": "opponent-timeout"})
+confirm.run = lambda *a, **k: real_run(*a, **dict(k, command=FAKE, builder=kernel))
+with redirect_stderr(io.StringIO()):
+    assert screen.main(head + chosen + ["--log", str(fault_log), "--work", str(work / "wf"), "--jobs", "2"]) == 0
+confirm.run = real_run
+faulty = screen.summarise(*screen.load(fault_log))
+# With four seeds one unusable seed is more than a tenth: nobody is eligible and the incumbent stays.
+assert faulty["selection"]["final"] and faulty["selection"]["selected"] is None and not faulty["selection"]["ranking"]
+assert faulty["selection"]["excluded"] == {
+    "q0": ["a: 3 of 4 seeds usable, fewer than nine in ten (1 integrity issues)", "b: 1 illegal_action"],
+    "ens": ["a: 3 of 4 seeds usable, fewer than nine in ten (2 integrity issues)"],
+    "q0-t150-nolp": ["a: 3 of 4 seeds usable, fewer than nine in ten (1 integrity issues)"]}
+assert faulty["cells"]["q0"]["dev-sizes"]["failures"] == {"riffle illegal_action": 1}
+assert faulty["cells"]["ens"]["4"]["failures"] == {"harness harness_error": 1}
+assert faulty["cells"]["q0-t150-nolp"]["5"]["failures"] == {"opponent timeout": 1}
+assert [faulty["comparisons"][label]["other_failures"] for label in ("q0", "ens", "q0-t150-nolp")] == [0, 1, 1]
+assert "Selected for confirmation: none." in screen.render(faulty)
+
+# The rule itself, boundary by boundary, on made-up comparisons.
+def compared(gain, chip_low=-2, chips=0, each=None, **change):
+    groups = {"public": dict(score=dict(mean_exact=Fraction(gain)),
+                             chips=dict(mean_exact=Fraction(chips), low=Fraction(chip_low))),
+              **{o: dict(score=dict(mean_exact=Fraction(v))) for o, v in (each or {}).items()}}
+    return {**dict(groups=groups, complete=True, issues=[], clean=20, seeds=20, own_failures=[], other_failures=0),
+            **change}
+
+
+def entry(mode="candidate", **env):
+    return dict(mode=mode, env={k: str(v) for k, v in env.items()}, books={})
+
+
+def rule(comparisons, policies=None):
+    policies = policies or {label: entry() for label in comparisons}
+    return screen.select(policies, "match", comparisons, ["4", "5", "dev-sizes"])
+
+
+assert rule({"a": compared(3), "b": compared(7), "c": compared(5)})["ranking"] == ["b", "c", "a"]
+assert rule({"a": compared(3), "b": compared(7)})["selected"] == "b"
+assert rule({"a": compared(0), "b": compared(-2)}) == dict(rule="riffle-dev-select/1", incumbent="match",
+                                                             ranking=["a", "b"], excluded={}, selected=None, final=True)
+assert rule({"a": compared(Fraction(1, 10 ** 9))})["selected"] == "a"
+edge = rule({"a": compared(9, chip_low=-3), "b": compared(1, chip_low=Fraction(-2999, 1000))})
+assert edge["selected"] == "b" and edge["excluded"] == {"a": ["c: chip-rate lower bound -3.00 bb/100 is not above -3"]}
+edge = rule({"a": compared(9, each={"4": 30, "dev-sizes": Fraction(-5001, 1000)}), "b": compared(1, each={"5": -5})})
+assert edge["selected"] == "b" and edge["excluded"]["a"] == ["d: fell by more than 5 points against dev-sizes -5.00"]
+edge = rule({"a": compared(9, own_failures=[("timeout", "x"), ("timeout", "y"), ("crash", "z")]), "b": compared(1)})
+assert edge["selected"] == "b" and edge["excluded"]["a"] == ["b: 1 crash, 2 timeout"]
+edge = rule({"a": compared(9, complete=False, clean=17), "b": compared(1, clean=18)})
+assert edge["selected"] == "b" and edge["excluded"] == {"a": ["a: 17 of 20 seeds usable, fewer than nine in ten "
+                                                              "(0 integrity issues)"]}
+assert screen.USABLE * 20 == 18 and 17 < screen.USABLE * 20
+unfinished = screen.select({"a": entry()}, "match", {"a": compared(9)}, ["4", "5"], final=False)
+assert unfinished["selected"] == "a" and not unfinished["final"]
+edge = rule({"a": dict(compared(9), groups={})})
+assert edge["selected"] is None and edge["excluded"]["a"] == ["c: no public opponent or fewer than two usable seeds"]
+# Ties: chip rate, then mode, translation bound, lead protection, label.
+assert rule({"a": compared(4, chips=1), "b": compared(4, chips=2)})["ranking"] == ["b", "a"]
+tied = {label: compared(4) for label in "abcdefg"}
+ranked = rule(tied, dict(a=entry("candidate-priced"), b=entry("candidate", RIFFLE_TRANSLATE_BP=50),
+                         c=entry("candidate", RIFFLE_LEAD_PROTECTION=0), d=entry("candidate"), e=entry("ensemble"),
+                         f=entry("candidate"), g=entry("ensemble", RIFFLE_TRANSLATE_BP=400)))["ranking"]
+assert ranked == ["e", "g", "d", "f", "c", "b", "a"], ranked
+assert screen.simplicity("x", entry("priced")) == (4, 0, False, "x")
+assert screen.simplicity("m", entry("match", RIFFLE_LEAD_PROTECTION=0)) < screen.simplicity("e", entry("ensemble"))
+
 # A development log reads as exploratory, and no confirmation plan will take it.
 reading = paired.analyse(paired.read([dev_log]), "q0", "match")
 assert not reading["registered"] and reading["issues"] == [] and reading["control"] > 0
@@ -749,10 +914,20 @@ for label, change, word in [
         ("incumbent with a book", lambda rows: some(rows, "match").update(live=dict(some(rows, "match")["live"], policies=[
             dict(name="priced", file="priced.bin", sha256="8" * 64, feature_mode=0)])), "planned books"),
         ("unreadable counts", lambda rows: some(rows).update(live=dict(some(rows)["live"], lookups="many")),
-         "unreadable")]:
+         "unreadable"),
+        ("no strategy record", lambda rows: some(rows).pop("strategy"), "strategy switches"),
+        ("lead protection off", lambda rows: some(rows).update(strategy=dict(lead_protection=False, translate_bp=0)),
+         "strategy switches"),
+        ("incumbent unprotected", lambda rows: some(rows, "match").update(
+            strategy=dict(lead_protection=False, translate_bp=None)), "strategy switches"),
+        ("translating", lambda rows: some(rows).update(strategy=dict(lead_protection=True, translate_bp=150)),
+         "strategy switches"),
+        ("other header switches", lambda rows: rows[0].update(fingerprint=dict(rows[0]["fingerprint"], strategy={})),
+         "header's strategy switches")]:
     found = paired.provenance(changed(change), plan)["problems"]
     assert found and any(word in p for p in found), (label, found)
-    if label in ("no header", "other book", "foreign session", "other book loaded", "never consulted"):
+    if label in ("no header", "other book", "foreign session", "other book loaded", "never consulted",
+                 "lead protection off"):
         result = edited(change)             # and end to end: any departure keeps the verdict from a pass
         assert result["verdict"]["verdict"] != "pass" and result["verdict"]["decision"] == "incomplete", label
         assert checks(result)["runner log"] == "inconclusive" and result["runner"]["problems"] == found, label
@@ -841,7 +1016,7 @@ def engine_tests(cache, books):
 
     SEED = 990001
 
-    def play(policy=candidate, hands=40, fault=None, side="riffle", seat=0, label=None):
+    def play(policy=candidate, hands=40, fault=None, side="riffle", seat=0, label=None, env=None):
         root = stage()
         spec = dict(stage="test", seed=SEED, opponent="4", seat=seat, label=label or policy["mode"], policy=policy,
                     hands=hands, cache=str(cache), books=str(books))
@@ -854,6 +1029,8 @@ def engine_tests(cache, books):
                                           str(fd), *rest]
             environments[which] = dict(confirm.scrubbed() if which else confirm.policy_env(spec, root / "live.ndjson"),
                                        CONFIRM_TEST_FAULT=fault)
+        if env:                                                     # the bot's environment, behind the plan's back
+            environments[0] = dict(confirm.policy_env(spec, root / "live.ndjson"), **env)
         row = confirm.run_match(engine, match, pkrbot, root, spec, commands, environments)
         json.dumps(row)                                             # a row must always be writable
         return row
@@ -881,6 +1058,32 @@ def engine_tests(cache, books):
     assert ours["status"] == "ok" and (ours["chips"], ours["deals"], ours["actions"]) == \
         (theirs["chips"], theirs["deals"], theirs["actions"]), (ours["chips"], theirs["chips"])
     assert ours["chips"] == 344                                      # match.py at 62b1839, same seed
+
+    # Strategy switches. The row carries what the bot itself read; the plan's entry is all it is given.
+    assert clean["strategy"] == dict(lead_protection=True, locked_hands=0, translate_bp=0)
+    assert old["strategy"] == dict(lead_protection=True, locked_hands=0, translate_bp=None)
+    assert ours["strategy"]["lead_protection"] is True and ours["strategy"]["locked_hands"] > 0
+    switched = dict(candidate, env={"RIFFLE_LEAD_PROTECTION": "0", "RIFFLE_TRANSLATE_BP": "150"})
+    row = play(switched)
+    assert row["status"] == "ok" and row["deals"] == clean["deals"]
+    assert row["strategy"] == dict(lead_protection=False, locked_hands=0, translate_bp=150)
+    free = play(dict(incumbent, env={"RIFFLE_LEAD_PROTECTION": "0"}), hands=1000, label="match-nolp")
+    assert free["status"] == "ok" and free["deals"] == ours["deals"]
+    assert free["strategy"] == dict(lead_protection=False, locked_hands=0, translate_bp=None)
+    assert (free["chips"], free["actions"]) != (ours["chips"], ours["actions"])     # it played the lead out
+    # A bot that played with other switches than its entry sets: a failure row, whoever set them.
+    for policy, env in [(candidate, {"RIFFLE_LEAD_PROTECTION": "0"}), (candidate, {"RIFFLE_TRANSLATE_BP": "150"}),
+                        (incumbent, {"RIFFLE_LEAD_PROTECTION": "0"}), (switched, {"RIFFLE_LEAD_PROTECTION": "1"})]:
+        row = play(policy, env=env)
+        assert failed(row) == [("riffle", "policy_inactive")], (env, row.get("failure"))
+        assert "strategy switches" in row["failure"][0]["detail"] and type(row["chips"]) is int
+    # A scripted development opponent in the same harness: its digest is in the row.
+    root = stage()
+    spec = dict(stage="development", seed=SEED, opponent="dev-medley", seat=1, label="candidate", policy=candidate,
+                hands=40, cache=str(cache), books=str(books))
+    row = confirm.run_match(engine, match, pkrbot, root, spec)
+    assert row["status"] == "ok" and row["opponent_digest"] == confirm.local.digest("dev-medley"), row.get("failure")
+    assert row["hands"] == 40 and row["deals"] == clean["deals"] and row["live"]["lookups"] > 0
 
     # Faulty bots. The match is played out under the engine's rules and the row names who and what.
     for fault, kind, word in [("bad-raise@5", "illegal_action", "R100000"), ("garble@5", "illegal_action", "X?"),

@@ -37,6 +37,17 @@ Riffle's audit log (RIFFLE_LIVE_LOG) is on for both policies: the row records th
 SHA-256 and feature mode of every book the bot loaded and the table lookups,
 proposals and switches it made.
 
+Strategy switches. A policy entry's env freezes them: RIFFLE_LEAD_PROTECTION (1 or
+0; new-plan always writes it for the candidate) and RIFFLE_TRANSLATE_BP (0 is the
+exact fallback). A bot gets no RIFFLE_ variable but those of its entry. Every row
+records under "strategy" what the bot itself read: lead_protection, the number of
+hands it began with its lead locked, and translate_bp. A bot that played with
+other switches than its entry sets is a policy_inactive failure row.
+
+Opponents are pinned ids from pins.json. Stage "development" (screen.py) may add
+the scripted opponents of dev24/opponents.py; the header and each row then carry
+their content digests. Any other stage refuses them.
+
 Failures are rows, never exceptions. "failure" lists {by, kind, detail, hand, count}
 with by in riffle | opponent | harness and kind one of
 
@@ -45,7 +56,8 @@ with by in riffle | opponent | harness and kind one of
     illegal_action   an action the engine refused or quietly replaced, or a malformed answer
     crash            the bot closed its connection, exited non-zero or did not exit
     hidden_state     a message to a bot held a card that seat may not see
-    policy_inactive  a policy with books did not load exactly those books, or made no table lookup
+    policy_inactive  a policy with books did not load exactly those books, or made no table
+                     lookup, or the bot played with other strategy switches than its entry sets
     harness_error    anything else: the engine raised, a hand was not zero-sum, the deals
                      differ from the seed's, the match process died or overran
 
@@ -78,6 +90,7 @@ import tempfile
 import threading
 import time
 
+from dev24 import opponents as local     # development-only scripted opponents; never in a confirmation
 import paired
 import seeds as seed_lists
 from sources import prepare
@@ -172,18 +185,20 @@ def book_entry(path):
 
 def new_plan(path, name, generator_seed, mode, bootstrap_seed, *, books=None, env=None, label=None,
              count=seed_lists.CONFIRMATION, hands=paired.HANDS, stage="confirmation", opponents=("4", "5"),
-             draws=paired.DRAWS, note=None, code=None):
+             draws=paired.DRAWS, note=None, code=None, lead_protection=True):
     """Write a plan, never over an existing file, and return its SHA-256.
 
     `books` maps an environment variable to a book file; its name, digest and feature
     mode go into the plan. `code` is {revision, tree}; pass None values to leave the
-    code unfrozen, which can never support a pass.
+    code unfrozen, which can never support a pass. The candidate's entry always
+    states RIFFLE_LEAD_PROTECTION, from `lead_protection` unless `env` sets it.
     """
     label = label or mode
+    env = {"RIFFLE_LEAD_PROTECTION": "1" if lead_protection else "0", **(env or {})}
     plan = dict(schema=paired.CONFIRM_SCHEMA, name=name, stage=stage, candidate=label, incumbent="match",
                 opponents=list(opponents), seeds=seed_lists.confirmation(generator_seed, count), hands=hands,
                 bootstrap_seed=bootstrap_seed, bootstrap_draws=draws,
-                policies={label: dict(mode=mode, env=dict(env or {}),
+                policies={label: dict(mode=mode, env=dict(env),
                                       books={v: book_entry(p) for v, p in (books or {}).items()}),
                           "match": dict(mode="match", env={}, books={})},
                 generator=dict(method=seed_lists.METHOD, seed=generator_seed),
@@ -259,10 +274,21 @@ def verify(design, cache, books, allow_dirty=False, installed=None):
             raise Refusal(f"policy {label} names the unknown mode {policy['mode']}")
         if any(key == "RIFFLE_LIVE_LOG" or key == "RIFFLE_KERNEL" for key in policy["env"]):
             raise Refusal(f"policy {label} sets a variable the runner owns")
+    strategy = {}
+    for label, policy in design["policies"].items():
+        try:
+            strategy[label] = paired.strategy_of(policy)
+        except ValueError as error:
+            raise Refusal(f"policy {label}: {error}") from None
     if len(set(design["seeds"])) != len(design["seeds"]) or len(set(design["labels"])) != len(design["labels"]):
         raise Refusal("the design repeats a seed or a policy label")
+    scripted = [name for name in design["opponents"] if local.is_local(name)]
+    if scripted and design["stage"] != "development":
+        raise Refusal(f"{', '.join(scripted)}: scripted opponents are for stage development only, "
+                      f"this is stage {design['stage']}")
     try:
-        prepare(cache, design["opponents"])
+        guests = {name: local.digest(name) for name in scripted}
+        prepare(cache, [name for name in design["opponents"] if name not in guests])
     except (OSError, ValueError, KeyError) as error:
         raise Refusal(f"harness pins: {clean(error)}") from None
     harness = dict(pins_sha256=pins_digest(), pkrbot=installed or metadata.version("pkrbot"),
@@ -302,7 +328,8 @@ def verify(design, cache, books, allow_dirty=False, installed=None):
     if not 0 < design["hands"] <= engine["rounds"]:
         raise Refusal(f"{design['hands']} hands per match, the engine plays {engine['rounds']}")
     engine["hands"] = design["hands"]
-    return dict(code=code, books=loaded, kernel=None, harness=harness, engine=engine)
+    return dict(code=code, books=loaded, kernel=None, harness=harness, engine=engine, strategy=strategy,
+                opponents=guests)
 
 
 # ---- The log -----------------------------------------------------------------------------
@@ -360,7 +387,7 @@ def read_rows(path, tolerant=False):
 def differences(old, new):
     """Which frozen parts of two fingerprints differ, in words."""
     found = []
-    for part in ("code", "books", "kernel", "harness", "engine"):
+    for part in ("code", "books", "kernel", "harness", "engine", "strategy", "opponents"):
         a, b = old.get(part), new.get(part)
         if a == b:
             continue
@@ -790,8 +817,12 @@ def live_record(summary):
                          for s, tally in streets.items()})
 
 
-def prove(policy, live, table):
-    """Record a failure unless the bot loaded exactly the planned books and consulted them."""
+def prove(policy, live, table, strategy=None):
+    """Record a failure unless the bot loaded exactly the planned books, consulted them and
+    played with the strategy switches its entry sets."""
+    if live is not None and not paired.played_as(dict(strategy=strategy), policy):
+        table.fail("riffle", "policy_inactive", f"the bot played with the strategy switches {strategy}; "
+                   f"its entry sets {paired.strategy_of(policy)}")
     wanted = sorted(book["sha256"] for book in policy["books"].values())
     modes = sorted(book["feature_mode"] for book in policy["books"].values())
     if live is None:
@@ -835,8 +866,13 @@ def run_match(engine, match, pkrbot, root, spec, commands=None, environments=Non
     environments = environments or (None, None)
     riffle = (commands[0] or worker("riffle", policy["mode"], str(match.seed_for(seed, "hero"))),
               environments[0] or policy_env(spec, root / "live.ndjson"))
-    guest = (commands[1] or worker(opponent, "-", str(match.seed_for(seed, "opponent"))),
-             environments[1] or scrubbed())
+    scripted = local.is_local(opponent)
+    if scripted:    # a development opponent: its own process, the pinned skeleton's runner
+        theirs = lambda fd: [sys.executable, str(HERE / "dev24" / "opponents.py"), "worker", str(root), str(fd),
+                             opponent, str(match.seed_for(seed, "opponent"))]      # noqa: E731
+    else:
+        theirs = worker(opponent, "-", str(match.seed_for(seed, "opponent")))
+    guest = (commands[1] or theirs, environments[1] or scrubbed())
     expected = dry_deals(engine, match, pkrbot, seed, hands)
     digest, played, us, them = hashlib.sha256(), 0, None, None
     original = pkrbot.Deck
@@ -870,17 +906,21 @@ def run_match(engine, match, pkrbot, root, spec, commands=None, environments=Non
     if played == hands and deals != expected:
         table.fail("harness", "harness_error", "the deals differ from the seed's expected digest")
         complete = False
-    metrics = live = None
+    metrics = live = strategy = None
     try:
         metrics = json.loads((root / "metrics.json").read_text())
-        summary = metrics.pop("live", None)
+        summary, strategy = metrics.pop("live", None), metrics.pop("strategy", None)
         live = live_record(summary) if isinstance(summary, dict) else None
     except (OSError, ValueError):
         pass
-    prove(policy, live, table)
+    prove(policy, live, table, strategy)
     row = dict(type="match", stage=spec["stage"], opponent=opponent, mode=spec["label"], riffle_mode=policy["mode"],
                seed=seed, seat=seat, chips=us.bankroll if us and complete else None, hands=played, deals=deals,
                deals_expected=expected, status="failed" if table.failures else "ok")
+    if scripted:
+        row["opponent_digest"] = local.digest(opponent)
+    if strategy is not None:
+        row["strategy"] = strategy
     if us and them:
         clock = engine.STARTING_GAME_CLOCK
         # The engine's own charge. It zeroes the clock on a timeout and on a disconnect alike,
@@ -915,7 +955,8 @@ def play_one(path, watch=True):
     import match
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        prepare(Path(spec["cache"]), [spec["opponent"]], stage=root)    # verifies the pins again
+        pinned = [] if local.is_local(spec["opponent"]) else [spec["opponent"]]
+        prepare(Path(spec["cache"]), pinned, stage=root)                # verifies the pins again
         shutil.copyfile(spec["kernel"], root / "equity.so")
         if sha256_file(root / "equity.so") != spec["kernel_sha256"]:
             raise RuntimeError("the kernel is not the one this run recorded")
@@ -988,6 +1029,8 @@ def main(argv=None):
     make.add_argument("--book", action="append", metavar="VARIABLE=FILE",
                       help="a book the candidate loads, e.g. RIFFLE_CANDIDATE=books/q0.h4.bin")
     make.add_argument("--env", action="append", metavar="NAME=VALUE", help="another variable of the candidate")
+    make.add_argument("--lead-protection", choices=("on", "off"), default="on",
+                      help="the candidate's RIFFLE_LEAD_PROTECTION switch, written into its entry; default on")
     make.add_argument("--bootstrap-seed", type=int, required=True)
     make.add_argument("--seeds", type=int, default=seed_lists.CONFIRMATION)
     make.add_argument("--hands", type=int, default=paired.HANDS)
@@ -1025,7 +1068,7 @@ def main(argv=None):
             digest = new_plan(args.out, args.name, args.generator_seed, args.candidate, args.bootstrap_seed,
                               books=pairs(args.book, "--book"), env=pairs(args.env, "--env"), label=args.label,
                               count=args.seeds, hands=args.hands, stage=args.stage, opponents=args.opponents,
-                              note=args.note, code=code)
+                              note=args.note, code=code, lead_protection=args.lead_protection == "on")
         except (ValueError, OSError) as error:
             parser.error(str(error))
         print(f"{digest}  {args.out.name}")
