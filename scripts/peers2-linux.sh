@@ -6,7 +6,8 @@
 #
 # Needs: this checkout (a git clone that holds COMMIT), the two peers' sources read-only at
 # /peers/postflop-solver and /peers/TexasSolver at the commits pinned below, the Rust
-# toolchain and the adapter's crates of the bench image, OUT writable. No network.
+# toolchain and the adapter's crates of the bench image, the poker-flopsolve package at
+# /deps/poker-flopsolve (read-only; the shared evaluator imports it), OUT writable. No network.
 # Steps: build Riffle's solver from COMMIT, build both peers, write every tree out for
 # them, audit, measure, score in the shared evaluator, print the tables. Everything is
 # resumable: rerun the same command and finished rows are kept.
@@ -27,7 +28,8 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$here"
 export NODE_TS="node --experimental-transform-types --disable-warning=ExperimentalWarning --import $here/scripts/ts-plain.mjs"
 run_node() { $NODE_TS "$@"; }
-mkdir -p "$out/bin" "$out/build"
+mkdir -p "$out/bin" "$out/build" node_modules
+[ -d node_modules/poker-flopsolve ] || cp -R /deps/poker-flopsolve node_modules/poker-flopsolve || exit 2
 step() { echo "== $(date -u +%H:%M:%S) $*" | tee -a "$out/steps.log"; }
 peers="${PEERS:-postflop-solver,texassolver}"
 want() { case ",$peers," in *",$1,"*) return 0;; esac; return 1; }
