@@ -116,6 +116,6 @@ Both were found by the workers and left alone under the brief's rule of one fix-
 
 ## Where things are
 
-- GitHub: branch `audit/3.0.0-signed-regret` on `richrichwang/riffle-engine`, one commit on top of `v3.0.0`. It holds the code changes above and this folder as `research/audit-3.0.0/`, without the policy files. `main`, the `v3.0.0` tag and the release are unchanged.
-- Zip: `Riffle-3.0.0-audit.zip` holds that branch's tree, the twelve signed-regret policies, the three 4.29B checkpoints needed to train further, and the patches.
+- GitHub: `richrichwang/riffle-engine` `main` holds the code changes above and this folder as `research/audit-3.0.0/`, without the policy files. It was merged by fast-forward from branch `audit/3.0.0-signed-regret`, two commits on top of `v3.0.0`. The `v3.0.0` tag and its release still point at `19f7ee0`.
+- Zip: `Riffle-3.0.0-audit.zip` holds that tree, the twelve signed-regret policies, the three 4.29B checkpoints needed to train further, and the patches.
 - The signed-regret policies are identified by the `SHA256SUMS` files in `books-1.07B/` and `books-4.29B/`.
