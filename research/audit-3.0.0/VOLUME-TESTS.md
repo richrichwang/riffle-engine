@@ -4,7 +4,13 @@ Written 2026-12-30. Covers the two follow-up experiments to audit track 2 (why t
 
 ## Result
 
-Removing the per-trajectory regret floor, and changing nothing else, turns the exact-history book from a loser into a winner against the pooled predecessor at both volumes tested.
+**Corrected 2026-12-30.** An earlier version of this section said that removing the per-trajectory regret floor, "and changing nothing else", turns the exact-history book into a winner against the pooled predecessor "at both volumes tested". Neither half of that holds:
+
+- At 1,073,741,824 hands the signed book trained with 15% guests still lost 5.12 bb/100 to the pooled table. Only the signed book trained with no guests won at that volume. The signed book with guests won only at 4,294,967,296 hands.
+- The comparison does not isolate the regret rule. The shipped floored book was trained with 6, then 7, then 8 workers (`competition/engine23/records/priced.ndjson`, `threads` field: 6 on line 1, 7 on lines 2 to 17, 8 on lines 18 to 41). Every signed book here was trained with one worker. Worker count and regret rule changed together, and no floored book was retrained.
+- Guest mix and regret rule are separate variables. The table varies both.
+
+What the table does show: three signed-regret books trained on one worker, one seed, and how each fared against the same pooled table. A controlled four-way experiment (floored against signed, 0% against 15% guests, five seeds, one worker) is needed before any effect is attributed to the regret rule.
 
 | Hands trained | Shipped (floored) vs pooled | Signed regrets vs pooled | Signed, no guests vs pooled |
 |---|---:|---:|---:|
@@ -206,7 +212,7 @@ The exact scripts used, with this machine's scratch paths, are `books-4.29B/run4
 ## Limits
 
 - One training seed (231217). Seed-to-seed variance of a trained book is not measured; the ± figures are arena sampling error only.
-- One worker thread. The shipped book was probably trained multi-worker, so threading is not separated from the floor in the shipped-vs-signed comparison. Whether signed regrets behave the same under asynchronous multi-worker updates is untested.
+- One worker thread. The shipped book was trained with 6 to 8 workers (`competition/engine23/records/priced.ndjson`), so threading is not separated from the floor in the shipped-vs-signed comparison. Whether signed regrets behave the same under asynchronous multi-worker updates is untested.
 - I did not retrain a floored book. The floored side of every comparison is a shipped file.
 - Raw arena only. No MIT-engine match was played with any signed book, so nothing here bears on the +4.5 bb/100 panel result or on play against the public bots.
 - Beating the pooled table or the shipped book is relative strength in one arena. It is not a measure of exploitability and says nothing about competition champions or commercial solvers.
