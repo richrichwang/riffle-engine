@@ -12,8 +12,11 @@ const median = (list) => {
   const s = list.slice().sort((a, b) => a - b);
   return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
-export function summarize(results) {
-  const ratios = results.map((r) => r.countedRatio);
+export function summarize(all) {
+  // A game whose child crashed or ran past the hard limit has no certificate.
+  // It still counts, at 1x, in every acceptance number.
+  const ratios = all.map((r) => r.countedRatio);
+  const results = all.filter((r) => r.certificate);
   const verified = results.filter((r) => r.status === 'verified');
   const holds = (r) =>
     r.certificate.verified &&
@@ -21,10 +24,11 @@ export function summarize(results) {
     r.certificate.pairOK &&
     r.certificate.seats.every((s) => s.valueOK && s.floorOK && s.absoluteOK);
   const by = {};
-  for (const r of results) by[r.status] = (by[r.status] ?? 0) + 1;
+  for (const r of all) by[r.status] = (by[r.status] ?? 0) + 1;
   return {
-    games: results.length,
+    games: all.length,
     status: by,
+    withoutCertificate: all.length - results.length,
     twoVerifiedAtFiveTimes: verified.filter((r) => r.countedRatio >= 5).length,
     twoVerifiedAtTenTimes: verified.filter((r) => r.countedRatio >= 10).length,
     medianRatioAllGames: median(ratios),
@@ -64,8 +68,8 @@ export function summarize(results) {
           worstGame: Math.max(...results.map((r) => r.certificate.bytes / r.seats.reduce((u, s) => u + s.lowerBoundBytes, 0))),
         }
       : null,
-    medianGzipRatio: median(results.map((r) => (r.status === 'verified' ? r.certificate.gzipRatio : 1))),
-    medianPackedBinaryRatio: results.every((r) => r.packed) ? median(results.map((r) => (r.status === 'verified' ? r.packed.ratio : 1))) : null,
+    medianGzipRatio: median(all.map((r) => (r.status === 'verified' ? r.certificate.gzipRatio : 1))),
+    medianPackedBinaryRatio: results.every((r) => r.packed) ? median(all.map((r) => (r.status === 'verified' ? r.packed.ratio : 1))) : null,
     decoder: results.every((r) => r.decoder)
       ? {
           maxParseAndValidateMs: Math.max(...results.flatMap((r) => r.decoder.map((d) => d.parseAndValidateMs))),
@@ -73,7 +77,7 @@ export function summarize(results) {
         }
       : null,
     exportMs: { median: median(results.map((r) => r.exportMs)), max: Math.max(...results.map((r) => r.exportMs)) },
-    belowFiveTimes: results.filter((r) => r.countedRatio < 5).map((r) => r.id + ' ' + r.status + ' x' + r.countedRatio.toFixed(2)),
+    belowFiveTimes: all.filter((r) => r.countedRatio < 5).map((r) => r.id + ' ' + r.status + ' x' + r.countedRatio.toFixed(2)),
   };
 }
 const load = (out) =>
@@ -89,7 +93,7 @@ else {
   if (panel.name === 'final' && process.env.RIFFLE_OPEN_FINAL !== 'once')
     throw new Error('The final panel is sealed. It is opened once, by the campaign lead.');
   mkdirSync(out, { recursive: true });
-  const hardLimitMs = 300_000;
+  const hardLimitMs = Number(process.env.RIFFLE_HARD_MS ?? 0) || 300_000;
   const results = [];
   for (const g of panel.games) {
     if (only && !only.some((s) => g.id.includes(s))) continue;
@@ -102,8 +106,16 @@ else {
       );
       process.stdout.write(child.stdout ?? '');
       if (child.status !== 0) {
-        console.log(g.id + ' | child failed: ' + (child.error?.message ?? child.stderr?.split('\n').slice(0, 6).join(' / ')));
-        continue;
+        const reason = child.error?.message ?? child.stderr?.split('\n').slice(0, 6).join(' / ') ?? 'unknown';
+        console.log(g.id + ' | child failed: ' + reason);
+        // Recorded, so the game stays in the count at 1x and is not retried
+        // until it passes. Delete the file to run the game again.
+        mkdirSync(join(out, g.id), { recursive: true });
+        const timedOut = child.error?.code === 'ETIMEDOUT' || child.signal === 'SIGTERM';
+        writeFileSync(
+          file,
+          JSON.stringify({ id: g.id, category: g.category, design: g.design, method, status: timedOut ? 'timeout' : 'crashed', countedRatio: 1, reason }),
+        );
       }
     }
     results.push(JSON.parse(readFileSync(file, 'utf8')));
