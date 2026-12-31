@@ -16,7 +16,8 @@ OpenSolver. It reuses the archived, tested pieces of scripts/blind20.py
 audit  One update of uniform play on every OpenSolver tree, before any
        measurement. OpenSolver builds its tree from the cumulative wager
        lines; every child of every decision must match the tree derived from
-       those lines, the ranges must match, and both seat values and both
+       those lines, Riffle's street-menu tree must offer the same actions at
+       every decision, the ranges must match, and both seat values and both
        best-response floors must agree with Riffle on the street-menu form
        of the same tree within 0.002 chips. A tree that fails goes to the
        reserve list; nothing else may replace a tree.
@@ -140,7 +141,8 @@ def riffle(request, limit):
     start = time.monotonic_ns()
     try:
         child = subprocess.run(["node", "--import", "tsx", "scripts/panel60-run.mjs", "observe"], cwd=ROOT, text=True,
-                               input=json.dumps(request), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=limit)
+                               input=json.dumps(request), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=limit,
+                               env={**os.environ, "OMP_NUM_THREADS": str(request["threads"])})
     except subprocess.TimeoutExpired:
         return {"status": "timeout", "endToEndMs": (time.monotonic_ns() - start) / 1e6}
     end = (time.monotonic_ns() - start) / 1e6
@@ -194,8 +196,10 @@ def audit(args, b):
             b.check(g, o, "audit")
             config = dict(tree["config"], openingPrior="uniform")
             r = riffle({"engine": "riffle", "root": str(ROOT), "binary": str(args.candidate_bin.resolve()),
-                        "config": config, "iterations": 1, "budgetMs": 0, "threads": 1}, 600)
+                        "config": config, "iterations": 1, "budgetMs": 0, "threads": 1, "inspect": paths, "audit": True}, 600)
             assert r["status"] == "ok", r
+            assert r["menus"] == menus, "Riffle's menus differ from the wager lines"
+            assert r["uniform"] and r["decisions"] == counts, "Riffle audit"
             assert r["hands"] == [len(x) for x in o["ranges"]] == tree["shape"]["hands"], "live hands"
             delta = max(abs(x - y) for k in ("ev", "floorEV") for x, y in zip(r[k], o[k]))
             assert delta < 0.002, delta

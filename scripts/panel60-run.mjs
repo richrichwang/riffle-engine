@@ -288,6 +288,12 @@ async function observe() {
     console.log(JSON.stringify(stats));
   } else {
     const { policies, ...stats } = await riffleRun(request);
+    // For the OpenSolver one-update audit: the menu at every inspected
+    // decision, and whether play there is still uniform.
+    if (request.audit) {
+      stats.menus = policies.map((p) => [p.player, p.actions]);
+      stats.uniform = policies.every((p) => p.rows.every(([, ...w]) => w.length === p.actions.length && w.every((x) => Math.abs(x - 1 / w.length) <= 1e-6)));
+    }
     console.log(JSON.stringify(stats));
   }
 }
