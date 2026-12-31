@@ -264,6 +264,7 @@ const manifest = {
     },
     './native': { types: './' + folder + 'native.d.ts', import: './' + folder + 'native.js' },
     './table': { types: './' + table + 'index.d.ts', import: './' + table + 'index.js' },
+    './certified': { types: './' + folder + 'certified.d.ts', import: './' + folder + 'certified.js' },
     '.': { types: entry + '.d.ts', import: entry + '.js' },
     ...Object.fromEntries(
       extras.map((m) => ['./' + m + '-example.json', './' + folder + m + '-example.json']),
@@ -298,6 +299,8 @@ const manifest = {
     'compression.md',
     folder + '*-example.json',
     folder + 'report.html',
+    'quickstart.md',
+    'verify/*.py',
   ],
   bin: { 'riffle-engine': './' + folder + 'cli.js', 'riffle-river': './' + folder + 'cli.js' },
   engines: source.engines,
@@ -366,6 +369,15 @@ for (const f of [
   'wasm/wide.cpp',
 ])
   await copyFile(new URL(f, import.meta.url), new URL(folder + f, root));
+// The independent playbook checker and the evaluator it runs, as plain Python
+// files beside the engine, and the quick start that uses them.
+await mkdir(new URL('verify/', root), { recursive: true });
+await copyFile(
+  new URL('../../python/riffle_engine/verify.py', import.meta.url),
+  new URL('verify/verify.py', root),
+);
+await copyFile(new URL('review/third.py', import.meta.url), new URL('verify/third.py', root));
+await copyFile(new URL('../../docs/quickstart.md', import.meta.url), new URL('quickstart.md', root));
 await copyFile(new URL('../../LICENSE', import.meta.url), new URL('LICENSE', root));
 await writeFile(new URL('package.json', root), JSON.stringify(manifest, null, 2) + '\n');
 

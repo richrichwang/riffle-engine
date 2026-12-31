@@ -30,6 +30,10 @@ print(riffle.run("chart", {"stackBB": 10, "maxLossBB": 0.005})["jam"])
 
 `run(mode, config=None, timeout=None)` sends one JSON request over stdin to a local Node subprocess. If config is omitted the bundled example runs. Use `example(mode)` to inspect input fields. Available user modes are `solve`, `playbook`, `verify`, `compress`, `preflop`, `chart`, `track`, `wide`, `wide-turn`, `river`, `turn`, `flop`, `arena`, `sizing`, `menu` and `opponent`. A full wide solve may take minutes. The first nine are described in the [engine guide](../research/solver/README.md). The subprocess runs offline. Keep tracker snapshots private.
 
+## Certified playbooks
+
+`certify(config=None, folder="riffle-playbooks")` solves one river spot and writes a pair of playbooks with the files needed to check them. `verify_files(folder)` repeats the check in Python with numpy and without the engine; `python3 -m riffle_engine.verify folder` is the same check as a command. `check(folder)` and `explain(folder)` run the engine's own two evaluators and print the rules. The [quick start](../docs/quickstart.md) walks through all four.
+
 ## Minimum protected river rules
 
 Install SciPy 1.11 or later to enable this optional feature. The optimization uses the same adaptive strategy as the portable plan. It can run for minutes on a single river and needs substantial memory on larger ranges.

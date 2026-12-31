@@ -5,6 +5,7 @@ import { runLab } from './lab.js';
 import { runTurnLab } from './turnLab.js';
 import { createStudySession, type StudyRequest } from './study.js';
 import { regions, scorePolicy, robustPolicy } from './sensitivity.js';
+import { certifiedCommand } from './certified.js';
 
 function run() {
   const args = process.argv.slice(2);
@@ -14,6 +15,16 @@ function run() {
     );
     console.log(
       'JSON commands: --solve | --exploit | --playbook | --verify | --wide | --wide-turn | --preflop | --chart | --track [input.json or -] [--json | --example]. Keep --track snapshots private.',
+    );
+    console.log(
+      'Certified river playbooks: --certify [spot.json or -] --out folder [--json] | --check folder [--json] | --explain folder [--all]. See quickstart.md.',
+    );
+    return;
+  }
+  const certified = (['certify', 'check', 'explain'] as const).find((m) => args[0] === '--' + m);
+  if (certified) {
+    process.exitCode = certifiedCommand(certified, args.slice(1), () =>
+      JSON.parse(readFileSync(new URL('compress-example.json', import.meta.url), 'utf8')),
     );
     return;
   }

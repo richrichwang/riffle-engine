@@ -50,6 +50,8 @@ python3 -c 'import riffle_engine as r; print(r.solve_river(r.example())["exploit
 
 The Python example should print about **0.000485 chips**. See the [Python guide](python/README.md) for solving custom spots and optional exact compression.
 
+To export certified playbooks for one river spot and check the files yourself, follow the [quick start](docs/quickstart.md); it needs a package built from this revision.
+
 ## Models and training
 
 The source ZIP includes Priced, Clustered, Calibrated, Field, the earlier competition policy and learned continuation weights. The following downloads are optional. Extract each into a separate directory alongside the source folder.
