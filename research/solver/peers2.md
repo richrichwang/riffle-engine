@@ -50,7 +50,8 @@ REPEATS=5 LADDER=1 scripts/peers2-docker.sh REPO PATH/TO/postflop-solver PATH/TO
 ```
 
 `COMMIT` is the Riffle commit whose solver is built and run; `HARNESS` is the commit that
-holds these scripts. Rerunning the same command resumes. A tree file that is not marked
+holds these scripts. The shared evaluator imports the `poker-flopsolve` package: run
+`npm ci` beside the launcher first, or point `DEPS` at an installed copy of that package. Rerunning the same command resumes. A tree file that is not marked
 `"purpose": "development"` is refused unless `MEASURE_PANEL=1` is set. Results are in `OUT`:
 `audit.ndjson`, `raw.ndjson`, `calibration.ndjson`, `ladder.ndjson`, `values.json`,
 `shared.ndjson`, `tables.md`, `tables.json`, `environment.txt`, `bin/sha256.txt`.
