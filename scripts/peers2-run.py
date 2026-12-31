@@ -20,7 +20,9 @@ audit   Before any measurement. Each peer builds the tree and lists every
         needs no convergence: with both seats playing every action equally
         often, each seat's value and each seat's best-response value must agree
         with Riffle's within 0.002 chips. A tree that fails is not measured for
-        that peer. Rows go to DIR/audit.ndjson.
+        that peer. TexasSolver's suit isomorphism is kept for a tree only if
+        that comparison holds with it on and its report after four updates
+        is the same with it on and off. Rows go to DIR/audit.ndjson.
 run     Fixed work and equal time, repeats with the order of the solvers
         rotated, one fresh process per observation, one row per observation in
         DIR/raw.ndjson in the layout of scripts/panel60-run.mjs. Crashes,
@@ -36,8 +38,9 @@ Clocks follow panel60: the clock starts before the tree is built and stops
 when the last update ends (setup + training); scoring is outside it.
 Riffle stops on its own clock. postflop-solver is stepped by its adapter,
 which uses the panel's `within` rule plus a hold at that solver's averaging
-resets (see the adapter). TexasSolver cannot stop on a clock: its update count
-is calibrated per tree to 95% of the budget and the actual clock is recorded.
+resets (see the adapter). TexasSolver cannot stop on a clock: before every timed
+observation its update count is re-sized, in unmeasured solves, to fill 95% of
+the budget, and the clock the measured run really took is recorded.
 """
 import argparse
 import datetime
@@ -56,6 +59,7 @@ WORKERS = 4
 ORDERS = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0], [1, 0, 2], [0, 2, 1]]
 PEERS = ["postflop-solver", "texassolver"]
 TOLERANCE = 0.002  # chips, for the uniform-play comparison
+DRIFT_UPDATES = 4  # TexasSolver: updates after which its report must not depend on its isomorphism setting
 HOLD = 1.25        # postflop-solver: see the adapter
 CALIBRATE = 0.95   # TexasSolver: share of the budget its calibrated update count aims at
 TARGET = 0.001     # ladder: 0.1% of the pot
@@ -175,17 +179,18 @@ class Engines:
             result["stop"] = f"calibrated count {iterations}"
         return result
 
-    def calibrate(self, tree, log):
-        """TexasSolver's update count for the timed protocol.
+    def calibrate(self, tree, log, repeat):
+        """TexasSolver's update count for one timed observation.
 
         It cannot stop on a clock, so it is given the count that fills 95% of the budget at its own pace on this
-        tree: up to four unmeasured solves, each sized from the pace of the one before, until one ends between
-        90% and 100% of the budget. The measured runs then use that count and record the clock they really took.
+        tree. Before every measured timed run it is solved unmeasured at the current count, and the count is
+        re-sized from the pace of that solve, until a solve ends between 90% and 100% of the budget: up to four
+        solves the first time a tree is met, up to two before later repeats, so that the count follows the
+        machine's speed at that moment. The measured run uses the count and records the clock it really took.
         """
-        if "texassolver" not in self.names or tree["id"] in self.calibrated:
-            return
-        budget, count, steps = tree["budgetMs"], tree["iterations"], []
-        for _ in range(4):
+        known = self.calibrated.get(tree["id"])
+        budget, count, steps = tree["budgetMs"], known["iterations"] if known else tree["iterations"], []
+        for _ in range(2 if known else 4):
             r = self.peer("texassolver", tree, count, 0, 600)
             if r["status"] != "ok":
                 steps.append({"iterations": count, "status": r["status"]})
@@ -195,9 +200,7 @@ class Engines:
             if 0.90 * budget <= r["clock"] <= budget:
                 break
             count = max(2, int((CALIBRATE * budget - r["setup"]) / pace))
-            if count == steps[-1]["iterations"]:
-                break
-        row = {"kind": "calibration", "tree": tree["id"], "engine": "texassolver", "budgetMs": budget, "share": CALIBRATE,
+        row = {"kind": "calibration", "tree": tree["id"], "engine": "texassolver", "repeat": repeat, "budgetMs": budget, "share": CALIBRATE,
                "iterations": count, "steps": steps, "at": now()}
         self.calibrated[tree["id"]] = row
         print(json.dumps(row), file=log, flush=True)
@@ -283,11 +286,21 @@ def audit(args, data, trees, engines):
                         assert reference["uniform"], "Riffle is not uniform after one update"
                         assert reference["decisions"][-len(prep["decisions"]):] == prep["decisions"], "Riffle's decision counts"
                     delta, fields = check(name, tree, prep, reference)
-                    if name == "texassolver" and fields["isomorphism"] and not delta < TOLERANCE:
-                        # Its suit isomorphism changes its own figures on some boards (research/solver/peers2.md): try without.
+                    if name == "texassolver" and fields["isomorphism"]:
+                        # Its suit isomorphism changes its own figures on some boards (research/solver/peers2.md). It is
+                        # kept only where it does not: the uniform-play values must match with it on, and after four
+                        # updates its report must be the same with it on and off. Otherwise the tree is run without.
                         refused = {"maxAbsDelta": delta, "peer": fields["peer"]}
-                        delta, fields = check(name, tree, prep, reference, isomorphism=False)
-                        fields["withIsomorphism"] = refused
+                        if delta < TOLERANCE:
+                            on, off = (engines.peer(name, tree, DRIFT_UPDATES, 0, 600, isomorphism=x) for x in (True, False))
+                            assert on["status"] == off["status"] == "ok", "the isomorphism check did not finish"
+                            refused["driftChips"] = max(abs(a - b) for a, b in zip(on["floorEV"], off["floorEV"]))
+                            refused["updates"] = DRIFT_UPDATES
+                        if not delta < TOLERANCE or not refused["driftChips"] < TOLERANCE:
+                            delta, fields = check(name, tree, prep, reference, isomorphism=False)
+                            fields["withIsomorphism"] = refused
+                        else:
+                            fields["isomorphismDriftChips"] = refused["driftChips"]
                     assert delta < TOLERANCE, f"uniform play differs by {delta} chips: Riffle {fields['riffle']}, peer {fields['peer']}"
                     row.update(audit="ok", **fields)
                 except Exception as error:  # an incompatible tree is a finding, not a reason to stop
@@ -355,7 +368,7 @@ def run(args, data, trees, engines):
                         if (tree["id"], protocol, repeat, name) in done:
                             continue
                         if name == "texassolver" and protocol == "timed":
-                            engines.calibrate(tree, cal)
+                            engines.calibrate(tree, cal, repeat)
                         result = engines.solve(name, tree, protocol, 120)
                         row = observation(tree, data, engines, name, protocol, result, {"repeat": repeat, "order": order, "position": position}, digest, hostinfo)
                         print(json.dumps(row), file=log, flush=True)
