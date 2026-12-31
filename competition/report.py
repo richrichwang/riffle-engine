@@ -7,7 +7,7 @@ from pathlib import Path
 import random
 import statistics as stats
 
-MODES = ["match", "finish", "risk", "chips", "reply", "reply-chips", "risk-chips", "lowest", "uniform", "guard", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"]
+MODES = ["match", "finish", "risk", "chips", "reply", "reply-chips", "risk-chips", "lowest", "uniform", "guard", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field", "candidate", "candidate-priced"]
 
 
 def confidence(observations):

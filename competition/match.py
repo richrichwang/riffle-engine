@@ -72,12 +72,17 @@ def worker(root, fd, index, mode, seed):
             if hasattr(agent.trained,"skips"):
                 metrics["fallback"] = agent.trained.skips
             metrics["deals_trained"] = agent.trained.hands
+            if getattr(agent.trained, "book", None):
+                metrics["book"] = agent.trained.book
             if getattr(agent,"switches",None):
                 metrics["switches"] = agent.switches
         if getattr(agent, "belief", None):
             metrics["belief"] = agent.belief.summary()
         if getattr(agent, "horizon", None):
             metrics["horizon"] = dict(tests=agent.horizon.tests, changed=agent.horizon.changed)
+        if getattr(agent, "live", None):
+            metrics["live"] = agent.live.summary()
+            agent.live.close()
         (root / "metrics.json").write_text(json.dumps(metrics))
 
 
@@ -191,6 +196,7 @@ def play(engine, root, opponent, mode, seed, seat, breakdown=False):
 def build(root, modes=()):
     command = json.loads((HERE / "commands.json").read_text())["build"]
     if set(modes).intersection(("priced", "clustered", "calibrated", "cluster-safe", "ensemble", "field",
+                                "candidate", "candidate-priced",
                                 "trained", "trained-chips", "hybrid", "selective")):
         command[command.index("equity.cpp")] = "engine23/kernel.cpp"
     elif "legacy" in modes:
@@ -206,7 +212,8 @@ def main():
     parser.add_argument("cache", type=Path)
     parser.add_argument("--ids", nargs="+", choices=["1", "2", "3", "4", "5"], default=["1"])
     parser.add_argument("--modes", nargs="+", choices=["match", "finish", "chips", "lowest", "uniform", "guard",
-                                 "risk", "risk-chips", "reply", "reply-chips", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"],
+                                 "risk", "risk-chips", "reply", "reply-chips", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field",
+                                 "candidate", "candidate-priced"],
                         default=["match"])
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--pairs", type=int, default=1)

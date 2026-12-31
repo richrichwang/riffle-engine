@@ -112,17 +112,37 @@ def last_hand_action(state, active, bankroll, candidate):
     return candidate
 
 
+# Explicit candidates: the behaviour of an existing mode, driven by a
+# feature-mode-0 book named in RIFFLE_CANDIDATE and pinned by
+# RIFFLE_CANDIDATE_SHA256. Neither variable has a default.
+CANDIDATES = {"candidate": "ensemble", "candidate-priced": "priced"}
+
+
 class Player(Bot):
     def __init__(self, mode="match", seed=None):
+        self.profile = mode
+        candidate = mode in CANDIDATES
+        mode = CANDIDATES.get(mode, mode)
+        self.live = None
+        if os.environ.get("RIFFLE_LIVE_LOG"):
+            # Audit log, off by default. It only observes.
+            from engine23.livelog import LiveLog
+            self.live = LiveLog(os.environ["RIFFLE_LIVE_LOG"], self.profile)
         self.trained = None
         if mode == "legacy" or (mode in ("trained", "trained-chips", "hybrid", "selective")
                                  and (os.getenv("RIFFLE_LEGACY_22") == "1" or os.getenv("RIFFLE_POLICY"))):
             from train22.player import Trained
             self.trained = Trained(kernel, IDS)
+            if self.live:
+                from hashlib import sha256
+                file = Path(os.getenv("RIFFLE_POLICY", Path(__file__).with_name("train22") / "trained.rfl"))
+                self.live.policy(name="legacy", file=file.name, feature_mode=None,
+                                 sha256=sha256(file.read_bytes()).hexdigest())
         elif mode in ("priced", "clustered", "calibrated", "cluster-safe", "ensemble", "field",
                       "trained", "trained-chips", "hybrid", "selective"):
             from engine23.player import Priced
-            self.trained = Priced(kernel, IDS, {"clustered":1, "calibrated":2, "cluster-safe":2, "ensemble":2}.get(mode,0), field=mode=="field")
+            features = 0 if candidate else {"clustered":1, "calibrated":2, "cluster-safe":2, "ensemble":2}.get(mode,0)
+            self.trained = Priced(kernel, IDS, features, field=mode=="field", candidate=candidate, live=self.live)
         self.belief = self.horizon = None
         if mode in ("line", "horizon", "blend", "hybrid", "ensemble"):
             from belief22.model import Belief, Horizon
@@ -161,6 +181,8 @@ class Player(Bot):
             self.belief.learn(last, active)
         if self.horizon:
             self.horizon.observe(terminal_state.deltas[active])
+        if self.live:
+            self.live.hand_over(terminal_state.deltas[active])
         if last.street >= 4:
             self.flops += 1
             self.first_bets += self.seen_bet
@@ -183,12 +205,14 @@ class Player(Bot):
 
     def get_action(self, game_state, round_state, active):
         self.wtl = self.estimated = None
-        action = self._decide(game_state, round_state, active)
+        action = baseline = self._decide(game_state, round_state, active)
+        switched = False
         if self.mode in ("selective", "cluster-safe", "ensemble") and self.estimated is not None:
             proposal = self.trained.selective(round_state, active, self.policy_rng,
                                               self.estimated, action)
             if type(action) is not type(proposal) or action != proposal:
                 self.switches[round_state.street] += 1
+                switched = True
                 self.pending = round_state.street >= 4 and isinstance(proposal, RaiseAction)
                 action = proposal
         if self.horizon and self.wtl is not None:
@@ -206,7 +230,9 @@ class Player(Bot):
             action = self.horizon.choose(round_state, active, game_state.bankroll,
                                          self.remaining, result, action)
         if self.mode in ("finish", "horizon", "blend", "trained", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field") and self.remaining == 1:
-            return last_hand_action(round_state, active, game_state.bankroll, action)
+            action = last_hand_action(round_state, active, game_state.bankroll, action)
+        if self.live:
+            self.live.decision(round_state.street, baseline, switched, action)
         return action
 
     def _decide(self, game_state, round_state, active):
@@ -315,6 +341,6 @@ class Player(Bot):
 
 if __name__ == "__main__":
     mode = os.environ.get("RIFFLE_BOT_MODE", "match")
-    if mode not in ("match", "risk", "finish", "reply", "line", "horizon", "blend", "trained", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"):
-        raise ValueError("RIFFLE_BOT_MODE must be match, risk, reply, finish, line, horizon, blend, trained, hybrid, selective, priced, clustered, calibrated, legacy, field, ensemble or cluster-safe")
+    if mode not in CANDIDATES and mode not in ("match", "risk", "finish", "reply", "line", "horizon", "blend", "trained", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"):
+        raise ValueError("RIFFLE_BOT_MODE must be match, risk, reply, finish, line, horizon, blend, trained, hybrid, selective, priced, clustered, calibrated, legacy, field, ensemble, cluster-safe, candidate or candidate-priced")
     run_bot(Player(mode=mode), parse_args())
