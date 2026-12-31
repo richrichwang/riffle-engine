@@ -32,15 +32,27 @@ def atomic(path, value):
 def describe(path):
     with path.open('rb') as stream:
         magic, version, seed, deals, scale, mode, guests, _ = struct.unpack('<8Q', stream.read(64))
-    if magic != 0x3332454c46464952 or version not in (2301, 2303):
+        stream.seek(96)
+        mark, rule, precision = struct.unpack('<3Q', stream.read(24))
+    if magic == 0x3332454c46464952 and version in (2301, 2303):
+        raise ValueError('this snapshot does not record its regret rule: run train --migrate on it first')
+    if magic != 0x3332454c46464952 or version != 2310 or mark != 0x564f525046464952:
         raise ValueError('start with an asynchronous checkpoint or a distributed --export')
-    return dict(start=deals, seed=seed, resolution=scale, cluster=mode, population=guests)
+    # The campaign trains with the floored double-precision binaries.
+    if rule:
+        raise ValueError('this checkpoint holds signed regrets: the campaign trainers keep floored regrets')
+    return dict(start=deals, seed=seed, resolution=scale, cluster=mode, population=guests), bool(precision)
 
 
 def campaign(args):
     d, build = args.run.resolve(), args.build.resolve()
     resume = args.resume.resolve() if args.resume else None
-    config = describe(resume) if resume else dict(start=0, seed=231217, cluster=0, resolution=2, population=15)
+    config, double = describe(resume) if resume else (dict(start=0, seed=231217, cluster=0, resolution=2, population=15), True)
+    # A compact source continues in double precision only on request.
+    if args.widen == double:
+        raise ValueError('--widen is for a compact --resume checkpoint, and such a checkpoint requires it')
+    if args.widen and args.backend != 'async':
+        raise ValueError('widen with the asynchronous trainer first: train-long --migrate FILE --from-precision compact --out NEW')
     for key in ('seed','cluster','resolution','population'):
         value = getattr(args, key)
         if value is not None:
@@ -87,7 +99,8 @@ def campaign(args):
             if old['state'] != signature(state) or old['policy'] != signature(policy):
                 raise ValueError('saved campaign stage is damaged')
         else:
-            cli = ['--resume', resume] if resume else [
+            widen = ['--from-precision', 'compact'] if args.widen and last == config['start'] else []
+            cli = ['--resume', resume, *widen] if resume else [
                 item for name in ('seed','resolution','cluster','population')
                 for item in ('--'+name,config[name])]
             source = state
@@ -122,6 +135,7 @@ if __name__ == '__main__':
     p.add_argument('--threads',type=int,default=1)
     p.add_argument('--ranks',type=int,default=1)
     p.add_argument('--pairs',type=int,default=50_000_000)
+    p.add_argument('--widen',action='store_true',help='continue a compact --resume checkpoint in double precision')
     for field in ('seed','resolution','cluster','population'):
         p.add_argument('--'+field,type=int)
     args = p.parse_args()
