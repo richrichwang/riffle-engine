@@ -48,7 +48,7 @@ struct Reply {
 struct Audit {
   const void* book;
   const Index idx=index3();
-  std::set<int> nodes;
+  std::set<int> nodes{};
 
   Reply exact(const Log& in) const {
     Reply r;

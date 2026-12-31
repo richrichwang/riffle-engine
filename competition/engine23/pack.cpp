@@ -3,7 +3,10 @@
 using namespace engine23;
 int main(int argc,char** argv)try{
   check(argc==3&&std::string(argv[1])!=argv[2],"pack checkpoint policy");
-  Model m(Model::header(argv[1]));m.load(argv[1]);
+  // Only the averages are exported, so any regret rule is read. The policy
+  // format has no field for the rule: the line printed below is the record.
+  Access reader;reader.reader=true;
+  Model m(Model::header(argv[1]));m.load(argv[1],reader);
   std::vector<Bin> out(m.t.rows);
   double tv[6]{};
   int used=0;
@@ -24,7 +27,10 @@ int main(int argc,char** argv)try{
   f.close();check(f.good(),"write policy");
   Book decoded(temp);
   check(decoded.rows==out && std::rename(temp.c_str(),file.c_str())==0,"reload failed");
-  std::printf("{\"hands\":%llu,\"learned\":%d,\"rows\":%d,\"served\":%d,\"bytes\":%zu,\"tv\":[%.12g,%.12g,%.12g,%.12g,%.12g,%.12g],\"extraLossChips\":%.12g}\n",
+  std::printf("{\"hands\":%llu,\"learned\":%d,\"rows\":%d,\"served\":%d,\"bytes\":%zu,\"tv\":[%.12g,%.12g,%.12g,%.12g,%.12g,%.12g],\"extraLossChips\":%.12g,"
+    "\"rule\":\"%s\",\"ruleSource\":\"%s\",\"precision\":\"%s\",\"segments\":%zu,\"checkpoint\":\"%s\",\"policy\":\"%s\"}\n",
     (unsigned long long)h.hands,m.t.learned,m.t.rows,used,sizeof(h)+out.size()*sizeof(Bin)+sizeof(sum),
-    tv[0],tv[1],tv[2],tv[3],tv[4],tv[5],800*(2*(tv[0]+tv[3]+tv[4]+tv[5])+std::max(tv[1],tv[2])));
+    tv[0],tv[1],tv[2],tv[3],tv[4],tv[5],800*(2*(tv[0]+tv[3]+tv[4]+tv[5])+std::max(tv[1],tv[2])),
+    ruleName(m.lineage.rule),m.lineage.declared?"declared":"trainer",precisionName(m.history.back().precision),m.history.size(),
+    hexOf(m.source).c_str(),hexOf(fileDigest(file)).c_str());
 }catch(std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
