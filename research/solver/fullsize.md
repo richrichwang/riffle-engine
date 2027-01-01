@@ -706,4 +706,5 @@ and the slowest updates by a wide margin. Three things limit the comparison:
 * Riffle's ladder and the peers' checked runs were not run at the same moments; on a
   shared machine that alone can move a time to target by a factor of two or more.
 * The three tests that fail in the bench image for lack of the `tsx` loader were run on
-  the host; the whole suite with `tsx` (`npm test`) was not run for this branch.
+  the host. The whole suite (`npm test`, 288 tests) and the other nine steps of the
+  repository's clean Linux check pass on `2a23049`.
