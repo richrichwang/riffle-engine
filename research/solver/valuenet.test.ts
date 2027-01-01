@@ -41,14 +41,14 @@ const game = {
   raiseSizes: [1],
   maxRaises: 1,
 };
-type Game = typeof game & { river: typeof river };
+type Game = typeof game & { river: typeof river; turn?: typeof river };
 
 function limited(c: Game, iterations: number, leaf: string) {
   const list = (v: number[]) => v.join(',');
+  const menus = c.turn ? [c, c.turn, c.river] : [c, c.river];
   const request = [
     c.board, c.oop, c.ip, c.pot, c.stack, iterations, 0,
-    list(c.betSizes[0]), list(c.betSizes[1]), list(c.raiseSizes), c.maxRaises,
-    list(c.river.betSizes[0]), list(c.river.betSizes[1]), list(c.river.raiseSizes), c.river.maxRaises,
+    ...menus.flatMap((m) => [list(m.betSizes[0]), list(m.betSizes[1]), list(m.raiseSizes), m.maxRaises]),
     leaf, 1,
   ];
   return JSON.parse(execFileSync(binary, ['solve'], { input: request.join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 27 })) as {
@@ -61,12 +61,12 @@ function limited(c: Game, iterations: number, leaf: string) {
 }
 
 /** A network file with random weights: enough to test the plumbing around a network. */
-function randomNet(file: string, seed: number) {
+function randomNet(file: string, seed: number, kind = 'river', menu = '0.5,1/0.5,1/0.75/1') {
   let state = seed;
   const next = () => ((state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32 - 0.5) * 0.6;
   const row = (n: number, f: () => number) => Array.from({ length: n }, f).join(' ');
   const sizes = [FEATURES, 8, 1];
-  let text = `riffle-valuenet 1\nkind river\nmenu 0.5,1/0.5,1/0.75/1\ninputs ${FEATURES}\nlayers ${sizes.length - 1}\n`;
+  let text = `riffle-valuenet 1\nkind ${kind}\nmenu ${menu}\ninputs ${FEATURES}\nlayers ${sizes.length - 1}\n`;
   text += 'mean ' + row(FEATURES, () => 0.3) + '\nstd ' + row(FEATURES, () => 0.5) + '\n';
   for (let k = 0; k + 1 < sizes.length; k++)
     text += `${sizes[k]} ${sizes[k + 1]}\n${row(sizes[k] * sizes[k + 1], next)}\n${row(sizes[k + 1], next)}\n`;
@@ -123,6 +123,21 @@ test('With no river betting the check-down leaf is exact: the depth-limited turn
   assert.ok(Math.abs(exact.ev[0] - shared.ev[0]) < 0.004 * c.pot, `${exact.ev[0]} against ${shared.ev[0]}`);
 });
 
+test('From a flop with no later betting the check-down over both cards to come gives the exact game value', () => {
+  const none = { betSizes: [[], []] as [number[], number[]], raiseSizes: [] as number[], maxRaises: 0 };
+  const c: Game = {
+    ...game, board: 'Jh 8h 5s', oop: 'JJ,88,77:0.5,AQs,JTs,T9s,AK,KQ:0.75', ip: 'QQ+,TT,AJs,KJs,98s,76s:0.5,AQ',
+    betSizes: [[1], [0.75]], raiseSizes: [], maxRaises: 0, turn: none, river: none,
+  };
+  const out = limited(c, 400, 'equity');
+  assert.ok(out.leaves > 0 && out.leafCalls === 0);
+  assert.ok(Math.abs(out.ev[0] + out.ev[1] - c.pot) < 1e-3 * c.pot);
+  const exact = solveWideNative({ ...c, iterations: 400 }, { binary });
+  console.log(`flop check-down ev ${out.ev[0]}, exact ev ${exact.ev[0]} (exploitability ${exact.exploitability}), pot ${c.pot}`);
+  assert.ok(exact.exploitability < 0.002 * c.pot);
+  assert.ok(Math.abs(out.ev[0] - exact.ev[0]) < 0.004 * c.pot, `${out.ev[0]} against ${exact.ev[0]}`);
+});
+
 test('Network leaves are zero-sum whatever the network says', () => {
   const file = join(directory, 'random.txt');
   for (const seed of [1, 2]) {
@@ -131,6 +146,16 @@ test('Network leaves are zero-sum whatever the network says', () => {
     assert.ok(out.leaves > 0 && out.leafCalls === 21 * out.leaves);
     assert.ok(Math.abs(out.ev[0] + out.ev[1] - game.pot) < 2e-4 * game.pot, `values sum to ${out.ev[0] + out.ev[1]}`);
   }
+  // From a flop the network is asked once per turn card, and the average is still zero-sum.
+  const flopGame: Game = {
+    ...game, board: 'Jh 8h 5s', oop: 'JJ,88,77:0.5,AQs,JTs,T9s,AK,KQ:0.75', ip: 'QQ+,TT,AJs,KJs,98s,76s:0.5,AQ',
+    betSizes: [[0.5], [0.5]], raiseSizes: [], maxRaises: 0, turn: river, river,
+  };
+  randomNet(file, 3, 'turn', '0.5,1/0.5,1/0.75/1;0.5,1/0.5,1/0.75/1');
+  const flop = limited(flopGame, 4, 'net ' + file);
+  assert.ok(flop.leaves > 0 && flop.leafCalls === 5 * flop.leaves);
+  assert.ok(Math.abs(flop.ev[0] + flop.ev[1] - game.pot) < 2e-4 * game.pot, `flop values sum to ${flop.ev[0] + flop.ev[1]}`);
+  randomNet(file, 1);
   // A network trained for another river menu is refused.
   assert.throws(() => limited({ ...game, river: { ...river, raiseSizes: [1] } }, 2, 'net ' + file));
 });
