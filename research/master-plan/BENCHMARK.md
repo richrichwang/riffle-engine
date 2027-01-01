@@ -90,5 +90,26 @@ Earlier, on the sealed panel: OpenSolver (pinned `91580f6`) and poker-flopsolve 
 
 - **Commercial solvers** (PioSOLVER, GTO+, the GTO Wizard service and others): paid, Windows or web only. None was bought or run, by the owner's decision. No claim is made about them in either direction.
 - **MIT Pokerbots 2026 and 2025 winners**: no runnable published policy was found for either.
-- **Full-size trees** (100 big blinds, realistic menus, gigabytes of memory): not measured yet; in progress on branch `bench-full`.
+- **Full-size trees** (100 big blinds, realistic menus, gigabytes of memory): a development run exists (section 5); the measured run on ten fresh trees is frozen and not yet run.
 - Anything on x86-64, and anything at 8 workers.
+
+## 5. Work after the benchmark: development results, not measurements
+
+Three builds followed the benchmark, each on its own branch. Everything in this section was read on development inputs on a busy machine. None of it is a measured result, and none of it changes the default solver or the default player.
+
+**Full-size trees (branch `bench-full`, `research/solver/fullsize.md`).** Five heads-up 100bb flop trees of 0.8 to 3.3 GiB, one flop per shape, four workers. Riffle needed one change to run the two largest: its 2 GiB storage limit became an option (`--memory-mib`; the default is unchanged). Exploitability at equal time, each solver's own report in % of pot, not re-scored:
+
+| Tree, budget | Riffle | postflop-solver | postflop-solver 16-bit | TexasSolver |
+|---|---|---|---|---|
+| TXB00, 120 s | 0.213 | 0.853 | 0.638 | 29.7 |
+| 3BPM00, 120 s | 0.038 | 0.197 | 0.267 | 26.3 |
+| SRPM00, 120 s | 0.086 | 0.177 | 0.189 | 29.9 |
+| 3BPL00, 240 s | 0.167 | 0.586 | 0.935 | 15.6 (over budget) |
+| SRPL00, 240 s | 0.217 | 88.7 (unexplained outlier) | 0.508 | 8.6 (over budget) |
+
+Riffle was lowest in all ten cells against each peer. The lead came from pace (1.5 to 2.1 times postflop-solver's updates in equal time); per update the two converged about equally. postflop-solver's 16-bit mode stores 0.61 to 0.64 times what Riffle stores; Riffle has no such mode. Trees above about 4 GB were not run by any solver. The measured run (ten fresh trees, plan frozen) has not been made.
+
+**Real-time river search in the player (branch `player-search`, `research/player-search.md`).** Opt-in modes `search` and `search-candidate`; the default `match` is unchanged. Development seeds, 120 matches per policy against three test opponents: search 115 wins against 111 for the default, +3.3 points [-0.8, +7.5], +1.5 bb/100 [-1.6, +4.9]. Head to head against the default player over 20 matches: 8 wins, -0.9 bb/100. Clock: mean 6.6 s, worst 29.9 s of 60; no timeout or illegal action in 604 matches. Untested against a strong equilibrium-style 2026 opponent. The confirmation (160 new seeds, plan frozen, same thresholds as the earlier confirmation) was started and paused after 14 matches for machine load, before any result was read.
+
+**Depth-limited solving with a value network (branch `value-net`, `research/solver/valuenet.md`).** Negative at this scale. On ten held-out turn trees the depth-limited solver with the network reached a median of 1.43% of pot (worst 4.06%) in about a second and did not improve with more updates; the exact solver given no more time reached 0.56%, and 0.010% in 5.4 s. With exact values in place of the network the same solver reached 0.73%. Peak memory was 4.4 MiB against 10.2 MiB. No flop network was trained.
+
