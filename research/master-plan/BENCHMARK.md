@@ -2,7 +2,7 @@
 
 Written 2026-12-31. Every figure was measured on one machine and recomputed by the lead from raw records. Evidence paths are relative to the campaign folder, which is kept outside the repository.
 
-**In one paragraph.** The solver is the same solver made about twice as fast, and on small trees at equal time it beats both free solvers it was compared with here. The default competition player is unchanged. Two negative results: Riffle loses heavily on chips to the 2024 GTO Wizard competition bot, and the faster solver crashed on one of 55 fresh trees (since fixed on `main`). No paid solver was run, and full-size trees have not been measured yet.
+**In one paragraph.** The solver is the same solver made about twice as fast, and at equal time it beats both free solvers it was compared with here, on small trees and on ten fresh full-size trees. The default competition player is unchanged. Three results go against Riffle: it loses heavily on chips to the 2024 GTO Wizard competition bot, the faster solver crashed on one of 55 fresh trees (since fixed on `main`), and postflop-solver's 16-bit mode solves the same full-size trees in about 0.6 of Riffle's memory. No paid solver was run.
 
 "After" is `main` at `edf9af1` (merged 2026-12-31). "Before" is `main` at `62b1839`, the audited v3.0.0 code. All measurements are on one machine: Apple M4, Linux arm64 under Docker.
 
@@ -82,7 +82,7 @@ Time to target is read from runs at doubling update counts, so each figure is an
 
 Checks on the comparison itself: the shared evaluator reproduced every postflop-solver policy (205 of 205) and 164 of 168 TexasSolver policies within 0.002 chips plus 0.00001 of the pot; the four misses are one tree, shown from TexasSolver's own report. Root values of the game agree between Riffle and each peer on 108 of 108 tree-and-peer pairs. No peer crashed or timed out. TexasSolver ran over its budget by more than 5% on two trees; Riffle wins both by a wide margin either way.
 
-Limits. These are small trees (at most 13 million strategy entries) and short budgets, which is where Riffle was tuned; solver users run far larger trees, and that comparison is a separate piece of work in progress. postflop-solver empties its average strategy at updates 16, 64, 256 and so on; its stop rule was given an allowance for that, from a probe on two trees. TexasSolver is measured on a corrected game (its own runout weights describe a slightly different game) and with suit isomorphism off on 31 trees where it changes its own figures; neither is how its console runs by default. Three repeats, not five. One machine, arm64. The shared evaluator is Riffle's code; it agrees with both peers' own best-response code, which is the evidence that it is fair to them.
+Limits. These are small trees (at most 13 million strategy entries) and short budgets, which is where Riffle was tuned; solver users run far larger trees, which section 5 measures separately. postflop-solver empties its average strategy at updates 16, 64, 256 and so on; its stop rule was given an allowance for that, from a probe on two trees. TexasSolver is measured on a corrected game (its own runout weights describe a slightly different game) and with suit isomorphism off on 31 trees where it changes its own figures; neither is how its console runs by default. Three repeats, not five. One machine, arm64. The shared evaluator is Riffle's code; it agrees with both peers' own best-response code, which is the evidence that it is fair to them.
 
 Earlier, on the sealed panel: OpenSolver (pinned `91580f6`) and poker-flopsolve 0.5.0, see `FINAL-REPORT.md` §2.3.
 
@@ -90,24 +90,34 @@ Earlier, on the sealed panel: OpenSolver (pinned `91580f6`) and poker-flopsolve 
 
 - **Commercial solvers** (PioSOLVER, GTO+, the GTO Wizard service and others): paid, Windows or web only. None was bought or run, by the owner's decision. No claim is made about them in either direction.
 - **MIT Pokerbots 2026 and 2025 winners**: no runnable published policy was found for either.
-- **Full-size trees** (100 big blinds, realistic menus, gigabytes of memory): a development run exists (section 5); the measured run on ten fresh trees is frozen and not yet run.
+- **Trees above about 4.4 GiB.** Ten full-size trees up to that size are measured in section 5; larger ones were not run by any solver.
 - Anything on x86-64, and anything at 8 workers.
 
 ## 5. Work after the benchmark
 
-Three builds followed the benchmark, each on its own branch. The river search result is measured on a frozen plan. The full-size and value-network figures were read on a busy machine and are development results, not measurements. None of it changes the default solver or the default player.
+Three builds followed the benchmark, each on its own branch. The full-size and river search results are measured on frozen plans. The value-network figures were read on a busy machine and are development results. None of it changes the default solver or the default player.
 
-**Full-size trees (branch `bench-full`, `research/solver/fullsize.md`).** Five heads-up 100bb flop trees of 0.8 to 3.3 GiB, one flop per shape, four workers. Riffle needed one change to run the two largest: its 2 GiB storage limit became an option (`--memory-mib`; the default is unchanged). Exploitability at equal time, each solver's own report in % of pot, not re-scored:
+**Full-size trees (branch `bench-full`, `research/solver/fullsize.md`): measured.** Ten fresh heads-up 100bb flop trees, two flops for each of five shapes, 0.8 to 3.6 GiB in Riffle, four workers, 7 GiB cap. Plan and trees were frozen before any solve (`frozen/fullsize-plan.md`, `frozen/fullsize-fresh-10.json`); run once on 2027-01-01, 09:22 to 14:21 UTC. Raw records: `runs/bench/full-final/`; the lead recomputed the counts and ratios from `raw.ndjson`. Riffle is measured at `daaa1b9`, which adds one option to `main` (`--memory-mib`, default unchanged); without it Riffle refuses the three trees that need more than 2 GiB. Exploitability at equal time, longer budget, each solver's own report in % of pot, not re-scored:
 
 | Tree, budget | Riffle | postflop-solver | postflop-solver 16-bit | TexasSolver |
 |---|---|---|---|---|
-| TXB00, 120 s | 0.213 | 0.853 | 0.638 | 29.7 |
-| 3BPM00, 120 s | 0.038 | 0.197 | 0.267 | 26.3 |
-| SRPM00, 120 s | 0.086 | 0.177 | 0.189 | 29.9 |
-| 3BPL00, 240 s | 0.167 | 0.586 | 0.935 | 15.6 (over budget) |
-| SRPL00, 240 s | 0.217 | 88.7 (unexplained outlier) | 0.508 | 8.6 (over budget) |
+| TXB01, 120 s | 0.076 | 0.252 | 0.276 | 4.180 |
+| TXB02, 120 s | 0.028 | 0.120 | 0.137 | 3.339 |
+| 3BPM01, 120 s | 0.013 | 0.075 | 0.058 | 1.596 |
+| 3BPM02, 120 s | 0.012 | 0.053 | 0.062 | 1.393 |
+| SRPM01, 120 s | 0.036 | 0.098 | 0.107 | 1.485 |
+| SRPM02, 120 s | 0.014 | 0.038 | 0.040 | 1.004 |
+| 3BPL01, 240 s | 0.127 | 0.609 | 0.583 | 7.203 |
+| 3BPL02, 240 s | 0.149 | 1.025 | 1.120 | 7.743 |
+| SRPL01, 240 s | 0.076 | 0.304 | 0.295 | 2.082 |
+| SRPL02, 240 s | 0.009 | 0.035 | 0.034 | 3.981 |
 
-Riffle was lowest in all ten cells against each peer. The lead came from pace (1.5 to 2.1 times postflop-solver's updates in equal time); per update the two converged about equally. postflop-solver's 16-bit mode stores 0.61 to 0.64 times what Riffle stores; Riffle has no such mode. Trees above about 4 GB were not run by any solver. The measured run (ten fresh trees, plan frozen) has not been made.
+- **Equal time: 10 wins, 0 ties, 0 losses** against postflop-solver (the primary result), and the same against its 16-bit mode and TexasSolver, at both budgets. At the longer budget postflop-solver's exploitability is 2.7 to 6.9 times Riffle's.
+- **Time to 0.3% of pot:** Riffle reached it on all ten trees, postflop-solver on seven (taking 1.5 to 2.2 times as long), TexasSolver on none within the budget.
+- **Memory is where a free solver is clearly better.** postflop-solver's 16-bit mode peaks at 0.61 to 0.63 of Riffle's memory for about the same strength as its own 32-bit mode. Riffle has no such mode. In 32-bit, postflop-solver needs 1.2 times Riffle's.
+- No crash, timeout, memory kill or run more than 5% over budget by any solver. Root values agree in all 60 solver pairs.
+
+Limits: ten trees, one observation each, one arm64 machine, four workers, this benchmark's own ranges and menus. Other programs used about 2.3 of the host's 10 cores at the start; load was not recorded between start and end.
 
 **Real-time river search in the player (branch `player-search`, `research/player-search.md`): measured, not promoted.** Opt-in modes `search` and `search-candidate`; the default `match` is unchanged. The confirmation ran once, on a plan frozen before play (`frozen/search-confirm-plan.json`): 160 new deal seeds, two public 2026 opponents, both seats, 1,280 matches, search against the default player on identical deals.
 
