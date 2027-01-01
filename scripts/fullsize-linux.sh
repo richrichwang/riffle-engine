@@ -14,7 +14,8 @@
 # IDS (comma-separated tree ids), ENGINES (default all four: riffle, postflop-solver,
 # postflop-solver-16, texassolver), STEPS (default "audit,trajectory,timed"), REPEATS (timed
 # repeats, default 1), RIFFLE_MEMORY_MIB (Riffle's storage limit, default 4096),
-# MEASURE_PANEL=1 (required for a file that is not a development file).
+# MEASURE_PANEL=1 (required for a file that is not a development file), TEXAS_CORRECTION=0
+# (do not rerun a TexasSolver solve whose fixed update count left the budget unused).
 set -uo pipefail
 PFS_COMMIT=9d1509fe5077d019825f833eed04b16d342dfda1
 TEXAS_COMMIT=02c8021ee1307c18aa1e76b772c6ae1451601bc6

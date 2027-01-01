@@ -140,12 +140,12 @@ def build(trees, out):
                      "peakKiB": max((r["peakKiB"] for r in mine if r["status"] == "ok"), default=None), "targets": {}}
             for target in TARGETS:
                 entry["targets"][str(target)] = reach(mine, pot, target)
-                # Riffle's ladder is coarse; a timed run of its own that reached the target sooner also counts.
-                if e == "riffle":
-                    also = reach(timed_rows, pot, target)
-                    here = entry["targets"][str(target)]
-                    if also and (here is None or also["clockMs"] < here["clockMs"]):
-                        entry["targets"][str(target)] = {**also, "from": "timed run"}
+                # A ladder and a check every tenth update are both coarse, so for every solver an equal-time run
+                # of its own that ended at or below the target sooner also counts.
+                also = reach(timed_rows, pot, target)
+                here = entry["targets"][str(target)]
+                if also and (here is None or also["clockMs"] < here["clockMs"]):
+                    entry["targets"][str(target)] = {**also, "from": "timed run"}
             result["targets"].append(entry)
             for r in mine:
                 if r["status"] != "ok":
@@ -236,7 +236,7 @@ def text(result, purpose):
     say("")
     say("## Time to target")
     say("")
-    say("Clock (setup + updates) of the first report at or below the target; in brackets the same with the time of the solver's own checks included.")
+    say("Clock (setup + updates) of the first report at or below the target; in brackets the same with the time of the solver's own checks included. An equal-time run of the same solver that ended at or below the target sooner counts too; \"Best reached\" and \"Last report\" are of the checked run or ladder alone.")
     say("")
     say("| Tree | Solver | 1% | 0.5% | 0.3% | Best reached, % | Last report at, s | How |")
     say("|---|---|---|---|---|---|---|---|")

@@ -105,7 +105,7 @@ class Tables(unittest.TestCase):
         mine = next(x for x in result["targets"] if x["engine"] == "riffle")
         self.assertEqual([mine["targets"][k]["updates"] for k in ("0.01", "0.005", "0.003")], [12, 16, 24])
 
-    def test_a_faster_timed_run_counts_for_riffle_only(self):
+    def test_a_faster_timed_run_counts_for_every_solver(self):
         trees = [tree("AA01")]
         trajectory = [rung("AA01", 8, 4000, 1.5), rung("AA01", 64, 30000, 0.2), run("AA01", PEER, [(10, 5000, 5500, 2.0)])]
         raw = [timed("AA01", "riffle", SHORT, 0.45, clock=20000.0), timed("AA01", PEER, SHORT, 0.45, clock=20000.0)]
@@ -113,7 +113,9 @@ class Tables(unittest.TestCase):
         mine = next(x for x in result["targets"] if x["engine"] == "riffle")
         self.assertEqual((mine["targets"]["0.005"]["clockMs"], mine["targets"]["0.005"]["from"]), (20000.0, "timed run"))
         self.assertEqual(mine["targets"]["0.003"]["clockMs"], 30000)
-        self.assertIsNone(next(x for x in result["targets"] if x["engine"] == PEER)["targets"]["0.005"])
+        peer = next(x for x in result["targets"] if x["engine"] == PEER)
+        self.assertEqual((peer["targets"]["0.005"]["clockMs"], peer["targets"]["0.005"]["from"]), (20000.0, "timed run"))
+        self.assertIsNone(peer["targets"]["0.003"])
 
     def test_pace_is_the_fastest_and_slowest_stretch(self):
         trees = [tree("AA01")]

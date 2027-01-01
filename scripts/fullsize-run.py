@@ -187,6 +187,26 @@ class Engines:
                           "iterations": count, "pace": known, "steps": steps, "at": peers2.now()}), file=log, flush=True)
         return count
 
+    def texas_filled(self, tree, budget, log, run, count, share=CALIBRATE, shape=lambda n: n, over=True):
+        """Run TexasSolver for `count` updates; if that left more than a fifth of the budget unused or passed it,
+        run once more with the count its own pace in that run gives. The first run is then a pilot and only the
+        second is kept. `run(count)` makes one solve and returns its result; a run that met its target is kept.
+        `shape` is what `run` makes of a count (a checked run only ends one update after a multiple of ten); with
+        `over` false a run past the budget is kept, which suits a checked run, whose reports carry their own times."""
+        result = run(count)
+        if os.environ.get("TEXAS_CORRECTION") == "0":  # the behaviour of the first development run
+            return result, count
+        if result.get("status") != "ok" or result.get("stop") == "target" or 0.8 * budget <= result["clock"] <= budget or (result["clock"] > budget and not over):
+            return result, count
+        pace = {"iterations": result["iterations"], "msPerUpdate": (result["clock"] - result["setup"]) / result["iterations"], "setupMs": result["setup"]}
+        again = max(2, int((share * budget - pace["setupMs"]) / pace["msPerUpdate"]))
+        print(json.dumps({"kind": "correction", "tree": tree["id"], "engine": "texassolver", "budgetMs": budget, "share": share, "iterations": again,
+                          "pace": pace, "pilot": {"iterations": result["iterations"], "clockMs": result["clock"]}, "at": peers2.now()}), file=log, flush=True)
+        if shape(again) == result["iterations"]:
+            return result, count
+        self.pace[(tree["id"], "texassolver")] = pace
+        return run(again), again
+
 
 def finish(result, budget=None):
     if result["status"] != "ok":
@@ -400,8 +420,8 @@ def timed(args, data, trees, engines):
                             if result["status"] == "ok":
                                 result["stop"] = f"own clock, budget less {margin:.0f} ms"
                         elif name == "texassolver":
-                            count = engines.texas_count(tree, budget, cal)
-                            result = engines.peer(name, tree, count, 0, limit_for(budget))
+                            result, count = engines.texas_filled(tree, budget, cal, lambda n: engines.peer(name, tree, n, 0, limit_for(budget)),
+                                                                 engines.texas_count(tree, budget, cal))
                             if result["status"] == "ok":
                                 result["stop"] = f"calibrated count {count}"
                         else:
@@ -451,8 +471,9 @@ def trajectory(args, data, trees, engines):
                     continue
                 if name == "texassolver":
                     # It reports after update 1 + a multiple of ten: the largest such count inside the cap.
-                    count = 1 + CHECK_EVERY * max(1, (engines.texas_count(tree, cap, cal, share=1.0) - 1) // CHECK_EVERY)
-                    result = engines.peer(name, tree, count, 0, limit_for(2 * cap), check_every=CHECK_EVERY, target=target)
+                    checked = lambda n: 1 + CHECK_EVERY * max(1, (n - 1) // CHECK_EVERY)
+                    solve = lambda n: engines.peer(name, tree, checked(n), 0, limit_for(2 * cap), check_every=CHECK_EVERY, target=target)
+                    result, _ = engines.texas_filled(tree, cap, cal, solve, engines.texas_count(tree, cap, cal, share=1.0), share=1.0, shape=checked, over=False)
                 else:
                     result = engines.peer(name, tree, 0, cap, limit_for(2 * cap), check_every=CHECK_EVERY, target=target)
                 keep(tree, name, "trajectory", result, extra)
