@@ -482,12 +482,25 @@ class PlayerTest(unittest.TestCase):
         self.assertIsNone(player.Player(mode="match", seed=1).search)
         self.assertEqual(player.SEARCH, {"search": "match", "search-candidate": "candidate"})
 
-    def test_closed_loop_is_legal_and_solves(self):
+    def test_the_default_searches_only_when_facing_a_wager(self):
+        self.assertEqual(model.options({})["scope"], "facing")
         os.environ["RIFFLE_SEARCH_TIMED"] = "0"
+        try:
+            tally = self.closed_loop("search", 240, 2501).search.summary()
+        finally:
+            del os.environ["RIFFLE_SEARCH_TIMED"]
+        self.assertGreater(tally["solves"], 8)
+        self.assertGreater(tally["out_of_scope"], 8)
+        self.assertEqual(tally["solves"], tally["played"])           # nothing to reuse: one facing decision, one solve
+        self.assertEqual({kind.split(">")[0] for kind in tally["swaps"]} - {"call", "fold", "raise"}, set())
+        self.assertEqual(tally.get("errors", 0), 0)
+
+    def test_closed_loop_is_legal_and_solves(self):
+        os.environ.update(RIFFLE_SEARCH_TIMED="0", RIFFLE_SEARCH_SCOPE="all")
         try:
             hero = self.closed_loop("search", 240, 2501)
         finally:
-            del os.environ["RIFFLE_SEARCH_TIMED"]
+            del os.environ["RIFFLE_SEARCH_TIMED"], os.environ["RIFFLE_SEARCH_SCOPE"]
         tally = hero.search.summary()
         self.assertGreater(tally["solves"], 20)
         self.assertGreater(tally["played"], 20)
@@ -519,11 +532,11 @@ class PlayerTest(unittest.TestCase):
         self.assertNotIn("out_of_scope", totals["all"])
 
     def test_rooted_at_the_node(self):
-        os.environ.update(RIFFLE_SEARCH_TIMED="0", RIFFLE_SEARCH_ROOT="node")
+        os.environ.update(RIFFLE_SEARCH_TIMED="0", RIFFLE_SEARCH_ROOT="node", RIFFLE_SEARCH_SCOPE="all")
         try:
             hero = self.closed_loop("search", 160, 2505)
         finally:
-            del os.environ["RIFFLE_SEARCH_TIMED"], os.environ["RIFFLE_SEARCH_ROOT"]
+            del os.environ["RIFFLE_SEARCH_TIMED"], os.environ["RIFFLE_SEARCH_ROOT"], os.environ["RIFFLE_SEARCH_SCOPE"]
         tally = hero.search.summary()
         self.assertGreater(tally["solves"], 15)
         self.assertEqual(tally["solves"], tally["played"])       # one solve per decision, none reused
@@ -531,7 +544,7 @@ class PlayerTest(unittest.TestCase):
             self.assertEqual(tally.get(name, 0), 0, name)
 
     def test_timed_closed_loop(self):
-        hero = self.closed_loop("search", 120, 2503)
+        hero = self.closed_loop("search", 240, 2503)
         tally = hero.search.summary()
         self.assertGreater(tally["solves"], 8)
         self.assertEqual(tally.get("errors", 0), 0)
@@ -588,7 +601,8 @@ class PlayerTest(unittest.TestCase):
         sys.path.insert(0, str(root / "0"))
         import engine
         hands, engine.NUM_ROUNDS = engine.NUM_ROUNDS, 150
-        os.environ["RIFFLE_SEARCH_MEASURE"] = "1"
+        # Lead protection off so that all 150 hands are played and the river is reached often.
+        os.environ.update(RIFFLE_SEARCH_MEASURE="1", RIFFLE_LEAD_PROTECTION="0")
         try:
             for seat in (0, 1):
                 row = match.play(engine, root, "1", "search", 2502, seat)
@@ -600,7 +614,7 @@ class PlayerTest(unittest.TestCase):
                     self.assertLess(tally["exploitability_of_pot"]["median"], .01)
         finally:
             engine.NUM_ROUNDS = hands
-            del os.environ["RIFFLE_SEARCH_MEASURE"]
+            del os.environ["RIFFLE_SEARCH_MEASURE"], os.environ["RIFFLE_LEAD_PROTECTION"]
 
 
 if __name__ == "__main__":

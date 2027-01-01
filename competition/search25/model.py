@@ -56,7 +56,7 @@ def options(env=None):
             raise ValueError(f"{name} takes one to three pot fractions within 0.05..20")
         return tuple(sorted(set(values)))
 
-    scope = env.get("RIFFLE_SEARCH_SCOPE", "all")
+    scope = env.get("RIFFLE_SEARCH_SCOPE", "facing")
     if scope not in SCOPES:
         raise ValueError(f"RIFFLE_SEARCH_SCOPE must be one of {', '.join(SCOPES)}")
     root = env.get("RIFFLE_SEARCH_ROOT", "street")

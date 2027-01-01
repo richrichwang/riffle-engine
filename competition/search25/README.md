@@ -15,8 +15,9 @@ Results, the clock budget as measured and the limits are in
 1. **Every street.** The underlying policy decides exactly as before. The search watches: it records its
    own action with its own strength bin, and at the end of the hand the opponent's actions, with the
    opponent's strength bins if the hand was shown down.
-2. **A river decision** with a call or a raise available, no locked lead, not the last hand, pot at least
-   `RIFFLE_SEARCH_MIN_POT` chips:
+2. **A river decision facing a bet or a raise**, with no locked lead, not the last hand, pot at least
+   `RIFFLE_SEARCH_MIN_POT` chips (river decisions with nothing to call stay with the underlying policy
+   unless `RIFFLE_SEARCH_SCOPE=all`):
    - build both players' ranges at the *start* of the river (below);
    - build the river betting tree from that point (below), containing the line actually played;
    - ask the time manager for an iteration count (`RIFFLE_SEARCH_ITERATIONS`, 100, when the clock allows); if it says no, play the underlying policy's action;
@@ -115,5 +116,5 @@ the current decision, and both ranges are first updated by the line model for th
 opponent's river bets then mean what its shown-down bets have meant, not what an equilibrium would
 bet). Every decision is solved afresh, on a smaller tree. The default `street` is described above.
 
-`RIFFLE_SEARCH_SCOPE` limits the search to river decisions `facing` a wager or to `open` ones (default
-`all`). `RIFFLE_SEARCH_TIMED=0` ignores the clock (tests and replays only).
+`RIFFLE_SEARCH_SCOPE` chooses the river decisions searched: `facing` a wager (the default, chosen in the
+one development tuning round), `open` ones, or `all`. `RIFFLE_SEARCH_TIMED=0` ignores the clock (tests and replays only).
