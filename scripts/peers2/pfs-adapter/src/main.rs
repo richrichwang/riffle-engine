@@ -28,6 +28,8 @@ struct Request {
     compress: bool,
     want_tree: bool,
     hold: f64,
+    check_every: u32,
+    target: f64,
     export: String,
     hands: [Vec<((Card, Card), f32)>; 2],
     lines: Vec<Vec<String>>,
@@ -50,8 +52,8 @@ impl Request {
             .split_whitespace()
             .map(|x| x.parse().unwrap_or_else(|_| fail("bad number")))
             .collect();
-        if numbers.len() != 8 {
-            fail("expected: pot stack iterations budgetMs threads compress tree hold");
+        if numbers.len() < 8 || numbers.len() > 10 {
+            fail("expected: pot stack iterations budgetMs threads compress tree hold [checkEvery [target]]");
         }
         let export = next("export path");
         // Range texts and a tree file: read by the TexasSolver driver, which shares this request layout. Not used here.
@@ -90,6 +92,8 @@ impl Request {
             compress: numbers[5] != 0.0,
             want_tree: numbers[6] != 0.0,
             hold: numbers[7],
+            check_every: numbers.get(8).copied().unwrap_or(0.0) as u32,
+            target: numbers.get(9).copied().unwrap_or(0.0),
             export,
             hands,
             lines,
@@ -290,15 +294,39 @@ fn main() {
     // budget left would not carry the run to hold * P updates at the pace so far, the run stops
     // there, at the best point of the stretch it has finished, instead of spending the rest of
     // the budget on the reset. A stop rule of this harness, in the solver's favour.
+    //
+    // With `check_every`: the solver's own practice (`solve` in its solver.rs checks every
+    // tenth update) of computing the exploitability during the run. Every check is listed in
+    // `trajectory` as [updates, clock, clock with checks, floor of seat 0, floor of seat 1,
+    // exploitability]. `clock` leaves the time of the checks out; `checkMs` is their sum. With
+    // a `target` in chips the run stops at the first check at or below it.
+    let half = request.pot as f64 / 2.0;
     let mut done: u32 = 0;
-    let (mut clock, mut slowest) = (setup, 0.0f64);
+    let (mut clock, mut slowest, mut checks) = (setup, 0.0f64, 0.0f64);
     let mut stop = "count";
+    let mut trajectory: Vec<String> = Vec::new();
     loop {
         solve_step(&game, done);
         done += 1;
-        let now = ms(Instant::now());
+        let now = ms(Instant::now()) - checks;
         slowest = slowest.max(now - clock);
         clock = now;
+        if request.check_every > 0 && done % request.check_every == 0 {
+            let before = Instant::now();
+            let best = compute_mes_ev(&game);
+            checks += Instant::now().duration_since(before).as_secs_f64() * 1000.0;
+            let exploitability = (best[0] as f64 + best[1] as f64) / 2.0;
+            trajectory.push(format!(
+                "[{done},{clock},{},{},{},{exploitability}]",
+                clock + checks,
+                half - best[1] as f64,
+                half - best[0] as f64
+            ));
+            if request.target > 0.0 && exploitability <= request.target {
+                stop = "target";
+                break;
+            }
+        }
         if request.budget_ms <= 0.0 {
             if done >= request.iterations {
                 break;
@@ -320,7 +348,6 @@ fn main() {
     }
 
     // The solver's own report. Its values leave out half the starting pot; put it back.
-    let half = request.pot as f64 / 2.0;
     let current = compute_current_ev(&game);
     let best = compute_mes_ev(&game);
     let exploitability = (best[0] as f64 + best[1] as f64) / 2.0;
@@ -336,6 +363,10 @@ fn main() {
     out.push(format!("\"exploitability\":{exploitability}"));
     out.push(format!("\"threads\":{}", rayon::current_num_threads()));
     out.push(format!("\"memoryBytes\":{},\"compressed\":{}", if request.compress { packed } else { plain }, request.compress));
+    out.push(format!("\"memoryPlain\":{plain},\"memoryPacked\":{packed}"));
+    if request.check_every > 0 {
+        out.push(format!("\"checkEvery\":{},\"checkMs\":{checks},\"trajectory\":[{}]", request.check_every, trajectory.join(",")));
+    }
     out.push(format!("\"hands\":[{},{}]", game.private_cards(0).len(), game.private_cards(1).len()));
 
     if request.want_tree {

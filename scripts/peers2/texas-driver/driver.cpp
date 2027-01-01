@@ -25,6 +25,14 @@
 // for its updates. The two best-response passes are outside the clock, as scoring is for
 // the other solvers.
 //
+// With a ninth number in the request, `checkEvery`, TexasSolver reports every that many
+// updates, as its users run it (`set_print_interval 10` in its sample input), and with a
+// tenth, `target` in chips, it stops at the first report at or below it (its `set_accuracy`).
+// Its "time used" then includes the best-response passes of the earlier reports. Every line
+// it prints is stamped as it is written, so each pass can be timed and taken out again:
+// `trajectory` lists [updates, clock without the passes, clock with them, floor of seat 0,
+// floor of seat 1, exploitability] per report, and `clock` leaves the passes out.
+//
 // `no-isomorphism` turns the suit isomorphism off: on some boards it changes TexasSolver's
 // own figures (research/solver/peers2.md), and the audit then accepts the tree only without.
 // `plain` expects payoffs without the runout-weight correction of scripts/peers2-texas.mjs.
@@ -93,7 +101,8 @@ static int cardByte(const std::string& t) {
 struct Request {
     std::vector<std::string> board;
     double pot = 0, stack = 0;
-    int iterations = 0, threads = 1;
+    int iterations = 0, threads = 1, checkEvery = 0;
+    double target = 0;
     bool wantTree = false;
     std::string exportPath, treeFile;
     std::vector<std::pair<std::string, double>> hands[2];  // seat 0 out of position
@@ -109,13 +118,15 @@ static Request readRequest() {
     };
     r.board = split(next("board"), ' ');
     auto numbers = split(next("numbers"), ' ');
-    if (numbers.size() != 8) fail("expected: pot stack iterations budgetMs threads compress tree hold");
+    if (numbers.size() < 8 || numbers.size() > 10) fail("expected: pot stack iterations budgetMs threads compress tree hold [checkEvery [target]]");
     r.pot = std::stod(numbers[0]);
     r.stack = std::stod(numbers[1]);
     r.iterations = std::stoi(numbers[2]);
     if (std::stod(numbers[3]) != 0) fail("TexasSolver cannot stop on a clock; ask for an update count");
     r.threads = std::stoi(numbers[4]);
     r.wantTree = std::stod(numbers[6]) != 0;
+    if (numbers.size() > 8) r.checkEvery = std::stoi(numbers[8]);
+    if (numbers.size() > 9) r.target = std::stod(numbers[9]);
     r.exportPath = next("export path");
     next("oop range");
     next("ip range");
@@ -272,7 +283,30 @@ static long peakKiB() {
 
 struct Report {
     double best[2] = {NAN, NAN};  // best response of [in position, out of position], net of half the pot
+    double used = NAN;            // the "time used" printed with it, ms
+    double pass = 0;              // how long its best-response pass took, ms
     bool complete() const { return !std::isnan(best[0]) && !std::isnan(best[1]); }
+};
+
+// Everything TexasSolver prints, line by line, with the time each line was finished.
+struct Stamped : std::streambuf {
+    Clock::time_point origin = Clock::now();
+    std::vector<std::pair<double, std::string>> lines;
+    std::string current;
+    int_type overflow(int_type c) override {
+        if (traits_type::eq_int_type(c, traits_type::eof())) return traits_type::not_eof(c);
+        if (c == '\n') {
+            lines.push_back({ms(origin, Clock::now()), current});
+            current.clear();
+        } else {
+            current.push_back(char(c));
+        }
+        return c;
+    }
+    std::streamsize xsputn(const char* text, std::streamsize n) override {
+        for (std::streamsize i = 0; i < n; i++) overflow(traits_type::to_int_type(text[i]));
+        return n;
+    }
 };
 
 int main(int argc, char** argv) {
@@ -285,12 +319,15 @@ int main(int argc, char** argv) {
     }
     Request r = readRequest();
     if (r.iterations < 2) fail("at least two updates (TexasSolver reports at multiples of an interval)");
+    // It reports after update 1 + a multiple of its interval. One report at the end unless checks are asked for.
+    int interval = r.checkEvery > 0 ? r.checkEvery : r.iterations - 1;
+    if ((r.iterations - 1) % interval != 0) fail("the update count must be 1 + a multiple of checkEvery");
     int first = int(r.board.size());
     if (first != 3 && first != 4) fail("flop and turn trees only");
 
     // Everything TexasSolver prints goes here; the last line of real output is ours.
-    std::ostringstream said;
-    std::streambuf* console = std::cout.rdbuf(said.rdbuf());
+    Stamped said;
+    std::streambuf* console = std::cout.rdbuf(&said);
 
     auto t0 = Clock::now();
     std::vector<std::string> ranks = split("2,3,4,5,6,7,8,9,T,J,Q,K,A", ','), suits = split("c,d,h,s", ',');
@@ -325,36 +362,64 @@ int main(int argc, char** argv) {
             }
     }
     if (!isomorphism) alike = false;
-    PCfrSolver solver(tree, range[0], range[1], board, compairer, deck, r.iterations, false, r.iterations - 1, "",
-                      "discounted_cfr", Solver::MonteCarolAlg::NONE, -1, 0.0f, alike, r.threads);
+    // Its accuracy is in percent of the pot; zero never stops it.
+    float accuracy = r.target > 0 ? float(100.0 * r.target / r.pot) : 0.0f;
+    PCfrSolver solver(tree, range[0], range[1], board, compairer, deck, r.iterations, false, interval, "",
+                      "discounted_cfr", Solver::MonteCarolAlg::NONE, -1, accuracy, alike, r.threads);
     auto t2 = Clock::now();
     solver.train();
     auto t3 = Clock::now();
     std::cout.rdbuf(console);
 
-    // "Iter: N", "player P exploitability X", "time used: S"
+    // A report: a line of dashes (printed after its clock was read and before its best-response
+    // pass), "Iter: N", "player P exploitability X" twice, "time used: S" (after the pass).
     std::map<int, Report> reports;
-    double used = NAN;
     int at = -1;
-    std::istringstream lines(said.str());
-    for (std::string line; std::getline(lines, line);) {
-        if (line.rfind("Iter: ", 0) == 0) at = std::stoi(line.substr(6));
+    double dashes = NAN;
+    for (auto& [when, line] : said.lines) {
+        if (line.rfind("-----", 0) == 0) dashes = when;
+        else if (line.rfind("Iter: ", 0) == 0) at = std::stoi(line.substr(6));
         else if (line.rfind("player ", 0) == 0 && line.find(" exploitability ") == 8 && at >= 0) reports[at].best[line[7] - '0'] = std::stod(line.substr(24));
-        else if (line.rfind("time used: ", 0) == 0) used = std::stod(line.substr(11)) * 1000;
+        else if (line.rfind("time used: ", 0) == 0 && at > 0 && !std::isnan(dashes)) {
+            reports[at].used = std::stod(line.substr(11)) * 1000;
+            reports[at].pass = when - dashes;
+        }
     }
     if (!reports.count(0) || !reports[0].complete()) fail("no report before the first update");
-    if (!reports.count(r.iterations) || !reports[r.iterations].complete() || std::isnan(used) || reports.size() != 2)
+    int last = reports.rbegin()->first;
+    for (auto& [count, report] : reports)
+        if (!report.complete() || (count > 0 && std::isnan(report.used))) fail("an incomplete report at update " + std::to_string(count));
+    if (last == 0 || (r.target <= 0 && last != r.iterations) || (r.checkEvery <= 0 && reports.size() != 2))
         fail("no report after update " + std::to_string(r.iterations));
+    // "time used" runs from before the first update and is read before the pass of its own
+    // report, so it holds the passes of every earlier report. Take those out for the clock.
+    double passes = 0, used = NAN, wall = NAN;
+    std::string trajectory;
+    double halfPot = r.pot / 2;
+    for (auto& [count, report] : reports) {
+        if (count == 0) continue;
+        used = report.used - passes;
+        wall = report.used;
+        if (!trajectory.empty()) trajectory += ",";
+        trajectory += "[" + std::to_string(count) + "," + number(ms(t1, t2) + used) + "," + number(ms(t1, t2) + wall) + "," +
+                      number(halfPot - report.best[0]) + "," + number(halfPot - report.best[1]) + "," +
+                      number((report.best[0] + report.best[1]) / 2) + "]";
+        passes += report.pass;
+    }
+    bool reached = r.target > 0 && (reports[last].best[0] + reports[last].best[1]) / 2 <= r.target;
     double half = r.pot / 2;
     auto reportText = [&](Report& x) {
         return "\"floorEV\":[" + number(half - x.best[0]) + "," + number(half - x.best[1]) + "],\"exploitability\":" + number((x.best[0] + x.best[1]) / 2);
     };
     double setup = ms(t1, t2);
     std::vector<std::string> out;
-    out.push_back("\"iterations\":" + std::to_string(r.iterations) + ",\"stop\":\"count\"");
+    out.push_back("\"iterations\":" + std::to_string(last) + ",\"stop\":\"" + (reached ? "target" : "count") + "\"");
     out.push_back("\"load\":" + number(ms(t0, t1)) + ",\"setup\":" + number(setup) + ",\"clock\":" + number(setup + used) +
                   ",\"elapsed\":" + number(ms(t1, t3)) + ",\"peakKiB\":" + std::to_string(peakKiB()));
-    out.push_back(reportText(reports[r.iterations]));
+    out.push_back(reportText(reports[last]));
+    if (r.checkEvery > 0)
+        out.push_back("\"checkEvery\":" + std::to_string(r.checkEvery) + ",\"checkMs\":" + number(passes - reports[last].pass) +
+                      ",\"wall\":" + number(setup + wall) + ",\"trajectory\":[" + trajectory + "]");
     out.push_back("\"start\":{" + reportText(reports[0]) + "}");
     out.push_back("\"threads\":" + std::to_string(r.threads) + ",\"isomorphism\":" + (alike ? "true" : "false") +
                   ",\"compensated\":" + (compensated ? "true" : "false") + ",\"treeFrom\":\"tree file\"");
