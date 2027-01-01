@@ -204,9 +204,13 @@ struct Solver {
         equiv[a][b] = ok;
       }
   }
+  // Tracked bytes may not pass this. 2 GiB unless the caller asks for another limit.
+  size_t limit = size_t(2048) * 1024 * 1024;
   void account(size_t extra) {
     bytes += extra;
-    require(bytes <= size_t(2048) * 1024 * 1024, "Tree exceeds native 2 GiB storage limit");
+    require(bytes <= limit, limit == size_t(2048) * 1024 * 1024
+                                ? "Tree exceeds native 2 GiB storage limit"
+                                : "Tree exceeds the requested native storage limit");
   }
   // Reserve the complete deal tree and account for every column on the
   // caller. Workers can then allocate and fill disjoint public boards
@@ -1721,12 +1725,13 @@ string line() {
   require(bool(std::getline(std::cin, s)) && s.size() <= 262144, "Bad native wide request");
   return fresh::trim(s);
 }
-int run(bool compact = true, bool damped = false) {
+int run(bool compact = true, bool damped = false, size_t limitMiB = 2048) {
   auto start = Clock::now();
   auto ms = [&]() {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
   };
   Solver g;
+  g.limit = limitMiB * 1024 * 1024;
   auto& r = g.rules;
   r.compact = compact;
   unsigned n = fresh::count(line(), 4);

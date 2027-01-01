@@ -385,13 +385,20 @@ export type NativeWideResult = {
  * A soft budget always finishes at least one complete alternating iteration. */
 export function solveWideNative(
   c: NativeWideSpot,
-  options: { binary: string; threads?: number },
+  /** memoryMiB: the most the solver may allocate for the tree, 2048 by default. */
+  options: { binary: string; threads?: number; memoryMiB?: number },
 ): NativeWideResult {
   if (
     options.threads !== undefined &&
     (!Number.isSafeInteger(options.threads) || options.threads < 1 || options.threads > 256)
   )
     throw new RangeError('threads must be an integer between 1 and 256');
+  const { memoryMiB } = options;
+  if (
+    memoryMiB !== undefined &&
+    (!Number.isSafeInteger(memoryMiB) || memoryMiB < 1 || memoryMiB > 1048576)
+  )
+    throw new RangeError('memoryMiB must be an integer between 1 and 1048576');
   const board = c.board.trim().split(/\s+/);
   const flop = board.length === 3;
   if (!flop && board.length !== 4) throw new RangeError('Expected a flop or turn');
@@ -458,7 +465,9 @@ export function solveWideNative(
   if (schedule !== 'fixed' && schedule !== 'damped')
     throw new RangeError('Invalid prediction schedule');
   const mode = storage === 'float32' ? '--wide-float32' : '--wide';
-  const text = execFileSync(options.binary, [mode + (schedule === 'damped' ? '-damped' : '')], {
+  const args = [mode + (schedule === 'damped' ? '-damped' : '')];
+  if (memoryMiB !== undefined) args.push('--memory-mib=' + memoryMiB);
+  const text = execFileSync(options.binary, args, {
     // Each update has a short serial part between its parallel regions.
     // Workers that sleep through it pay a wake-up per region, which cost
     // small turn trees up to 40% of their updates at four workers with

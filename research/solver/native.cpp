@@ -264,10 +264,27 @@ struct Job {
 int main(int argc, char** argv) try {
   std::ios::sync_with_stdio(false);
   std::cin.tie(nullptr);
-  if (argc == 2 && std::string(argv[1]) == "--wide-damped") return wide::run(true, true);
-  if (argc == 2 && std::string(argv[1]) == "--wide-float32-damped") return wide::run(false, true);
-  if (argc == 2 && std::string(argv[1]) == "--wide") return wide::run();
-  if (argc == 2 && std::string(argv[1]) == "--wide-float32") return wide::run(false);
+  // The wide modes take one optional argument, --memory-mib=N: the storage limit in MiB
+  // (2048 without it). It changes nothing else about a solve.
+  size_t wideLimit = 2048;
+  bool wideArgs = argc == 2;
+  if (argc == 3 && std::string(argv[1]).rfind("--wide", 0) == 0) {
+    const std::string option = argv[2], name = "--memory-mib=";
+    require(option.rfind(name, 0) == 0, "Unknown option after a wide mode");
+    const std::string digits = option.substr(name.size());
+    require(!digits.empty() && digits.size() <= 7 &&
+                digits.find_first_not_of("0123456789") == std::string::npos,
+            "Invalid --memory-mib");
+    wideLimit = std::stoul(digits);
+    require(wideLimit >= 1 && wideLimit <= 1048576, "Invalid --memory-mib");
+    wideArgs = true;
+  }
+  if (wideArgs && std::string(argv[1]) == "--wide-damped") return wide::run(true, true, wideLimit);
+  if (wideArgs && std::string(argv[1]) == "--wide-float32-damped")
+    return wide::run(false, true, wideLimit);
+  if (wideArgs && std::string(argv[1]) == "--wide") return wide::run(true, false, wideLimit);
+  if (wideArgs && std::string(argv[1]) == "--wide-float32")
+    return wide::run(false, false, wideLimit);
   if (argc > 1) return runFresh(argc, argv);
   require(integer(version) == version, "Native protocol mismatch, rebuild native solver");
   const U32 count = integer(1024, 1);
