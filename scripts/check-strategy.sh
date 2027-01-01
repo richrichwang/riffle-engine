@@ -13,6 +13,7 @@ python3 competition/test_paired.py
 python3 competition/test_confirm.py
 python3 competition/dev24/test_opponents.py
 python3 competition/test_screen.py
+python3 competition/search25/test_search.py ${1:+"$1"}
 if [ "$#" -gt 0 ]; then
   python3 competition/test_player.py "$1"
   i=0

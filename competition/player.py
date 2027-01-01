@@ -136,10 +136,17 @@ def lead_protection():
 # RIFFLE_CANDIDATE_SHA256. Neither variable has a default.
 CANDIDATES = {"candidate": "ensemble", "candidate-priced": "priced"}
 
+# Real-time search: the behaviour of an existing mode, except that river
+# decisions come from a subgame solved during play (search25). Off unless
+# one of these modes is selected. They need the search25 kernel.
+SEARCH = {"search": "match", "search-candidate": "candidate"}
+
 
 class Player(Bot):
     def __init__(self, mode="match", seed=None):
         self.profile = mode
+        searching = mode in SEARCH
+        mode = SEARCH.get(mode, mode)
         candidate = mode in CANDIDATES
         mode = CANDIDATES.get(mode, mode)
         self.live = None
@@ -169,6 +176,10 @@ class Player(Bot):
             if mode in ("horizon", "blend", "hybrid", "ensemble"):
                 self.horizon = Horizon()
         self.mode = mode
+        self.search = None
+        if searching:
+            from search25.model import Search
+            self.search = Search(kernel, IDS, seed)
         self.protect = lead_protection()
         self.locked = 0     # hands begun with the lead locked; only the harness reads it
         self.rng = random.Random(seed)
@@ -196,6 +207,8 @@ class Player(Bot):
         self.pre = self.post = 0
         self.seen_bet = False
         self.pending = False
+        if self.search:
+            self.search.new_hand(game_state)
 
     def handle_round_over(self, game_state, terminal_state, active):
         last = terminal_state.previous_state
@@ -205,6 +218,8 @@ class Player(Bot):
             self.horizon.observe(terminal_state.deltas[active])
         if self.live:
             self.live.hand_over(terminal_state.deltas[active])
+        if self.search:
+            self.search.hand_over(terminal_state, active, self.lock)
         if last.street >= 4:
             self.flops += 1
             self.first_bets += self.seen_bet
@@ -253,6 +268,13 @@ class Player(Bot):
                                          self.remaining, result, action)
         if self.mode in ("finish", "horizon", "blend", "trained", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field") and self.remaining == 1:
             action = last_hand_action(round_state, active, game_state.bankroll, action)
+        if self.search:
+            low = min(.96, max(0., 1.5 * self.low_seen / self.revealed - .5))
+            solved = self.search.act(game_state, round_state, active, action, low, self.lock, self.remaining)
+            if solved is not action:
+                # Keep the fold-frequency count on the wager actually made.
+                self.pending = isinstance(solved, RaiseAction)
+                action = solved
         if self.live:
             self.live.decision(round_state.street, baseline, switched, action)
         return action
@@ -363,6 +385,6 @@ class Player(Bot):
 
 if __name__ == "__main__":
     mode = os.environ.get("RIFFLE_BOT_MODE", "match")
-    if mode not in CANDIDATES and mode not in ("match", "risk", "finish", "reply", "line", "horizon", "blend", "trained", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"):
-        raise ValueError("RIFFLE_BOT_MODE must be match, risk, reply, finish, line, horizon, blend, trained, hybrid, selective, priced, clustered, calibrated, legacy, field, ensemble, cluster-safe, candidate or candidate-priced")
+    if mode not in CANDIDATES and mode not in SEARCH and mode not in ("match", "risk", "finish", "reply", "line", "horizon", "blend", "trained", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field"):
+        raise ValueError("RIFFLE_BOT_MODE must be match, risk, reply, finish, line, horizon, blend, trained, hybrid, selective, priced, clustered, calibrated, legacy, field, ensemble, cluster-safe, candidate, candidate-priced, search or search-candidate")
     run_bot(Player(mode=mode), parse_args())

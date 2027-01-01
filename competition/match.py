@@ -83,6 +83,8 @@ def worker(root, fd, index, mode, seed):
             metrics["belief"] = agent.belief.summary()
         if getattr(agent, "horizon", None):
             metrics["horizon"] = dict(tests=agent.horizon.tests, changed=agent.horizon.changed)
+        if getattr(agent, "search", None):
+            metrics["search"] = agent.search.summary()
         if getattr(agent, "live", None):
             metrics["live"] = agent.live.summary()
             agent.live.close()
@@ -198,7 +200,10 @@ def play(engine, root, opponent, mode, seed, seat, breakdown=False):
 
 def build(root, modes=(), timeout=90):
     command = json.loads((HERE / "commands.json").read_text())["build"]
-    if set(modes).intersection(("priced", "clustered", "calibrated", "cluster-safe", "ensemble", "field",
+    if set(modes).intersection(("search", "search-candidate")):
+        # A superset of the candidate kernel, so every other mode runs on it too.
+        command[command.index("equity.cpp")] = "search25/kernel.cpp"
+    elif set(modes).intersection(("priced", "clustered", "calibrated", "cluster-safe", "ensemble", "field",
                                 "candidate", "candidate-priced",
                                 "trained", "trained-chips", "hybrid", "selective")):
         command[command.index("equity.cpp")] = "engine23/kernel.cpp"
@@ -217,7 +222,7 @@ def main():
     parser.add_argument("--ids", nargs="+", choices=["1", "2", "3", "4", "5"], default=["1"])
     parser.add_argument("--modes", nargs="+", choices=["match", "finish", "chips", "lowest", "uniform", "guard",
                                  "risk", "risk-chips", "reply", "reply-chips", "line", "horizon", "blend", "trained", "trained-chips", "hybrid", "selective", "priced", "clustered", "cluster-safe", "calibrated", "legacy", "ensemble", "field",
-                                 "candidate", "candidate-priced"],
+                                 "candidate", "candidate-priced", "search", "search-candidate"],
                         default=["match"])
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--pairs", type=int, default=1)
