@@ -260,3 +260,20 @@ In the project image, from a clean checkout of this branch, with the pinned 2026
 
 The development seeds are indices of generator 25250101's development stream (`competition/seeds.py`):
 0 and 1 a smoke run, 2 to 11 the tuning round, 12 to 31 the read, 32 to 41 the duel. They are spent.
+
+## Confirmation (run once, 2027-01-01): not promoted
+
+Plan frozen before play: `search` against `match` at commit `4c92414`, generator seed
+31415926 (now spent), 160 deal seeds, opponents 4 and 5, both seats, 1,280 matches of
+1,000 hands, thresholds as in the earlier confirmation of `candidate`.
+
+| Opponents | search | match | Gain, points [95%] | Chips, bb/100 [95%] |
+|---|---|---|---|---|
+| 4 and 5 | 584 of 640 | 564 of 640 | +3.1 [+0.3, +5.9] | +4.5 [+2.1, +7.0] |
+| 4 | 298 of 320 | 305 of 320 | -2.2 [-5.0, +0.6] | -1.4 [-2.1, -0.7] |
+| 5 | 286 of 320 | 259 of 320 | +8.4 [+3.8, +13.4] | +10.4 [+5.6, +15.4] |
+
+The gain is above zero but under the required +5 points: **fail, `match` stays the
+default.** All other checks pass. The gain comes from opponent 5 alone; against opponent 4
+search loses chips. Clock: mean 7.7 s, worst 35.1 s of 60. No timeout, illegal action or
+crash.
