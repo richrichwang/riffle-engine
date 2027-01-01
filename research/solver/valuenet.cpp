@@ -6,7 +6,7 @@
 //            [count=1] [threads=1] [iterations=300] [hands=40-330] [spr=0.05-6.5]
 //            [river=MENU] [turn=MENU] [holdout=board|flop]
 //   valuenet features IN OUT [KEEP]
-//   valuenet solve [dump=FILE] [label=ITERATIONS] [index=FIRST] < request
+//   valuenet solve [dump=FILE] [label=ITERATIONS] [index=FIRST] [at=UPDATE,...] < request
 //
 // Any other invocation is the unmodified native solver: this file includes
 // native.cpp whole and changes nothing in it. The exact solver is used here
@@ -872,9 +872,12 @@ struct Limited {
   long leafCalls = 0;
   // With a file here, the pass that values the final strategies also writes
   // every river-deal situation it meets, labelled by an exact solve, in the
-  // generator's format: the situations a solve really asks about.
+  // generator's format: the situations a solve really asks about. So do the
+  // training passes listed in dumpAt, with the strategies of that moment.
   std::FILE* dump = nullptr;
   int dumpIterations = 0, dumpIndex = 0;
+  vector<int> dumpAt;
+  bool recording = false;
   bool training = true;
   float pos = 1, neg = .5f, avg = 1;
   Work work;
@@ -1033,7 +1036,7 @@ struct Limited {
     ++leafCalls;
     const int total = int(std::lround(2.0 * d.amount)), behind = stack - (total - pot) / 2;
     const double spr = double(behind) / total;
-    if (dump && !training && street == 1) record(reach, total, behind);
+    if (dump && (recording || !training) && street == 1) record(reach, total, behind);
     if (street == 1) {
       if (mode == Oracle)
         oracle(t, board, noBets(), lower[0], total, behind, reach, d.v);
@@ -1110,7 +1113,9 @@ struct Limited {
     neg = .5f;
     avg = float(std::pow(double(iteration) / (iteration + 1), 2));
     training = true;
+    recording = std::find(dumpAt.begin(), dumpAt.end(), iteration) != dumpAt.end();
     run(0, weights[0].data(), weights[1].data());
+    recording = false;
   }
   // Value of the average strategies inside the depth-limited game.
   double value(double& mass) {
@@ -1177,6 +1182,7 @@ long peakKiB() {
 int solve(int argc, char** argv) {
   string dumpPath;
   int dumpIterations = 300, dumpIndex = 0;
+  vector<int> dumpAt;
   for (int i = 2; i < argc; ++i) {
     const string item = argv[i];
     if (item.rfind("dump=", 0) == 0)
@@ -1185,8 +1191,10 @@ int solve(int argc, char** argv) {
       dumpIterations = std::stoi(item.substr(6));
     else if (item.rfind("index=", 0) == 0)
       dumpIndex = std::stoi(item.substr(6));
+    else if (item.rfind("at=", 0) == 0)
+      for (auto& x : fresh::split(item.substr(3), ',')) dumpAt.push_back(std::stoi(x));
     else
-      require(false, "solve [dump=FILE] [label=ITERATIONS] [index=FIRST]");
+      require(false, "solve [dump=FILE] [label=ITERATIONS] [index=FIRST] [at=UPDATE,...]");
   }
   const auto start = std::chrono::steady_clock::now();
   auto ms = [&] {
@@ -1245,17 +1253,18 @@ int solve(int argc, char** argv) {
   } else
     require(leaf[0] == "equity" && leaf.size() == 1, "Unknown leaf");
   g->build(cards, count, hands, pot, stack, menus);
-  const double setup = ms();
-  do g->step();
-  while (g->iteration < steps && (!budget || ms() < budget));
-  const double clock = ms();
   if (!dumpPath.empty()) {
     require(count == 4 && dumpIterations > 0, "dump needs a turn tree");
     g->dump = std::fopen(dumpPath.c_str(), "ab");
     require(g->dump != nullptr, "Cannot open the dump file");
     g->dumpIterations = dumpIterations;
     g->dumpIndex = dumpIndex;
+    g->dumpAt = dumpAt;
   }
+  const double setup = ms();
+  do g->step();
+  while (g->iteration < steps && (!budget || ms() < budget));
+  const double clock = ms();
   double mass = 0;
   const double ev = g->value(mass);
   if (g->dump) std::fclose(g->dump);
@@ -1268,7 +1277,8 @@ int solve(int argc, char** argv) {
             << ",\"clock\":" << clock << ",\"elapsed\":" << ms() << ",\"peakKiB\":" << peakKiB()
             << ",\"hands\":[" << g->t.n[0] << ',' << g->t.n[1] << "],\"decisions\":"
             << g->decisions << ",\"leaves\":" << g->leaves << ",\"leafCalls\":" << g->leafCalls
-            << ",\"leaf\":\"" << leaf[0] << "\",\"policies\":[";
+            << ",\"leaf\":\"" << leaf[0] << "\",\"dumped\":" << g->dumpIndex - dumpIndex
+            << ",\"policies\":[";
   if (rows) {
     bool first = true;
     for (auto& d : g->nodes) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train a value network on the rows written by `valuenet features`.
 
-    python3 scripts/valuenet-train.py --train TRAIN.f32 --validation VAL.f32 --out NET.txt
+    python3 scripts/valuenet-train.py --train TRAIN.f32[,MORE.f32] --validation VAL.f32 --out NET.txt
         [--kind river] [--menu 0.5,1/0.5,1/0.75/1] [--hidden 64,64] [--epochs 30]
         [--batch 2048] [--rate 0.002] [--seed 1] [--target best|value|mean]
         [--samples N] [--max-gap 0.003] [--report FILE]
@@ -25,14 +25,18 @@ DELTA = 0.25  # Huber threshold for training, in pots
 
 
 def load(path, max_gap, columns, samples=None):
-    rows = np.fromfile(path, dtype="<f4")
-    assert rows.size % columns == 0, "row width does not match --columns"
-    rows = rows.reshape(-1, columns)
+    """Rows of one file, or of several joined by commas. `samples` keeps the first N situations of the first file."""
+    parts = []
+    for k, name in enumerate(path.split(",")):
+        part = np.fromfile(name, dtype="<f4")
+        assert part.size % columns == 0, "row width does not match --columns"
+        part = part.reshape(-1, columns)
+        if samples is not None and k == 0:
+            part = part[np.isin(part[:, SAMPLE], np.unique(part[:, SAMPLE])[:samples])]
+        parts.append(part)
+    rows = np.concatenate(parts) if len(parts) > 1 else parts[0]
     total = len(np.unique(rows[:, SAMPLE]))
     keep = np.isfinite(rows).all(axis=1) & (rows[:, GAP] <= max_gap)
-    if samples is not None:
-        ids = np.unique(rows[keep, SAMPLE])[:samples]
-        keep &= np.isin(rows[:, SAMPLE], ids)
     rows = rows[keep]
     return rows, {"file": path, "samplesInFile": total, "samplesUsed": len(np.unique(rows[:, SAMPLE])),
                   "rows": len(rows)}
