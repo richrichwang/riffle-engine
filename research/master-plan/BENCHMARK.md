@@ -93,9 +93,9 @@ Earlier, on the sealed panel: OpenSolver (pinned `91580f6`) and poker-flopsolve 
 - **Full-size trees** (100 big blinds, realistic menus, gigabytes of memory): a development run exists (section 5); the measured run on ten fresh trees is frozen and not yet run.
 - Anything on x86-64, and anything at 8 workers.
 
-## 5. Work after the benchmark: development results, not measurements
+## 5. Work after the benchmark
 
-Three builds followed the benchmark, each on its own branch. Everything in this section was read on development inputs on a busy machine. None of it is a measured result, and none of it changes the default solver or the default player.
+Three builds followed the benchmark, each on its own branch. The river search result is measured on a frozen plan. The full-size and value-network figures were read on a busy machine and are development results, not measurements. None of it changes the default solver or the default player.
 
 **Full-size trees (branch `bench-full`, `research/solver/fullsize.md`).** Five heads-up 100bb flop trees of 0.8 to 3.3 GiB, one flop per shape, four workers. Riffle needed one change to run the two largest: its 2 GiB storage limit became an option (`--memory-mib`; the default is unchanged). Exploitability at equal time, each solver's own report in % of pot, not re-scored:
 
@@ -109,7 +109,15 @@ Three builds followed the benchmark, each on its own branch. Everything in this 
 
 Riffle was lowest in all ten cells against each peer. The lead came from pace (1.5 to 2.1 times postflop-solver's updates in equal time); per update the two converged about equally. postflop-solver's 16-bit mode stores 0.61 to 0.64 times what Riffle stores; Riffle has no such mode. Trees above about 4 GB were not run by any solver. The measured run (ten fresh trees, plan frozen) has not been made.
 
-**Real-time river search in the player (branch `player-search`, `research/player-search.md`).** Opt-in modes `search` and `search-candidate`; the default `match` is unchanged. Development seeds, 120 matches per policy against three test opponents: search 115 wins against 111 for the default, +3.3 points [-0.8, +7.5], +1.5 bb/100 [-1.6, +4.9]. Head to head against the default player over 20 matches: 8 wins, -0.9 bb/100. Clock: mean 6.6 s, worst 29.9 s of 60; no timeout or illegal action in 604 matches. Untested against a strong equilibrium-style 2026 opponent. The confirmation (160 new seeds, plan frozen, same thresholds as the earlier confirmation) was started and paused after 14 matches for machine load, before any result was read.
+**Real-time river search in the player (branch `player-search`, `research/player-search.md`): measured, not promoted.** Opt-in modes `search` and `search-candidate`; the default `match` is unchanged. The confirmation ran once, on a plan frozen before play (`frozen/search-confirm-plan.json`): 160 new deal seeds, two public 2026 opponents, both seats, 1,280 matches, search against the default player on identical deals.
+
+| Opponents | Search wins | Default wins | Gain, points of match score | Chips, bb/100 |
+|---|---|---|---|---|
+| Both | 584 of 640 (91.2%) | 564 of 640 (88.1%) | +3.1 [+0.3, +5.9] | +4.5 [+2.1, +7.0] |
+| Opponent 4 | 298 of 320 | 305 of 320 | -2.2 [-5.0, +0.6] | -1.4 [-2.1, -0.7] |
+| Opponent 5 | 286 of 320 | 259 of 320 | +8.4 [+3.8, +13.4] | +10.4 [+5.6, +15.4] |
+
+**The verdict is a fail:** the gain is above zero but under the +5 points required, so the default stays. Every other check passes. The gain comes entirely from opponent 5; against opponent 4 search loses chips. Search used 7.7 s of the 60 s clock on average and 35.1 s at worst; there was no timeout, illegal action or crash. In an earlier development duel, search won 8 of 20 matches against the default player itself (-0.9 bb/100). It is untested against a strong equilibrium-style 2026 opponent. The run was paused after 14 matches for machine load, before any result was read, and resumed on a quiet machine; the host became busy again near the end.
 
 **Depth-limited solving with a value network (branch `value-net`, `research/solver/valuenet.md`).** Negative at this scale. On ten held-out turn trees the depth-limited solver with the network reached a median of 1.43% of pot (worst 4.06%) in about a second and did not improve with more updates; the exact solver given no more time reached 0.56%, and 0.010% in 5.4 s. With exact values in place of the network the same solver reached 0.73%. Peak memory was 4.4 MiB against 10.2 MiB. No flop network was trained.
 
