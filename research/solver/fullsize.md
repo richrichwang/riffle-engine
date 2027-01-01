@@ -4,11 +4,12 @@ The solver panel (`panel60.md`) and the peer comparison (`peers2.md`) use small 
 flop solve there is 32 updates in a fifth of a second and 20 MiB. People run solvers on
 100-big-blind flop trees that take gigabytes and minutes. This file is about that size:
 what Riffle's solver can and cannot hold, a harness that runs it and the two strongest free
-solvers on the same big trees, and what a development run showed.
+solvers on the same big trees, what a measured run on ten fresh trees showed, and the
+development run before it.
 
-**Nothing in this file is evidence for a strength claim.** The only run so far is a
-development run, one board per tree shape, one observation each, on a machine shared with
-two other jobs. Commercial solvers are not in it: none was bought or run.
+**Only the section "Measured run" is evidence.** The development run was one board per tree
+shape, one observation each, on a machine shared with two other jobs. Commercial solvers are
+in neither: none was bought or run.
 
 The peers, their commits, licences, builds and the image are those of `peers2.md`.
 Neither peer's code is in this repository.
@@ -276,9 +277,8 @@ resident memory of the process, setup time and the time of one update.
   when that run was much shorter). If that solve leaves more than a fifth of the budget
   unused, or passes it, it counts as a pilot and one more solve is made with the count its
   own pace gives; only the second is kept. Its dictionary load and best-response passes
-  are outside its clock, as in `peers2.md`. **The correction was added after the
-  development run below and is tested on stand-ins only (`scripts/fullsize-run-test.py`);
-  it has not yet run against TexasSolver.** `TEXAS_CORRECTION=0` switches it off.
+  are outside its clock, as in `peers2.md`. The correction was added after the
+  development run below; the measured run is the first that used it on TexasSolver. `TEXAS_CORRECTION=0` switches it off.
 
 A clock more than 5% over the budget loses the comparison; a crash, timeout or
 out-of-memory kill is a row and a loss.
@@ -297,7 +297,7 @@ postflop-solver's 16-bit mode is a separate, labelled configuration. Riffle has 
 counterpart to it.
 
 At its default storage limit Riffle refuses both large trees. The container is capped at
-5 GB for every solver.
+5 GB for every solver in the development run and at 7 GiB in the measured one.
 
 ## Running it
 
@@ -320,7 +320,7 @@ Tree files:
     node --import tsx scripts/fullsize-trees.mjs --seed N --per-shape 2 --exclude A.json,B.json > fresh.json
 
 The sizes go to the standard error stream. `--seed` was checked to run (two flops a shape,
-ten trees); no tree of a seeded file was solved.
+ten trees); the measured run used such a file.
 
 **How long a run takes.** Nearly all of it is fixed by the budgets. Per tree and repeat:
 the audit (one to four minutes), three checked runs of at most the longer budget,
@@ -331,13 +331,68 @@ and two trees' checked runs already done; two large trees in 88 minutes with the
 audit already done), plus about four minutes of building once. The count correction for
 TexasSolver can add one more solve per TexasSolver cell: at most 4.5 minutes a medium tree
 and 9 a large one. A file with one flop per shape is therefore about three and a half
-hours alone on the machine, two flops per shape about seven. Each further repeat of the
+hours alone on the machine, two flops per shape about seven (the measured run took five). Each further repeat of the
 equal-time step (`REPEATS`) adds 10 minutes a medium tree and 20 a large one.
 
 The container's 5 GB is tight for TexasSolver on a rainbow `3BPL` flop (peak 4,876 MiB
 here). On another rainbow flop with a few more live hands it may be killed for memory;
 that would be a result of the cap, not of the solver. `MEMORY=7g` avoids it where the
 machine allows.
+
+## Measured run
+
+Run once, on 2027-01-01 from 09:22 to 14:21 UTC, on a plan and ten trees frozen before any
+solver saw them: two fresh flops per shape, tree seed 2027010255, none sharing a flop (up to
+suit relabelling) with an earlier tree. Riffle at `daaa1b9`, harness `dcebf95`, four workers,
+`--cpus 4`, `MEMORY=7g`, no network, one observation per cell, solver order rotated. No other
+container ran; other programs on the host used about 2.3 of its 10 cores at the start. Host
+load was recorded at the start and the end, not in between. Strength is each solver's own
+report, in % of the starting pot, and was not re-scored.
+
+**Longer budget (the primary result: Riffle against postflop-solver in 32-bit).**
+
+| Tree | Budget, s | Riffle | postflop-solver | 16-bit | TexasSolver | postflop-solver / Riffle |
+|---|---|---|---|---|---|---|
+| TXB01 | 120 | 0.076 | 0.252 | 0.276 | 4.180 | 3.3 |
+| TXB02 | 120 | 0.028 | 0.120 | 0.137 | 3.339 | 4.3 |
+| 3BPM01 | 120 | 0.013 | 0.075 | 0.058 | 1.596 | 5.9 |
+| 3BPM02 | 120 | 0.012 | 0.053 | 0.062 | 1.393 | 4.4 |
+| SRPM01 | 120 | 0.036 | 0.098 | 0.107 | 1.485 | 2.7 |
+| SRPM02 | 120 | 0.014 | 0.038 | 0.040 | 1.004 | 2.7 |
+| 3BPL01 | 240 | 0.127 | 0.609 | 0.583 | 7.203 | 4.8 |
+| 3BPL02 | 240 | 0.149 | 1.025 | 1.120 | 7.743 | 6.9 |
+| SRPL01 | 240 | 0.076 | 0.304 | 0.295 | 2.082 | 4.0 |
+| SRPL02 | 240 | 0.009 | 0.035 | 0.034 | 3.981 | 4.0 |
+
+Riffle won 10, tied 0 and lost 0 of the ten trees (a tie is within 0.01 point of pot). The
+record is the same 10-0-0 at the shorter budget (30 s medium, 60 s large), against the
+16-bit configuration, and against TexasSolver. At the shorter budget postflop-solver's
+report is 2.5 to 7.1 times Riffle's.
+
+* **Pace.** In equal time Riffle made 1.6 to 2.3 times postflop-solver's updates. Taking
+  only each solver's fastest stretch on a tree, which host load affects least, Riffle's
+  update is 1.7 to 2.0 times as fast on every tree.
+* **Time to 0.3% of pot.** Riffle reached it on all ten trees inside the longer budget;
+  postflop-solver on seven, its 16-bit configuration on eight, TexasSolver on none (nor
+  0.5% or 1%). On the seven, postflop-solver took 1.5 to 2.2 times Riffle's time. Riffle's
+  time is an upper bound from a ladder of fresh runs.
+* **Memory: postflop-solver's 16-bit mode is clearly better.** Its peak is 0.61 to 0.63 of
+  Riffle's, for about the same strength as its own 32-bit mode. In 32-bit it needs 1.20 to
+  1.21 times Riffle's peak; TexasSolver 1.4 to 5.1 times. Everything fitted in 7 GiB.
+* **Checks.** All 40 audits accepted. 80 of 80 equal-time runs and 126 of 126 checked or
+  ladder runs ended normally; none was more than 5% over its budget (the worst, TexasSolver
+  on 3BPL01, 4.3%). Root values agree in all 60 solver pairs. The unexplained development
+  outlier (postflop-solver on SRPL00) did not recur. The TexasSolver count correction ran
+  against the real solver here for the first time and kept every run within the 5% allowance.
+* **Against postflop-solver's interest.** On TXB02 the hold at its averaging resets stopped
+  it at 101 of 120 s and 26 of 30 s (16-bit: 105 and 27). Its pace also varied by up to 2.2
+  times within a large tree (Riffle's by up to 2.0), which points to host load. By estimate
+  neither accounts for the gap on those trees; no rerun was made to prove it.
+
+Limits: ten trees, one observation each, one arm64 machine, four workers, this benchmark's
+ranges and menus, no tree above about 4.4 GiB in postflop-solver's 32-bit mode, no commercial
+solver. Nothing is claimed
+beyond these ten trees.
 
 ## Development run
 
@@ -638,8 +693,8 @@ and the slowest updates by a wide margin. Three things limit the comparison:
 
 ## Limits of this work
 
-* One development board per shape, one observation per cell, a shared machine. No
-  measured run exists. Every conclusion above about speed is provisional.
+* The measured run has two boards per shape and one observation per cell, so it gives no
+  spread for a cell. The development run has one board per shape on a shared machine.
 * The trees are Riffle's menu trees handed to the peers. A tree built by each peer from
   its own settings might suit that peer better; the README spots are approximations.
 * The single-raised-pot ranges were written for this benchmark, not solved.
