@@ -854,12 +854,14 @@ struct Solver {
         default: return sweep<S, 4>(d, p, scratch);
       }
     }
-    // Every terminal gathered so far. Unused lanes of a quad read the
-    // first row again and are never written back.
+    // Every terminal gathered so far. Unused lanes of a quad read a
+    // gathered row again and are never written back. A batch can hold
+    // folds and no showdown, when the opponent reaches none of them.
     void run(const Deal& d, int p, float* scratch) {
       if (!shows && !folds) return;
-      for (int i = shows; i < most; ++i) in[i] = in[0];
-      for (int i = folds; i < most; ++i) in[most + i] = in[0];
+      const float* any = shows ? in[0] : in[most];
+      for (int i = shows; i < most; ++i) in[i] = any;
+      for (int i = folds; i < most; ++i) in[most + i] = any;
       switch ((shows + 3) / 4) {
         case 0:
         case 1: return folding<1>(d, p, scratch);
