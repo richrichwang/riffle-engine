@@ -2,7 +2,7 @@
 
 Written 2026-12-31. Every figure was measured on one machine and recomputed by the lead from raw records. Evidence paths are relative to the campaign folder, which is kept outside the repository.
 
-**In one paragraph.** The solver is the same solver made about twice as fast, and on small trees at equal time it beats both free solvers it was compared with here. The default competition player is unchanged. Two negative results: Riffle loses heavily on chips to the 2024 GTO Wizard competition bot, and the faster solver crashed on one of 55 fresh trees (fixed on a branch). No paid solver was run, and full-size trees have not been measured yet.
+**In one paragraph.** The solver is the same solver made about twice as fast, and on small trees at equal time it beats both free solvers it was compared with here. The default competition player is unchanged. Two negative results: Riffle loses heavily on chips to the 2024 GTO Wizard competition bot, and the faster solver crashed on one of 55 fresh trees (since fixed on `main`). No paid solver was run, and full-size trees have not been measured yet.
 
 "After" is `main` at `edf9af1` (merged 2026-12-31). "Before" is `main` at `62b1839`, the audited v3.0.0 code. All measurements are on one machine: Apple M4, Linux arm64 under Docker.
 
@@ -67,7 +67,7 @@ The peers: **postflop-solver** (`b-inary/postflop-solver` at `9d1509fe`; its aut
 - TexasSolver is far behind at these budgets (median about 100 times Riffle's exploitability). It completed a median of 41 updates in the time Riffle completed 448, and its dictionary load of several seconds per process was not counted against it.
 - **The one loss is a crash in Riffle**, on both peers' tables: see below.
 
-**Riffle crashed on one tree (NPT02).** All three repeats, both protocols: the solver died with a segmentation fault. It counts as a loss, as the plan says. Cause: on builds without AVX2 (this machine), the speed-up added in the campaign gathers a river subtree's terminals into one batch and drops terminals the opponent never reaches; when every showdown was dropped and a fold remained, the batch read a row that was never set. **This is a regression from the merge**: the old `main` solves this tree. It did not appear in the 60 sealed trees or the 20 development trees. Fix: branch `fix-fold-batch` (`029f843`), one line plus a regression test; on Linux the fixed solver reproduces the old solver's numbers on this tree to the last printed digit at one and four threads. `main` still has the bug until the fix is merged.
+**Riffle crashed on one tree (NPT02).** All three repeats, both protocols: the solver died with a segmentation fault. It counts as a loss, as the plan says. Cause: on builds without AVX2 (this machine), the speed-up added in the campaign gathers a river subtree's terminals into one batch and drops terminals the opponent never reaches; when every showdown was dropped and a fold remained, the batch read a row that was never set. **This is a regression from the merge**: the old `main` solves this tree. It did not appear in the 60 sealed trees or the 20 development trees. Fix: branch `fix-fold-batch` (`029f843`, test typed in `6089061`), one line plus a regression test; on Linux the fixed solver reproduces the old solver's numbers on this tree to the last printed digit at one and four threads. The fix passed the full ten-step Linux check (287 tests) and `main` was fast-forwarded to it (`6089061`) on the owner's instruction.
 
 **Report items** (not the headline; an update of one algorithm is not an update of another):
 
