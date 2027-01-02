@@ -346,6 +346,7 @@ def audit(args, data, trees, engines):
                     failed += not good
                     if good:
                         engines.seen(tree, name, half)
+                        reference = reference or {"engine": name, "ev": half["ev"], "floorEV": half["floorEV"]}
                         write(tree, name, audit="ok", maxAbsDelta=delta, memory=memory(half), setupMs=half["setup"], updateMs=half["clock"] - half["setup"],
                               pace=engines.pace.get((tree["id"], name)), storage=half["storage"])
                     else:
