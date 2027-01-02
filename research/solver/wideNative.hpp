@@ -18,7 +18,7 @@ struct Menu {
 struct Play {
   int actor = -1;  // -1 deal, -2 showdown, -3/-4 fold
   float amount = 0;
-  size_t offset = 0, policy = 0;
+  size_t offset = 0, policy = 0, slot = 0;
   vector<Play> children;
   vector<string> labels;
   bool forced = false;
@@ -34,7 +34,10 @@ struct Rules {
   int pot, stack;
   Menu menus[3];
   bool lines = false, compact = true;
-  size_t policyCols[2]{};
+  // River regrets and averages in 16 bits with two scales per decision and
+  // board. Needs compact. See Solver::unpack.
+  bool half = false;
+  size_t policyCols[2]{}, slots[2]{}, widest = 0;
   std::map<Path, Path> wagers;
   std::map<Path, bool> ends;
   bool needs[3]{};
@@ -88,6 +91,8 @@ struct Rules {
         n.policy = policyCols[p];
         policyCols[p] += a - 1;
         cols[street][p] += 2 * a - 1;
+        n.slot = slots[p]++;
+        widest = std::max<size_t>(widest, a);
       } else
         cols[street][p] += 3 * a;
     }
@@ -161,6 +166,10 @@ struct Deal {
   vector<float> state[2];
   bool packed = false;
   vector<U16> mix[2];
+  // Half storage replaces state on the river. Each decision is a header with
+  // its two scales, then a regret columns as signed and a-1 average columns
+  // as unsigned 16-bit integers.
+  vector<U16> small[2];
   vector<short> equity;
   vector<signed char> riverCounts;
 };
@@ -186,6 +195,10 @@ struct Solver {
   int t = 0;
   bool equiv[4][4]{};
   vector<vector<float>> pool;
+  // Half storage: one unpacked decision per worker, and this update's
+  // rounding offsets.
+  vector<vector<float>> opened;
+  vector<float> dither;
   void findSwaps(const fresh::Board& initial) {
     for (int a = 0; a < 4; ++a)
       for (int b = 0; b < a; ++b) {
@@ -222,6 +235,12 @@ struct Solver {
     fresh::Board board;
   };
   vector<RiverJob> independent, mirrored;
+  // Two floats, padded to sixteen bytes. Beside its columns, so that opening
+  // a decision touches one place in memory.
+  static constexpr int header = 8;
+  static U16* block(Deal& d, const Play& n, int p) {
+    return d.small[p].data() + n.offset * d.w[p] + header * n.slot;
+  }
   void plan(Deal& d, unsigned st, bool shared) {
     d.street = st;
     d.packed = st == 2 && rules.compact;
@@ -229,15 +248,20 @@ struct Solver {
     if (shared) ++sharedRanks;
     for (int p = 0; p < 2; ++p) {
       d.w[p] = (d.n[p] + 7) & ~7;
-      size_t bytes = d.w[p] * (rules.cols[st][p] * sizeof(float) +
-                               (d.packed ? rules.policyCols[p] * sizeof(U16) : 0));
+      const bool half = d.packed && rules.half;
+      size_t bytes = d.w[p] * (rules.cols[st][p] * (half ? sizeof(U16) : sizeof(float)) +
+                               (d.packed ? rules.policyCols[p] * sizeof(U16) : 0)) +
+                     (half ? header * rules.slots[p] * sizeof(U16) : 0);
       strategyBytes += bytes;
       account(bytes + (shared ? 0 : d.n[p] * sizeof(Row)));
     }
   }
   void allocate(Deal& d) const {
     for (int p = 0; p < 2; ++p) {
-      d.state[p].resize(d.w[p] * rules.cols[d.street][p]);
+      if (d.packed && rules.half) {
+        d.small[p].resize(d.w[p] * rules.cols[2][p] + header * rules.slots[p]);
+      } else
+        d.state[p].resize(d.w[p] * rules.cols[d.street][p]);
       if (d.packed) d.mix[p].resize(d.w[p] * rules.policyCols[p]);
     }
   }
@@ -960,6 +984,7 @@ struct Solver {
     } else if (n.actor >= 0) {
       const int u = n.actor, a = n.children.size(), w = d.w[u];
       if (a == 1) return restore(d, n.children.front(), x, y, mem);
+      if (d.packed && rules.half) return restoreHalf(d, n, x, y, mem);
       float* r = d.state[u].data() + n.offset * w;
       // Move the first a-1 columns back one to expose a contiguous
       // a-column view. The normalized forecast is dead at this point.
@@ -979,6 +1004,36 @@ struct Solver {
         if (n.children[j].actor >= -1)
           restore(d, n.children[j], u ? x : s + j * w, u ? s + j * w : y, mem);
     }
+  }
+  // As restore, for half storage. The averages cannot be completed in
+  // place, so the normalized average replaces the current policy, which is
+  // dead at this point, in the same cumulative form.
+  void restoreHalf(Deal& d, const Play& n, const float* x, const float* y, float* mem) {
+    const int u = n.actor, a = n.children.size(), w = d.w[u];
+    const U16* q = block(d, n, u);
+    float scale[2];
+    __builtin_memcpy(scale, q, sizeof(scale));
+    q += header + a * w;
+    U16* code = d.mix[u].data() + n.policy * w;
+    for (int i = 0; i < w; ++i) {
+      float left = i < d.n[u] ? (u ? y[i] : x[i]) : 0, mass = 0;
+      for (int j = 0; j < a - 1; ++j) {
+        const float v = q[j * w + i] * scale[1];
+        left -= v;
+        mem[j * w + i] = v;
+        mass += v;
+      }
+      mem[(a - 1) * w + i] = std::max(0.f, left);
+      mass += std::max(0.f, left);
+      float sum = 0;
+      for (int j = 0; j < a - 1; ++j) {
+        sum += mass > 1e-35f ? mem[j * w + i] / mass : 1.f / a;
+        code[j * w + i] = U16(std::min(sum, 1.f) * 65535.f + .5f);
+      }
+    }
+    for (int j = 0; j < a; ++j)
+      if (n.children[j].actor >= -1)
+        restore(d, n.children[j], u ? x : mem + j * w, u ? mem + j * w : y, mem + a * w);
   }
   double avgMass = 0;
   void finalize() {
@@ -1013,6 +1068,160 @@ struct Solver {
         last = v;
       }
       put(out + (a - 1) * w + i, 1.f - last);
+    }
+  }
+
+  // Half storage keeps a decision's regrets and averages as integers of one
+  // scale each, the largest magnitude over its hands and actions. A decision
+  // is opened into floats, updated by the same code as the other modes, and
+  // closed again. Closing rounds down after adding an offset in [0, 1) that
+  // walks through the unit interval from update to update, so a part smaller
+  // than one unit survives on average. Rounding to nearest would drop it at
+  // every update: an average that should decay would stop, and a small
+  // steady gain would never register.
+  using Int = int __attribute__((vector_size(lanes * 4)));
+  using Short = short __attribute__((vector_size(lanes * 2)));
+  float* unpack(Deal& d, const Play& n, int p) {
+    const int a = n.children.size(), w = d.w[p], r = a * w, all = (2 * a - 1) * w;
+    const U16* q = block(d, n, p);
+    float scale[2];
+    __builtin_memcpy(scale, q, sizeof(scale));
+    q += header;
+    const float up = scale[0], sum = scale[1];
+    float* x = opened[worker()].data();
+    for (int i = 0; i < r; i += lanes) put(x + i, signed16(q + i) * up);
+    for (int i = r; i < all; i += lanes) put(x + i, unsigned16(q + i) * sum);
+    return x;
+  }
+  // Regrets are rounded down as signed integers and averages as unsigned
+  // ones. Each span leaves room for the offset and for the spacing of floats
+  // near its top.
+  static constexpr float regretSpan = 32766, averageSpan = 65534;
+  static inline void putSigned(U16* q, Pack v) {
+#if defined(__ARM_NEON)
+    const Int whole = (Int)vcvtmq_s32_f32((float32x4_t)v);
+#else
+    // Truncation of a positive number, moved back.
+    const Int whole = __builtin_convertvector(v + 32768.f, Int) - 32768;
+#endif
+    const Small s = __builtin_convertvector(whole, Small);
+    __builtin_memcpy(q, &s, sizeof(s));
+  }
+  static inline void putUnsigned(U16* q, Pack v) {
+    const Small s = __builtin_convertvector(__builtin_convertvector(v, Int), Small);
+    __builtin_memcpy(q, &s, sizeof(s));
+  }
+  static inline float unit(float most, float span, float& inverse) {
+    const bool some = most > 1e-30f;
+    inverse = some ? span / most : 0;
+    return some ? most / span : 0;
+  }
+  void pack(Deal& d, const Play& n, int p, float* x) {
+    const int a = n.children.size(), w = d.w[p];
+    U16* q = block(d, n, p);
+    float most[2]{};
+    for (int j = 0; j < 2 * a - 1; ++j) {
+      clearPadding(x + j * w, d.n[p], w);
+      Pack v{};
+      for (int i = 0; i < w; i += lanes) v = larger(v, size(get(x + j * w + i)));
+      most[j >= a] = std::max(most[j >= a], highest(v));
+    }
+    float inv[2];
+    const float scale[2] = {unit(most[0], regretSpan, inv[0]), unit(most[1], averageSpan, inv[1])};
+    __builtin_memcpy(q, scale, sizeof(scale));
+    q += header;
+    for (int j = 0; j < 2 * a - 1; ++j) {
+      const float* offset = dither.data() + lanes * (j % 8);
+      for (int i = 0; i < w; i += lanes) {
+        const Pack v = get(x + j * w + i) * inv[j >= a] + get(offset + i);
+        if (j < a)
+          putSigned(q + j * w + i, v);
+        else
+          putUnsigned(q + j * w + i, v);
+      }
+    }
+  }
+  // Rows are padded to whole vectors and the kernels leave stale values
+  // there. They must not reach a scale, which every hand shares.
+  static inline void clearPadding(float* x, int n, int w) {
+    for (int i = n; i < w; ++i) x[i] = 0;
+  }
+  static inline Pack signed16(const U16* p) {
+    Short v;
+    __builtin_memcpy(&v, p, sizeof(v));
+    return __builtin_convertvector(v, Pack);
+  }
+  static inline Pack unsigned16(const U16* p) {
+    Small v;
+    __builtin_memcpy(&v, p, sizeof(v));
+    return __builtin_convertvector(v, Pack);
+  }
+#if defined(__ARM_NEON)
+  static inline Pack larger(Pack x, Pack y) { return (Pack)vmaxq_f32((float32x4_t)x, (float32x4_t)y); }
+  static inline Pack size(Pack x) { return (Pack)vabsq_f32((float32x4_t)x); }
+#else
+  static inline Pack larger(Pack x, Pack y) { return x > y ? x : y; }
+  static inline Pack size(Pack x) { return x > 0.f ? x : -x; }
+#endif
+  static inline float highest(Pack x) {
+    float most = 0;
+    for (int k = 0; k < lanes; ++k) most = std::max(most, x[k]);
+    return most;
+  }
+  // updatePair for half storage: the same arithmetic in the same order, with
+  // the opening and the search for both scales in the one pass.
+  void updateSmallPair(Deal& d, const Play& n, int p, const float* own, float* out,
+                       const float* values, const float* mix, U16* code) {
+    const int w = d.w[p];
+    U16* const head = block(d, n, p);
+    U16* q = head + header;
+    float scale[2];
+    __builtin_memcpy(scale, head, sizeof(scale));
+    const float up = scale[0], sum = scale[1];
+    float* open = opened[worker()].data();
+    Pack most{}, most2{};
+    // Every hand of a full vector is live; the rest is scanned below.
+    const int full = d.n[p] / lanes * lanes;
+    for (int i = 0; i < w; i += lanes) {
+      Pack x = mix ? get(mix + i) : read16(code + i), y = mix ? get(mix + w + i) : 1.f - x;
+      Pack u = get(values + i), v = get(values + w + i);
+      Pack result = x * u + y * v;
+      put(out + i, result);
+      Pack dx = u - result, dy = v - result;
+      Pack a = signed16(q + i) * up + dx, b = signed16(q + w + i) * up + dy;
+      a *= a > 0.f ? Pack{} + pos : Pack{} + neg;
+      b *= b > 0.f ? Pack{} + pos : Pack{} + neg;
+      if (i < full) most = larger(most, larger(size(a), size(b)));
+      put(open + i, a);
+      put(open + w + i, b);
+      Pack f = nonnegative(a + predict * dx), g = nonnegative(b + predict * dy);
+      Pack total = f + g;
+      write16(code + i, total > 1e-35f ? f * invMass(total) : Pack{} + .5f);
+      const Pack s = avg * (unsigned16(q + 2 * w + i) * sum + get(own + i) * x);
+      if (i < full) most2 = larger(most2, s);
+      put(open + 2 * w + i, s);
+    }
+    for (int j = 0; j < 3; ++j) clearPadding(open + j * w, d.n[p], w);
+    float regret = highest(most), average = highest(most2);
+    for (int i = full; i < d.n[p]; ++i) {
+      regret = std::max({regret, std::fabs(open[i]), std::fabs(open[w + i])});
+      average = std::max(average, open[2 * w + i]);
+    }
+    float inv, inv2;
+    scale[0] = unit(regret, regretSpan, inv);
+    scale[1] = unit(average, averageSpan, inv2);
+    __builtin_memcpy(head, scale, sizeof(scale));
+    const float* offset = dither.data();
+    for (int i = 0; i < w; i += lanes) {
+      putSigned(q + i, get(open + i) * inv + get(offset + i));
+      putSigned(q + w + i, get(open + w + i) * inv + get(offset + lanes + i));
+      putUnsigned(q + 2 * w + i, get(open + 2 * w + i) * inv2 + get(offset + 2 * lanes + i));
+    }
+  }
+  void offsets() {
+    for (size_t i = 0; i < dither.size(); ++i) {
+      const double x = t * 0.6180339887498949 + i * 0.7548776662466927;
+      dither[i] = std::min(float(x - std::floor(x)), .99f);
     }
   }
 
@@ -1052,9 +1261,10 @@ struct Solver {
     int u = n.actor;
     int w = d.w[p], v = d.w[1 - p];
     auto& respond = n.children[1];
-    auto* first = d.state[u].data() + n.offset * d.w[u];
-    auto* second = d.state[1 - u].data() + respond.offset * d.w[1 - u];
-    auto* policy = (u == p ? second : first) + 2 * v;
+    const bool half = d.packed && rules.half;
+    auto* first = half ? nullptr : d.state[u].data() + n.offset * d.w[u];
+    auto* second = half ? nullptr : d.state[1 - u].data() + respond.offset * d.w[1 - u];
+    auto* policy = half ? nullptr : (u == p ? second : first) + 2 * v;
     auto* theirs =
         d.packed ? d.mix[1 - p].data() + (p == u ? respond.policy : n.policy) * v : nullptr;
     auto* ours = d.packed ? d.mix[p].data() + (p == u ? n.policy : respond.policy) * w : nullptr;
@@ -1084,7 +1294,11 @@ struct Solver {
     b.evaluate<2>(d, p, scratch);
     if (u == p)
       for (int i = 0; i < w; i += lanes) put(values + w + i, get(values + w + i) + get(z + i));
-    updatePair(w, own, out, values, hero, ours ? nullptr : hero + 2 * w, ours);
+    const Play& acting = u == p ? n : respond;
+    if (half)
+      updateSmallPair(d, acting, p, own, out, values, nullptr, ours);
+    else
+      updatePair(w, own, out, values, hero, ours ? nullptr : hero + 2 * w, ours);
     if (u != p)
       for (int i = 0; i < w; i += lanes) put(out + i, get(out + i) + get(z + i));
   }
@@ -1435,10 +1649,11 @@ struct Solver {
     int u = n.actor, w = d.w[u], a = n.children.size(), m = d.w[p];
     if (a == 1) return walk<mode>(d, n.children[0], p, own, reach, out, mem, work);
     bool mine = p == u;
-    float* r = d.state[u].data() + n.offset * w;
-    float* src = r + a * w;
+    const bool half = d.packed && rules.half;
+    float* r = half ? nullptr : d.state[u].data() + n.offset * w;
+    float* src = half ? nullptr : r + a * w;
     U16* code = d.packed ? d.mix[u].data() + n.policy * w : nullptr;
-    float* sums = code ? (training ? src : r + (a - 1) * w) : r + 2 * a * w;
+    float* sums = half ? nullptr : code ? (training ? src : r + (a - 1) * w) : r + 2 * a * w;
     float* mix = mem;
     float* child = mix + w * a;
     float* values = child + ((mode == Gather || mode == Replay) ? a : 1) * w;
@@ -1454,6 +1669,8 @@ struct Solver {
       } else {
         if (training)
           std::fill_n(mix, w * a, 1.f / a);
+        else if (half)
+          expand(code, mix, a, w);
         else {
           const float* inputs = sums;
           for (int i = 0; i < w; i += lanes) {
@@ -1488,7 +1705,15 @@ struct Solver {
         walk<mode>(d, n.children[j], p, o, h, values + m * j, below);
     }
     if constexpr (mode == Gather) return;
-    if (training && mine && a == 2) return updatePair(m, own, out, values, r, mix, code);
+    const bool reopen = half && training && mine;
+    if (training && mine && a == 2) {
+      if (reopen) return updateSmallPair(d, n, p, own, out, values, mix, code);
+      return updatePair(m, own, out, values, r, mix, code);
+    }
+    if (reopen) {
+      r = unpack(d, n, p);
+      src = sums = r + a * w;
+    }
     for (int i = 0; i < m; i += lanes) {
       Pack result = get(values + i);
       if (!mine) {
@@ -1531,6 +1756,7 @@ struct Solver {
       }
       put(out + i, result);
     }
+    if (reopen) pack(d, n, p, r);
   }
   template <Mode mode>
   double traverse(int p) {
@@ -1587,6 +1813,12 @@ struct Solver {
           j.byCard.resize(width);
         }
       }
+    }
+    if (rules.half) {
+      const size_t columns = std::max<size_t>(2 * rules.widest, 1) * width;
+      account((threads * columns + width + 8 * lanes) * sizeof(float));
+      opened.assign(threads, vector<float>(columns));
+      dither.resize(width + 8 * lanes);
     }
     pool.resize(count);
     for (auto& v : pool) v.resize(width * rules.scratch);
@@ -1665,6 +1897,7 @@ struct Solver {
     neg = std::min(.95, t / (t + ramp));
     avg = std::pow(double(t) / (t + 1), gamma);
     avgMass = avg * (avgMass + 1);
+    if (rules.half) offsets();
     traverse<Train>(0);
     traverse<Train>(1);
   }
@@ -1712,7 +1945,16 @@ struct Solver {
       if (a == 1)
         std::cout << ",1";
       else {
-        auto* v = d->state[p].data() + (n->offset + (d->packed ? a - 1 : 2 * a)) * w + k;
+        vector<float> shares;
+        const float* v;
+        if (d->packed && rules.half) {
+          const U16* code = d->mix[p].data() + n->policy * w + k;
+          shares.resize(size_t(a) * w);
+          for (int j = 0; j < a; ++j)
+            shares[j * w] = (j + 1 < a ? code[j * w] : 65535) - (j ? code[(j - 1) * w] : 0);
+          v = shares.data();
+        } else
+          v = d->state[p].data() + (n->offset + (d->packed ? a - 1 : 2 * a)) * w + k;
         double sum = 0;
         for (int j = 0; j < a; ++j) sum += v[j * w];
         for (int j = 0; j < a; ++j) std::cout << ',' << (sum > 0 ? v[j * w] / sum : 1. / a);
@@ -1727,7 +1969,8 @@ string line() {
   require(bool(std::getline(std::cin, s)) && s.size() <= 262144, "Bad native wide request");
   return fresh::trim(s);
 }
-int run(bool compact = true, bool damped = false, size_t limitMiB = 2048) {
+enum Storage { Float32, Compact, Compact16 };
+int run(Storage storage = Compact, bool damped = false, size_t limitMiB = 2048) {
   auto start = Clock::now();
   auto ms = [&]() {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
@@ -1735,7 +1978,8 @@ int run(bool compact = true, bool damped = false, size_t limitMiB = 2048) {
   Solver g;
   g.limit = limitMiB * 1024 * 1024;
   auto& r = g.rules;
-  r.compact = compact;
+  r.compact = storage != Float32;
+  r.half = storage == Compact16;
   unsigned n = fresh::count(line(), 4);
   require(n >= 3, "Need flop or turn");
   r.initial = n - 3;
@@ -1850,7 +2094,7 @@ int run(bool compact = true, bool damped = false, size_t limitMiB = 2048) {
             << g.boards[0] << ',' << g.boards[1] << ',' << g.boards[2] << "],\"decisions\":["
             << r.decisions[0] << ',' << r.decisions[1] << ',' << r.decisions[2]
             << "],\"sharedRunouts\":" << g.sharedRanks << ",\"storage\":\""
-            << (r.compact ? "compact" : "float32") << "\",\"strategyBytes\":" << g.strategyBytes
+            << (r.half ? "compact16" : r.compact ? "compact" : "float32") << "\",\"strategyBytes\":" << g.strategyBytes
             << ",\"trackedBytes\":" << g.bytes << ",\"lanes\":" << g.lanes
             << ",\"threads\":" << g.threads << ",\"policies\":[";
   bool first = true;

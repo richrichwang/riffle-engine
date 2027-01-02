@@ -14,8 +14,9 @@ import json
 from pathlib import Path
 import sys
 
-ENGINES = ["riffle", "postflop-solver", "postflop-solver-16", "texassolver"]
-TITLE = {"riffle": "Riffle", "postflop-solver": "postflop-solver", "postflop-solver-16": "postflop-solver, 16-bit", "texassolver": "TexasSolver"}
+RIFFLE = ("riffle", "riffle-16")  # the second only where a run asked for it
+ENGINES = [*RIFFLE, "postflop-solver", "postflop-solver-16", "texassolver"]
+TITLE = {"riffle": "Riffle", "riffle-16": "Riffle, 16-bit", "postflop-solver": "postflop-solver", "postflop-solver-16": "postflop-solver, 16-bit", "texassolver": "TexasSolver"}
 TARGETS = [0.01, 0.005, 0.003]
 TIE = 0.01      # percentage points of pot
 OVERRUN = 0.05
@@ -135,7 +136,7 @@ def build(trees, out):
             timed_rows = [r for r in raw if r["tree"] == t["id"] and r["engine"] == e]
             reports = sorted(p for r in mine for p in points(r))
             entry = {"tree": t["id"], "engine": e, "capMs": mine[0].get("capMs"), "reports": len(reports),
-                     "method": "fresh runs at a ladder of update counts" if e == "riffle" else "one run, checked every tenth update",
+                     "method": "fresh runs at a ladder of update counts" if e in RIFFLE else "one run, checked every tenth update",
                      "best": min((100 * p[3] / pot for p in reports), default=None), "lastClockMs": reports[-1][1] if reports else None,
                      "peakKiB": max((r["peakKiB"] for r in mine if r["status"] == "ok"), default=None), "targets": {}}
             for target in TARGETS:
@@ -151,19 +152,17 @@ def build(trees, out):
                 if r["status"] != "ok":
                     result["failures"].append({"tree": t["id"], "engine": e, "protocol": r["protocol"], "status": r["status"], "error": r.get("error", "")})
     # Riffle's record against each other engine, per budget position (shorter, longer).
-    for e in engines:
-        if e == "riffle":
-            continue
+    for own, e in [(own, e) for own in RIFFLE if own in engines for e in engines if e not in RIFFLE[:RIFFLE.index(own) + 1]]:
         for position, label in ((0, "shorter budget"), (-1, "longer budget")):
             tally = {"win": 0, "tie": 0, "loss": 0, "neither": 0}
             for t in trees:
                 budget = t["budgetsMs"][position]
                 cell = next((x for x in result["timed"] if x["tree"] == t["id"] and x["budgetMs"] == budget), None)
-                if not cell or "riffle" not in cell.get("row", {}) or e not in cell.get("row", {}):
+                if not cell or own not in cell.get("row", {}) or e not in cell.get("row", {}):
                     continue
-                verdict = compare(cell["row"]["riffle"], cell["row"][e])
+                verdict = compare(cell["row"][own], cell["row"][e])
                 tally[verdict or "neither"] += 1
-            result["record"].append({"against": e, "budget": label, **tally})
+            result["record"].append({**({} if own == "riffle" else {"of": own}), "against": e, "budget": label, **tally})
     for cell in result["timed"]:
         cell.pop("row", None)
     return result
@@ -232,7 +231,7 @@ def text(result, purpose):
     say("| Against | Budget | Win | Tie | Loss | Neither finished |")
     say("|---|---|---|---|---|---|")
     for r in result["record"]:
-        say(f"| {name(r['against'])} | {r['budget']} | {r['win']} | {r['tie']} | {r['loss']} | {r['neither']} |")
+        say(f"| {name(r['against'])}{' (of ' + name(r['of']) + ')' if 'of' in r else ''} | {r['budget']} | {r['win']} | {r['tie']} | {r['loss']} | {r['neither']} |")
     say("")
     say("## Time to target")
     say("")

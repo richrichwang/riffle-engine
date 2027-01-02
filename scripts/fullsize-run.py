@@ -14,6 +14,7 @@ See research/solver/fullsize.md. TREES.json comes from scripts/fullsize-trees.mj
 DIR/prep/ID.json from scripts/peers2-tree.mjs. Four workers everywhere. The engines:
 
     riffle              the native solver, compact storage, as shipped
+    riffle-16           the same solver with its 16-bit river storage (compact16); only when --engines names it
     postflop-solver     32-bit floats
     postflop-solver-16  the same solver with its 16-bit compression
     texassolver         its discounted CFR, isomorphism as the audit accepted it
@@ -55,6 +56,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 WORKERS = 4
 ENGINES = ["riffle", "postflop-solver", "postflop-solver-16", "texassolver"]
+RIFFLE16 = "riffle-16"
 ORDERS = [[0, 1, 2, 3], [1, 2, 3, 0], [2, 3, 0, 1], [3, 0, 1, 2], [3, 2, 1, 0], [2, 1, 0, 3], [1, 0, 3, 2], [0, 3, 2, 1]]
 TARGETS = [0.01, 0.005, 0.003]  # shares of the pot
 CHECK_EVERY = 10                # both peers' own practice
@@ -104,8 +106,11 @@ class Engines:
         self.args = args
         have = {"riffle": True, "postflop-solver": bool(args.pfs_bin), "postflop-solver-16": bool(args.pfs_bin), "texassolver": bool(args.texas_bin)}
         self.names = [n for n in ENGINES if have[n] and (not args.engines or n in args.engines)]
+        if args.engines and RIFFLE16 in args.engines:
+            self.names.insert(1, RIFFLE16)
         assert "riffle" in self.names, "Riffle is the reference of the audit"
         self.hashes = {"riffle": panel.digest(args.riffle_bin)}
+        self.hashes[RIFFLE16] = "compact16 " + self.hashes["riffle"]
         for name in ("postflop-solver", "postflop-solver-16"):
             if name in self.names:
                 self.hashes[name] = f"postflop-solver@{args.pfs_commit} adapter {panel.digest(args.pfs_bin)}"
@@ -123,8 +128,16 @@ class Engines:
             self.preps = {tree["id"]: prep}  # one at a time: a listing is large
         return self.preps[tree["id"]]
 
-    def riffle(self, tree, iterations, budget, limit, **extra):
-        request = {"root": str(self.args.riffle_root.resolve()), "binary": str(self.args.riffle_bin.resolve()), "config": tree["config"],
+    def order(self, index, names):
+        """The engines' turn in the rotation. riffle-16 takes each place in turn and leaves the others' order alone."""
+        order = [ENGINES[k] for k in ORDERS[index % len(ORDERS)] if ENGINES[k] in names]
+        if RIFFLE16 in names:
+            order.insert(index % (len(order) + 1), RIFFLE16)
+        return order
+
+    def riffle(self, tree, iterations, budget, limit, name="riffle", **extra):
+        config = dict(tree["config"], storage="compact16") if name == RIFFLE16 else tree["config"]
+        request = {"root": str(self.args.riffle_root.resolve()), "binary": str(self.args.riffle_bin.resolve()), "config": config,
                    "iterations": iterations, "budgetMs": budget, "threads": WORKERS, "memoryMiB": self.args.riffle_memory_mib, **extra}
         start = time.monotonic_ns()
         took = lambda: (time.monotonic_ns() - start) / 1e6
@@ -325,6 +338,19 @@ def audit(args, data, trees, engines):
             for name in names:
                 if name == "riffle":
                     continue
+                if name == RIFFLE16:
+                    # The same tree in the same program: uniform play must be worth what it is in the other storage.
+                    half = engines.riffle(dict(tree, config=dict(tree["config"], openingPrior="uniform")), 1, 0, 3600, name=name, audit=True)
+                    delta = max((abs(a - b) for key in ("ev", "floorEV") for a, b in zip(half[key], reference[key])), default=None) if half["status"] == "ok" and reference else None
+                    good = half["status"] == "ok" and half["storage"] == "compact16" and (delta is None or delta < TOLERANCE)
+                    failed += not good
+                    if good:
+                        engines.seen(tree, name, half)
+                        write(tree, name, audit="ok", maxAbsDelta=delta, memory=memory(half), setupMs=half["setup"], updateMs=half["clock"] - half["setup"],
+                              pace=engines.pace.get((tree["id"], name)), storage=half["storage"])
+                    else:
+                        write(tree, name, audit="incompatible" if half["status"] == "ok" else half["status"], maxAbsDelta=delta, reason=half.get("error", "values differ")[:400])
+                    continue
                 try:
                     delta, fields = check(name, tree, prep, reference)
                     if name == "texassolver" and fields["isomorphism"]:
@@ -406,17 +432,17 @@ def timed(args, data, trees, engines):
             for i, tree in enumerate(trees):
                 names = [n for n in engines.names if (tree["id"], n) in ok]
                 for b, budget in enumerate(tree["budgetsMs"]):
-                    order = [ENGINES[k] for k in ORDERS[(i + b + repeat - 1) % len(ORDERS)] if ENGINES[k] in names]
+                    order = engines.order(i + b + repeat - 1, names)
                     for position, name in enumerate(order):
                         if (tree["id"], budget, repeat, name) in done:
                             continue
                         extra = {"repeat": repeat, "order": order, "position": position}
-                        if name == "riffle":
+                        if name in ("riffle", RIFFLE16):
                             # Its own stop starts another update whenever the clock is short of the budget, so it is
                             # given the budget less one update at the pace of its longest run so far. The clock is
                             # judged against the full budget.
                             margin = MARGIN * engines.pace[(tree["id"], name)]["msPerUpdate"]
-                            result = engines.riffle(tree, 0, max(1, budget - margin), limit_for(budget))
+                            result = engines.riffle(tree, 0, max(1, budget - margin), limit_for(budget), name=name)
                             if result["status"] == "ok":
                                 result["stop"] = f"own clock, budget less {margin:.0f} ms"
                         elif name == "texassolver":
@@ -452,9 +478,9 @@ def trajectory(args, data, trees, engines):
             cap = max(tree["budgetsMs"])
             target = min(TARGETS) * pot
             names = [n for n in engines.names if (tree["id"], n) in ok]
-            for name in [ENGINES[k] for k in ORDERS[i % len(ORDERS)] if ENGINES[k] in names]:
+            for name in engines.order(i, names):
                 extra = {"capMs": cap, "targetChips": target}
-                if name == "riffle":
+                if name in ("riffle", RIFFLE16):
                     # No in-run check exists for a flop tree, so each rung is a fresh run to a fixed count. The
                     # ladder ends at the target, or when the next rung would pass the cap at the pace so far.
                     for updates in RUNGS:
@@ -463,7 +489,7 @@ def trajectory(args, data, trees, engines):
                             known = engines.pace[(tree["id"], name)]
                             if known["setupMs"] + updates * known["msPerUpdate"] > cap:
                                 break
-                            row = keep(tree, name, "ladder", engines.riffle(tree, updates, 0, limit_for(cap)), {**extra, "targetIterations": updates})
+                            row = keep(tree, name, "ladder", engines.riffle(tree, updates, 0, limit_for(cap), name=name), {**extra, "targetIterations": updates})
                         if row["status"] != "ok" or row["self"]["exploitability"] <= target:
                             break
                     continue
@@ -509,7 +535,7 @@ def values(args, data, trees):
     out, bad = [], 0
     for tree in trees:
         pot = tree["config"]["pot"]
-        names = [n for n in ENGINES if (tree["id"], n) in best]
+        names = [n for n in ["riffle", RIFFLE16, *ENGINES[1:]] if (tree["id"], n) in best]
         for x in range(len(names)):
             for y in range(x + 1, len(names)):
                 a, b = best[(tree["id"], names[x])], best[(tree["id"], names[y])]

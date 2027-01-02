@@ -15,6 +15,9 @@
 #if defined(_OPENMP)
 #include <omp.h>
 #endif
+#if defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 #include <atomic>
 #include <cmath>
 #if defined(__GLIBCXX__) && _GLIBCXX_RELEASE >= 11
@@ -279,12 +282,16 @@ int main(int argc, char** argv) try {
     require(wideLimit >= 1 && wideLimit <= 1048576, "Invalid --memory-mib");
     wideArgs = true;
   }
-  if (wideArgs && std::string(argv[1]) == "--wide-damped") return wide::run(true, true, wideLimit);
+  if (wideArgs && std::string(argv[1]) == "--wide-damped") return wide::run(wide::Compact, true, wideLimit);
   if (wideArgs && std::string(argv[1]) == "--wide-float32-damped")
-    return wide::run(false, true, wideLimit);
-  if (wideArgs && std::string(argv[1]) == "--wide") return wide::run(true, false, wideLimit);
+    return wide::run(wide::Float32, true, wideLimit);
+  if (wideArgs && std::string(argv[1]) == "--wide") return wide::run(wide::Compact, false, wideLimit);
   if (wideArgs && std::string(argv[1]) == "--wide-float32")
-    return wide::run(false, false, wideLimit);
+    return wide::run(wide::Float32, false, wideLimit);
+  if (wideArgs && std::string(argv[1]) == "--wide-compact16")
+    return wide::run(wide::Compact16, false, wideLimit);
+  if (wideArgs && std::string(argv[1]) == "--wide-compact16-damped")
+    return wide::run(wide::Compact16, true, wideLimit);
   if (argc > 1) return runFresh(argc, argv);
   require(integer(version) == version, "Native protocol mismatch, rebuild native solver");
   const U32 count = integer(1024, 1);

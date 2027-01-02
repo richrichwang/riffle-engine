@@ -75,5 +75,22 @@ class Correction(unittest.TestCase):
         self.assertEqual((asked, result["iterations"]), ([11, 21], 21))
 
 
+class Order(unittest.TestCase):
+    """riffle-16 joins the rotation without changing the order of the others."""
+
+    def test_order(self):
+        engines = run.Engines.__new__(run.Engines)
+        plain = [engines.order(k, run.ENGINES) for k in range(8)]
+        self.assertEqual(plain, [[run.ENGINES[i] for i in row] for row in run.ORDERS])
+        places = []
+        for k in range(20):
+            order = engines.order(k, [*run.ENGINES, run.RIFFLE16])
+            places.append(order.index(run.RIFFLE16))
+            self.assertEqual([e for e in order if e != run.RIFFLE16], plain[k % 8])
+        self.assertEqual({p: places.count(p) for p in range(5)}, {p: 4 for p in range(5)})
+        three = [engines.order(k, ["riffle", run.RIFFLE16, "postflop-solver-16"]) for k in range(12)]
+        self.assertTrue(all(sorted(o) == ["postflop-solver-16", "riffle", "riffle-16"] for o in three))
+
+
 if __name__ == "__main__":
     unittest.main()

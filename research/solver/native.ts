@@ -337,8 +337,9 @@ export type NativeMenu = {
   maxRaises: number;
 };
 export type NativeWideSpot = {
-  /** Use compact river state (default) or retain every action in float32. */
-  storage?: 'compact' | 'float32';
+  /** Use compact river state (default), the same with 16-bit river regrets and
+   * averages ('compact16', about 0.57 of the memory), or every action in float32. */
+  storage?: 'compact' | 'compact16' | 'float32';
   board: string;
   oop: string;
   ip: string;
@@ -361,7 +362,7 @@ export type NativeWideSpot = {
   | (NativeMenu & { turn?: NativeMenu; river: NativeMenu })
 );
 export type NativeWideResult = {
-  storage: 'compact' | 'float32';
+  storage: 'compact' | 'compact16' | 'float32';
   sharedRunouts: number;
   strategyBytes: number;
   trackedBytes: number;
@@ -460,11 +461,11 @@ export function solveWideNative(
   if (request.some((x) => typeof x !== 'string' || /[\r\n\0]/.test(x)))
     throw new RangeError('Invalid native wide input');
   const storage = c.storage ?? 'compact';
-  if (storage !== 'float32' && storage !== 'compact') throw new RangeError('Invalid storage mode');
+  if (!['compact', 'compact16', 'float32'].includes(storage)) throw new RangeError('Invalid storage mode');
   const schedule = c.predictionSchedule ?? 'fixed';
   if (schedule !== 'fixed' && schedule !== 'damped')
     throw new RangeError('Invalid prediction schedule');
-  const mode = storage === 'float32' ? '--wide-float32' : '--wide';
+  const mode = storage === 'compact' ? '--wide' : '--wide-' + storage;
   const args = [mode + (schedule === 'damped' ? '-damped' : '')];
   if (memoryMiB !== undefined) args.push('--memory-mib=' + memoryMiB);
   const text = execFileSync(options.binary, args, {
