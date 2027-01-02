@@ -235,9 +235,8 @@ struct Solver {
     fresh::Board board;
   };
   vector<RiverJob> independent, mirrored;
-  // Two floats, padded to sixteen bytes. Beside its columns, so that opening
-  // a decision touches one place in memory.
-  static constexpr int header = 8;
+  // Two floats, beside the columns they scale.
+  static constexpr int header = 4;
   static U16* block(Deal& d, const Play& n, int p) {
     return d.small[p].data() + n.offset * d.w[p] + header * n.slot;
   }
